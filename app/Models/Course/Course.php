@@ -1,0 +1,176 @@
+<?php
+
+namespace App\Models\Course;
+
+use App\Enums\Course\CourseStatus;
+use App\Enums\Course\EnrollmentStatus;
+use App\Models\User;
+use Database\Factories\Course\CourseFactory;
+use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Attributes\Scope;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasManyThrough;
+
+/**
+ * A course taught by one member (the instructor). See docs/courses-module.md.
+ */
+#[Fillable([
+    'course_category_id', 'code', 'title', 'slug', 'summary', 'description', 'thumbnail',
+    'is_free', 'fee_amount', 'currency', 'min_students', 'max_students', 'start_date',
+])]
+class Course extends Model
+{
+    /** @use HasFactory<CourseFactory> */
+    use HasFactory;
+
+    /**
+     * @return array<string, string>
+     */
+    protected function casts(): array
+    {
+        return [
+            'status' => CourseStatus::class,
+            'is_free' => 'boolean',
+            'is_featured' => 'boolean',
+            'fee_amount' => 'decimal:2',
+            'min_students' => 'integer',
+            'max_students' => 'integer',
+            'start_date' => 'date',
+            'approved_at' => 'datetime',
+        ];
+    }
+
+    public function getRouteKeyName(): string
+    {
+        return 'slug';
+    }
+
+    /**
+     * @return BelongsTo<User, $this>
+     */
+    public function instructor(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'instructor_id');
+    }
+
+    /**
+     * @return BelongsTo<CourseCategory, $this>
+     */
+    public function category(): BelongsTo
+    {
+        return $this->belongsTo(CourseCategory::class, 'course_category_id');
+    }
+
+    /**
+     * The admin who approved it for listing.
+     *
+     * @return BelongsTo<User, $this>
+     */
+    public function approvedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'approved_by');
+    }
+
+    /**
+     * @return HasMany<CourseSection, $this>
+     */
+    public function sections(): HasMany
+    {
+        return $this->hasMany(CourseSection::class)->orderBy('sort_order')->orderBy('id');
+    }
+
+    /**
+     * @return HasManyThrough<CourseLecture, CourseSection, $this>
+     */
+    public function lectures(): HasManyThrough
+    {
+        return $this->hasManyThrough(CourseLecture::class, CourseSection::class);
+    }
+
+    /**
+     * @return HasMany<CourseEnrollment, $this>
+     */
+    public function enrollments(): HasMany
+    {
+        return $this->hasMany(CourseEnrollment::class);
+    }
+
+    /**
+     * Students with an approved enrolment.
+     *
+     * @return BelongsToMany<User, $this>
+     */
+    public function students(): BelongsToMany
+    {
+        return $this->belongsToMany(User::class, 'course_enrollments')
+            ->wherePivot('status', EnrollmentStatus::Approved->value)
+            ->withPivot(['status', 'approved_at'])
+            ->withTimestamps();
+    }
+
+    /**
+     * @return HasMany<CourseActivity, $this>
+     */
+    public function activities(): HasMany
+    {
+        return $this->hasMany(CourseActivity::class)->orderBy('sort_order')->orderBy('id');
+    }
+
+    /**
+     * Shown in the public course list: approved and not cancelled or archived.
+     */
+    #[Scope]
+    protected function listed(Builder $query): void
+    {
+        $query->whereIn('status', CourseStatus::listed());
+    }
+
+    public function isEnrolledBy(?User $user): bool
+    {
+        return $user !== null && $this->enrollmentQueryFor($user)->where('status', EnrollmentStatus::Approved)->exists();
+    }
+
+    public function hasPendingEnrollment(?User $user): bool
+    {
+        return $user !== null && $this->enrollmentQueryFor($user)->where('status', EnrollmentStatus::Pending)->exists();
+    }
+
+    public function approvedStudentsCount(): int
+    {
+        return $this->enrollments()->where('status', EnrollmentStatus::Approved)->count();
+    }
+
+    /**
+     * Enough approved students to start classes.
+     */
+    public function canStartClasses(): bool
+    {
+        return $this->approvedStudentsCount() >= max(1, (int) $this->min_students);
+    }
+
+    /**
+     * No seats left (only when the instructor set a maximum).
+     */
+    public function isFull(): bool
+    {
+        return $this->max_students !== null && $this->approvedStudentsCount() >= $this->max_students;
+    }
+
+    public function isTaughtBy(?User $user): bool
+    {
+        return $user !== null && $this->instructor_id === $user->getKey();
+    }
+
+    /**
+     * @return HasMany<CourseEnrollment, $this>
+     */
+    private function enrollmentQueryFor(User $user): HasMany
+    {
+        return $this->enrollments()->whereBelongsTo($user);
+    }
+}

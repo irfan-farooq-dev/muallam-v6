@@ -3,6 +3,7 @@
 namespace App\Console\Commands;
 
 use Database\Seeders\CategorySeeder;
+use Database\Seeders\CourseCategorySeeder;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
@@ -13,7 +14,7 @@ use Illuminate\Console\Command;
  * A new release first clears the cached settings, so the steps (one minute later) always use the current .env.
  */
 #[Signature('site:deploy {--force : Run even if this release was already deployed}')]
-#[Description('Apply a newly uploaded release: migrate, seed categories, import old members, link storage, cache')]
+#[Description('Apply a newly uploaded release: migrate, seed blog and course categories, import old members, link storage, cache')]
 class DeploySite extends Command
 {
     public function handle(): int
@@ -44,6 +45,7 @@ class DeploySite extends Command
         $steps = [
             ['migrate', ['--force' => true]],
             ['db:seed', ['--class' => CategorySeeder::class, '--force' => true]],
+            ['db:seed', ['--class' => CourseCategorySeeder::class, '--force' => true]],
             ...(config('database.connections.legacy.database') ? [['legacy:import-users', []]] : []),
             ['storage:link', []],
             ['optimize', []],

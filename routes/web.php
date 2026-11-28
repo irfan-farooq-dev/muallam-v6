@@ -3,6 +3,7 @@
 use App\Http\Controllers\Admin\CategoryController as AdminCategoryController;
 use App\Http\Controllers\Admin\CommentController as AdminCommentController;
 use App\Http\Controllers\Admin\ContactMessageController as AdminContactMessageController;
+use App\Http\Controllers\Admin\CourseCategoryController as AdminCourseCategoryController;
 use App\Http\Controllers\Admin\DashboardController as AdminDashboardController;
 use App\Http\Controllers\Admin\PostController as AdminPostController;
 use App\Http\Controllers\Admin\PostViewController as AdminPostViewController;
@@ -156,6 +157,9 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'verified', 'admin']
     Route::get('/', AdminDashboardController::class)->name('dashboard');
     Route::resource('users', AdminUserController::class)->only(['index', 'edit', 'update', 'destroy']);
     Route::resource('categories', AdminCategoryController::class)->except(['show']);
+    Route::resource('course-categories', AdminCourseCategoryController::class)->except(['show'])->parameters(['course-categories' => 'courseCategory']);
+    Route::post('course-categories/{courseCategory}/approve', [AdminCourseCategoryController::class, 'approve'])->name('course-categories.approve');
+    Route::post('course-categories/{courseCategory}/move', [AdminCourseCategoryController::class, 'move'])->name('course-categories.move');
     Route::post('categories/{category}/move', [AdminCategoryController::class, 'move'])->name('categories.move');
     Route::get('posts', [AdminPostController::class, 'index'])->name('posts.index');
     Route::post('posts/{post}/unpublish', [AdminPostController::class, 'unpublish'])->name('posts.unpublish');

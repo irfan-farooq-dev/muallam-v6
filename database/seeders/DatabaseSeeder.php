@@ -36,6 +36,7 @@ class DatabaseSeeder extends Seeder
         $readers = User::factory()->count(6)->create();
 
         $this->call(CategorySeeder::class);
+        $this->call(CourseCategorySeeder::class);
         $categories = Category::all();
 
         $authors->each(function (User $author) use ($categories): void {

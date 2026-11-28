@@ -5,6 +5,9 @@ namespace App\Models;
 use App\Enums\Gender;
 use App\Enums\SocialPlatform;
 use App\Enums\UserRole;
+use App\Models\Course\ActivitySubmission;
+use App\Models\Course\Course;
+use App\Models\Course\CourseEnrollment;
 use Database\Factories\UserFactory;
 use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -44,6 +47,34 @@ class User extends Authenticatable implements MustVerifyEmail
             'last_seen_at' => 'datetime',
             'show_online_status' => 'boolean',
         ];
+    }
+
+    /**
+     * Courses this member teaches (any status).
+     *
+     * @return HasMany<Course, $this>
+     */
+    public function taughtCourses(): HasMany
+    {
+        return $this->hasMany(Course::class, 'instructor_id');
+    }
+
+    /**
+     * This member's enrolments as a student (any status).
+     *
+     * @return HasMany<CourseEnrollment, $this>
+     */
+    public function courseEnrollments(): HasMany
+    {
+        return $this->hasMany(CourseEnrollment::class);
+    }
+
+    /**
+     * @return HasMany<ActivitySubmission, $this>
+     */
+    public function activitySubmissions(): HasMany
+    {
+        return $this->hasMany(ActivitySubmission::class);
     }
 
     /**

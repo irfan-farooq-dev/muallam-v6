@@ -4,6 +4,7 @@
         ['route' => 'admin.dashboard', 'active' => 'admin.dashboard', 'icon' => 'bx-home-circle', 'label' => 'Dashboard'],
         ['route' => 'admin.users.index', 'active' => 'admin.users.*', 'icon' => 'bx-user', 'label' => 'Users'],
         ['route' => 'admin.categories.index', 'active' => 'admin.categories.*', 'icon' => 'bx-category', 'label' => 'Categories'],
+        ['route' => 'admin.course-categories.index', 'active' => 'admin.course-categories.*', 'icon' => 'bx-book-bookmark', 'label' => 'Course categories'],
         ['route' => 'admin.posts.index', 'active' => 'admin.posts.*', 'icon' => 'bx-file', 'label' => 'Posts'],
         ['route' => 'admin.comments.index', 'active' => 'admin.comments.*', 'icon' => 'bx-comment-detail', 'label' => 'Comments'],
         ['route' => 'admin.views.index', 'active' => 'admin.views.*', 'icon' => 'bx-bar-chart-alt-2', 'label' => 'Views'],

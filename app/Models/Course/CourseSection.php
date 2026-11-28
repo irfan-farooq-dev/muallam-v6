@@ -1,0 +1,52 @@
+<?php
+
+namespace App\Models\Course;
+
+use Database\Factories\Course\CourseSectionFactory;
+use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+
+/**
+ * A week, module or chapter of a course.
+ */
+#[Fillable(['title', 'description', 'sort_order'])]
+class CourseSection extends Model
+{
+    /** @use HasFactory<CourseSectionFactory> */
+    use HasFactory;
+
+    /**
+     * @return array<string, string>
+     */
+    protected function casts(): array
+    {
+        return ['sort_order' => 'integer'];
+    }
+
+    /**
+     * @return BelongsTo<Course, $this>
+     */
+    public function course(): BelongsTo
+    {
+        return $this->belongsTo(Course::class);
+    }
+
+    /**
+     * @return HasMany<CourseLecture, $this>
+     */
+    public function lectures(): HasMany
+    {
+        return $this->hasMany(CourseLecture::class)->orderBy('sort_order')->orderBy('id');
+    }
+
+    /**
+     * @return HasMany<CourseActivity, $this>
+     */
+    public function activities(): HasMany
+    {
+        return $this->hasMany(CourseActivity::class)->orderBy('sort_order')->orderBy('id');
+    }
+}

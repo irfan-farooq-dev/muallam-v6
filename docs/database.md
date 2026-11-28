@@ -225,6 +225,162 @@ Site-wide switches admins change in the admin panel, read through `Setting::get(
 | value | text, null | `'1'` / `'0'` for switches |
 | created_at, updated_at | timestamps | |
 
+## Courses module
+
+Plan and decisions: `docs/courses-module.md`. Models live in `App\Models\Course`, enums in `App\Enums\Course`. Status columns are `varchar` checked by those enums. Course files (materials, attachments, payment proofs, submissions) go on the **private** disk and are downloaded through a permission check; their paths are hidden from JSON.
+
+### course_categories
+
+| Column | Type | Notes |
+|---|---|---|
+| id | bigint PK | |
+| name | varchar(100), unique | |
+| slug | varchar(120), unique | |
+| description | varchar(300), null | |
+| sort_order | smallint unsigned, default 0 | |
+| is_active | boolean, default false | admins save theirs active; a member's suggestion stays inactive until approved |
+| suggested_by | FK users, null, null on delete | set for suggestions |
+| created_at, updated_at | timestamps | |
+
+Seeded (`CourseCategorySeeder`, run by `site:deploy`, creates only missing ones): Cloud Computing, Object-Oriented Programming, Databases, Arabic Language, Quran Learning.
+
+### courses
+
+| Column | Type | Notes |
+|---|---|---|
+| id | bigint PK | |
+| instructor_id | FK users, cascade on delete | |
+| course_category_id | FK course_categories, null, null on delete | |
+| code | varchar(30), null | e.g. `CS-101` |
+| title | varchar(200) | |
+| slug | varchar(220), unique | |
+| summary | text, null | |
+| description | longtext, null | |
+| thumbnail | varchar(255), null | public image path |
+| is_free | boolean, default true | |
+| fee_amount | decimal(10,2), default 0 | |
+| currency | char(3), default `PKR` | ISO 4217; one price per course for now |
+| min_students | int unsigned, default 1 | |
+| max_students | int unsigned, null | null = no limit |
+| start_date | date, null | moving it is how an instructor "extends" when too few enrolled |
+| status | varchar(20), default `draft` | `CourseStatus`: draft, pending_review, enrolling, in_progress, completed, cancelled, archived |
+| is_featured | boolean, default false | set by admins |
+| review_note | text, null | admin's reason when sending a course back |
+| approved_at | timestamp, null | |
+| approved_by | FK users, null, null on delete | |
+| created_at, updated_at | timestamps | |
+
+Index: `(status, start_date)`. Listed publicly: status in enrolling, in_progress, completed.
+
+### course_sections
+
+| Column | Type | Notes |
+|---|---|---|
+| id | bigint PK | |
+| course_id | FK courses, cascade on delete | |
+| title | varchar(255) | |
+| description | text, null | |
+| sort_order | int unsigned, default 0 | |
+| created_at, updated_at | timestamps | |
+
+Index: `(course_id, sort_order)`.
+
+### course_lectures
+
+| Column | Type | Notes |
+|---|---|---|
+| id | bigint PK | |
+| course_section_id | FK course_sections, cascade on delete | |
+| post_id | FK posts, null, null on delete | the instructor's own post (checked in the form request); approved students may read it even if private/restricted |
+| title | varchar(255) | |
+| summary | text, null | |
+| meeting_url | varchar(500), null | Zoom / Meet / YouTube |
+| scheduled_at | timestamp, null | UTC, shown in each reader's time zone |
+| is_free_preview | boolean, default false | |
+| sort_order | int unsigned, default 0 | |
+| created_at, updated_at | timestamps | |
+
+Index: `(course_section_id, sort_order)`.
+
+### lecture_materials
+
+| Column | Type | Notes |
+|---|---|---|
+| id | bigint PK | |
+| course_lecture_id | FK course_lectures, cascade on delete | |
+| title | varchar(255) | |
+| kind | varchar(10), default `file` | `MaterialKind`: file, link |
+| file_path | varchar(500), null | private disk; hidden from JSON |
+| url | varchar(500), null | for links |
+| original_name | varchar(255), null | download name |
+| mime_type | varchar(100), null | |
+| file_size | bigint unsigned, null | bytes |
+| sort_order | int unsigned, default 0 | |
+| created_at, updated_at | timestamps | |
+
+### course_enrollments
+
+| Column | Type | Notes |
+|---|---|---|
+| id | bigint PK | |
+| course_id | FK courses, cascade on delete | |
+| user_id | FK users, cascade on delete | the student |
+| status | varchar(20), default `pending` | `EnrollmentStatus`: pending, approved, rejected, dropped, cancelled |
+| fee_paid | decimal(10,2), default 0 | |
+| currency | char(3), null | |
+| payment_reference | varchar(255), null | entered by hand until payments exist |
+| payment_proof_path | varchar(500), null | private disk; hidden from JSON |
+| note | text, null | e.g. reason for rejection |
+| approved_at | timestamp, null | |
+| approved_by | FK users, null, null on delete | instructor or admin |
+| created_at, updated_at | timestamps | |
+
+Unique `(course_id, user_id)`; index `(user_id, status)`.
+
+### course_activities
+
+| Column | Type | Notes |
+|---|---|---|
+| id | bigint PK | |
+| course_id | FK courses, cascade on delete | |
+| course_section_id | FK course_sections, null, null on delete | |
+| post_id | FK posts, null, null on delete | |
+| activity_type | varchar(50) | free label: Assignment, Lab, Quiz, Viva, ... |
+| title | varchar(255) | |
+| instructions | longtext, null | |
+| attachment_path | varchar(500), null | private disk; hidden from JSON |
+| attachment_name | varchar(255), null | |
+| total_marks | decimal(6,2), default 10 | |
+| requires_submission | boolean, default true | |
+| due_at | timestamp, null | UTC |
+| allow_late | boolean, default false | |
+| is_published | boolean, default false | students see published ones only |
+| sort_order | int unsigned, default 0 | |
+| created_at, updated_at | timestamps | |
+
+Index: `(course_id, sort_order)`.
+
+### activity_submissions
+
+| Column | Type | Notes |
+|---|---|---|
+| id | bigint PK | |
+| course_activity_id | FK course_activities, cascade on delete | |
+| user_id | FK users, cascade on delete | the student |
+| submission_text | longtext, null | |
+| file_path | varchar(500), null | private disk; hidden from JSON |
+| original_name | varchar(255), null | |
+| mime_type | varchar(100), null | |
+| obtained_marks | decimal(6,2), null | |
+| feedback | text, null | |
+| status | varchar(20), default `submitted` | `SubmissionStatus`: submitted, late, graded, resubmit |
+| submitted_at | timestamp, null | updated on resubmission |
+| graded_at | timestamp, null | |
+| graded_by | FK users, null, null on delete | |
+| created_at, updated_at | timestamps | |
+
+Unique `(course_activity_id, user_id)`.
+
 ## Laravel default tables
 
 `password_reset_tokens`, `sessions`, `cache`, `cache_locks`, `jobs`, `job_batches`, `failed_jobs`.
@@ -248,4 +404,10 @@ posts 1─* post_shares
 posts 1─* post_images *─1 users (uploader)
 posts 1─* post_admin_edits *─1 users (editor)
 posts 1─* post_views *─1 users (reader, optional)
+users 1─* courses (instructor) *─1 course_categories
+courses 1─* course_sections 1─* course_lectures 1─* lecture_materials
+course_lectures *─1 posts (optional)
+courses 1─* course_enrollments *─1 users (student)
+courses 1─* course_activities 1─* activity_submissions *─1 users (student)
+course_activities *─1 course_sections, posts (optional)
 ```
