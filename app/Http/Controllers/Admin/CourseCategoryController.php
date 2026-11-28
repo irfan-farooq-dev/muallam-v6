@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\SaveCourseCategoryRequest;
 use App\Models\Course\CourseCategory;
+use App\Services\Notifier;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -59,12 +60,14 @@ class CourseCategoryController extends Controller
     /**
      * Approves a member's suggestion: it becomes active and goes to the end of the list.
      */
-    public function approve(CourseCategory $courseCategory): RedirectResponse
+    public function approve(Request $request, CourseCategory $courseCategory, Notifier $notifier): RedirectResponse
     {
         $courseCategory->forceFill([
             'is_active' => true,
             'sort_order' => (int) CourseCategory::max('sort_order') + 1,
         ])->save();
+
+        $notifier->courseCategoryApproved($courseCategory->load('suggestedBy'), $request->user());
 
         return redirect()->route('admin.course-categories.index')->with('success', "\"{$courseCategory->name}\" approved; instructors can now choose it.");
     }

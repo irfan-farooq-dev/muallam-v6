@@ -1,6 +1,6 @@
 # Courses module: plan and reviewed design
 
-Status: **phase 1 built** (tables, models, categories, Admin > Course categories) on `feature/courses-phase-1`, 29 Nov 2026. Currency: one per course for now (the open question below). Build it on branches from `Dev`, check each phase on dev.muallam.com, then move it to live.
+Status: **phases 1–2 built** (tables, models, categories; instructor studio, category suggestions, admin review, public course list and pages), 29 Nov 2026. Currency: one per course for now (the open question below). Listed courses can still be edited by their instructor without a new review.
 
 Muallam gets a small multi-instructor LMS next to the blog: any member can draft a course, an admin approves it, students enrol, and instructors teach through sections, lectures, materials, linked posts, activities and grading. It shares logins, the admin panel and the database with the blog, and stays separable: course code lives in `Course` namespaces, and its only links to the blog are `users` and nullable `post_id` columns.
 

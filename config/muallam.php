@@ -31,6 +31,11 @@ return [
     'contact_email' => env('MUALLAM_CONTACT_EMAIL', 'user.muallam@gmail.com'),
 
     /*
+    | Currencies an instructor can price a course in (ISO 4217). One currency per course for now.
+    */
+    'course_currencies' => ['PKR', 'USD', 'EUR', 'GBP', 'AED', 'SAR', 'QAR', 'CNY', 'INR', 'CAD', 'AUD', 'MYR', 'TRY'],
+
+    /*
     | Free service that turns a visitor's IP into a country code for the view log (Admin > Views).
     | {ip} is replaced with the address; the reply must be JSON with a two-letter "country".
     */

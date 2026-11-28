@@ -6,6 +6,8 @@ use App\Enums\NotificationKind;
 use App\Enums\UserRole;
 use App\Models\Comment;
 use App\Models\ContactMessage;
+use App\Models\Course\Course;
+use App\Models\Course\CourseCategory;
 use App\Models\Post;
 use App\Models\User;
 use App\Notifications\SiteNotification;
@@ -238,6 +240,87 @@ class Notifier
             Str::limit($comment->body, self::EXCERPT_LENGTH),
             $this->path('posts.show', $comment->post),
             ['post_id' => $comment->post_id],
+        ));
+    }
+
+    /**
+     * An instructor sent a course for review: admins hear about it (not the instructor, if they are an admin).
+     */
+    public function courseSubmitted(Course $course): void
+    {
+        $course->loadMissing('instructor');
+
+        foreach ($this->admins([$course->instructor_id]) as $admin) {
+            $admin->notify(new SiteNotification(
+                NotificationKind::CourseSubmitted,
+                "{$course->instructor->name} sent the course “{$course->title}” for review",
+                $course->summary ? Str::limit($course->summary, self::EXCERPT_LENGTH) : null,
+                $this->path('admin.courses.show', $course),
+                ['course_id' => $course->getKey()],
+            ));
+        }
+    }
+
+    public function courseApproved(Course $course, User $admin): void
+    {
+        if ($course->instructor === null || $course->instructor->is($admin)) {
+            return;
+        }
+
+        $course->instructor->notify(new SiteNotification(
+            NotificationKind::CourseApproved,
+            "Your course “{$course->title}” was approved and is now listed",
+            url: $this->path('courses.show', $course),
+            extra: ['course_id' => $course->getKey()],
+        ));
+    }
+
+    /**
+     * An admin sent a course back to its instructor with a note on what to change.
+     */
+    public function courseReturned(Course $course, User $admin): void
+    {
+        if ($course->instructor === null || $course->instructor->is($admin)) {
+            return;
+        }
+
+        $course->instructor->notify(new SiteNotification(
+            NotificationKind::CourseReturned,
+            "Your course “{$course->title}” needs changes before it can be listed",
+            $course->review_note ? Str::limit($course->review_note, self::EXCERPT_LENGTH) : null,
+            $this->path('instructor.courses.edit', $course),
+            ['course_id' => $course->getKey()],
+        ));
+    }
+
+    public function courseCategorySuggested(CourseCategory $category): void
+    {
+        $category->loadMissing('suggestedBy');
+
+        foreach ($this->admins(array_filter([$category->suggested_by])) as $admin) {
+            $admin->notify(new SiteNotification(
+                NotificationKind::CourseCategorySuggested,
+                ($category->suggestedBy?->name ?? 'A member')." suggested the course category “{$category->name}”",
+                $category->description,
+                $this->path('admin.course-categories.index'),
+                ['course_category_id' => $category->getKey()],
+            ));
+        }
+    }
+
+    public function courseCategoryApproved(CourseCategory $category, User $admin): void
+    {
+        $member = $category->suggestedBy;
+
+        if ($member === null || $member->is($admin)) {
+            return;
+        }
+
+        $member->notify(new SiteNotification(
+            NotificationKind::CourseCategoryApproved,
+            "Your suggested course category “{$category->name}” was approved",
+            url: $this->path('instructor.courses.index'),
+            extra: ['course_category_id' => $category->getKey()],
         ));
     }
 

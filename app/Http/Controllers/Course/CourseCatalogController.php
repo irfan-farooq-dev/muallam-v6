@@ -1,0 +1,65 @@
+<?php
+
+namespace App\Http\Controllers\Course;
+
+use App\Enums\Course\EnrollmentStatus;
+use App\Http\Controllers\Controller;
+use App\Models\Course\Course;
+use App\Models\Course\CourseCategory;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Gate;
+use Illuminate\View\View;
+
+/**
+ * Public course pages: the list (/courses) and each course's page (/courses/{slug}).
+ */
+class CourseCatalogController extends Controller
+{
+    private const PER_PAGE = 12;
+
+    public function index(Request $request): View
+    {
+        $categories = CourseCategory::active()->orderBy('sort_order')->orderBy('name')->get(['id', 'name', 'slug']);
+        $category = $categories->firstWhere('slug', (string) $request->query('category'));
+        $price = in_array($request->query('price'), ['free', 'paid'], true) ? (string) $request->query('price') : '';
+        $search = trim((string) $request->query('q'));
+
+        $courses = Course::listed()
+            ->with(['instructor:id,name,slug,avatar,is_bio_public', 'category:id,name,slug'])
+            ->when($category, fn (Builder $query) => $query->whereBelongsTo($category, 'category'))
+            ->when($price === 'free', fn (Builder $query) => $query->where('is_free', true))
+            ->when($price === 'paid', fn (Builder $query) => $query->where('is_free', false))
+            ->when($search !== '', function (Builder $query) use ($search): void {
+                $like = '%'.addcslashes($search, '%_\\').'%';
+                $query->where(fn (Builder $match) => $match->where('title', 'like', $like)
+                    ->orWhere('code', 'like', $like)
+                    ->orWhere('summary', 'like', $like));
+            })
+            // Featured first, then courses starting soonest; finished ones last.
+            ->orderByDesc('is_featured')
+            ->orderByRaw("case when status = 'completed' then 1 else 0 end")
+            ->orderByRaw('start_date is null')
+            ->orderBy('start_date')
+            ->paginate(self::PER_PAGE)
+            ->withQueryString();
+
+        return view('courses.index', [
+            'courses' => $courses,
+            'categories' => $categories,
+            'filters' => ['category' => $category?->slug ?? '', 'price' => $price, 'q' => $search],
+        ]);
+    }
+
+    public function show(Request $request, Course $course): View
+    {
+        // Not listed (draft, waiting, cancelled, archived): "not found" for everyone but its instructor and admins.
+        abort_unless(Gate::allows('view', $course), 404);
+
+        return view('courses.show', [
+            'course' => $course->load(['instructor', 'category', 'sections.lectures:id,course_section_id,title,is_free_preview,sort_order']),
+            'studentsCount' => $course->enrollments()->where('status', EnrollmentStatus::Approved)->count(),
+            'canManage' => $request->user()?->can('manage', $course) ?? false,
+        ]);
+    }
+}

@@ -626,6 +626,62 @@ a:hover {
     border-radius: 6px;
 }
 
+/* Courses */
+.course-cover-preview {
+    display: block;
+    width: 100%;
+    max-width: 360px;
+    aspect-ratio: 16 / 9;
+    object-fit: cover;
+}
+
+.course-search {
+    flex: 1 1 240px;
+    max-width: 420px;
+}
+
+.course-currency {
+    flex: 0 0 96px;
+    max-width: 96px;
+}
+
+.course-card .course-card-image {
+    aspect-ratio: 16 / 9;
+    object-fit: cover;
+}
+
+.course-card .course-card-placeholder {
+    aspect-ratio: 16 / 9;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: linear-gradient(135deg, #e7f1ff, #f5f5f9);
+    color: var(--accent-color);
+    font-size: 2.5rem;
+    border-radius: 10px 10px 0 0;
+}
+
+.course-price {
+    font-family: var(--nav-font);
+    font-weight: 700;
+    color: var(--heading-color);
+}
+
+.course-hero-cover {
+    width: 100%;
+    aspect-ratio: 16 / 9;
+    object-fit: cover;
+    border-radius: 10px;
+}
+
+.course-facts li + li {
+    border-top: 1px solid #eceef1;
+}
+
+.course-syllabus .list-group-item {
+    border-color: #eceef1;
+}
+
 /* Profile links editor (Profile page). */
 .social-link-row-icon {
     width: 42px;

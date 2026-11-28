@@ -19,6 +19,11 @@ enum NotificationKind: string
     case PostPublished = 'post_published';
     case NewComment = 'new_comment';
     case ContactMessage = 'contact_message';
+    case CourseSubmitted = 'course_submitted';
+    case CourseApproved = 'course_approved';
+    case CourseReturned = 'course_returned';
+    case CourseCategorySuggested = 'course_category_suggested';
+    case CourseCategoryApproved = 'course_category_approved';
 
     /**
      * Bootstrap Icons name (public site); the admin panel maps it to Boxicons.
@@ -36,6 +41,10 @@ enum NotificationKind: string
             self::MemberRegistered => 'bi-person-plus',
             self::PostPublished => 'bi-journal-check',
             self::ContactMessage => 'bi-envelope',
+            self::CourseSubmitted => 'bi-mortarboard',
+            self::CourseApproved => 'bi-patch-check',
+            self::CourseReturned => 'bi-arrow-return-left',
+            self::CourseCategorySuggested, self::CourseCategoryApproved => 'bi-bookmark-plus',
         };
     }
 
@@ -52,6 +61,10 @@ enum NotificationKind: string
             self::MemberRegistered => 'bx-user-plus',
             self::PostPublished => 'bx-news',
             self::ContactMessage => 'bx-envelope',
+            self::CourseSubmitted => 'bx-book-open',
+            self::CourseApproved => 'bx-badge-check',
+            self::CourseReturned => 'bx-undo',
+            self::CourseCategorySuggested, self::CourseCategoryApproved => 'bx-bookmark-plus',
         };
     }
 }

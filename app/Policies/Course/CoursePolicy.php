@@ -1,0 +1,53 @@
+<?php
+
+namespace App\Policies\Course;
+
+use App\Enums\Course\CourseStatus;
+use App\Models\Course\Course;
+use App\Models\User;
+
+/**
+ * Who may do what with a course. The instructor manages their own course; admins can manage any.
+ * Enrolment and classroom rules come with the enrolment phase.
+ */
+class CoursePolicy
+{
+    /**
+     * Listed courses are public. Draft, waiting, cancelled and archived ones only show to their instructor and admins.
+     */
+    public function view(?User $user, Course $course): bool
+    {
+        return in_array($course->status, CourseStatus::listed(), true) || ($user !== null && $this->manage($user, $course));
+    }
+
+    public function manage(User $user, Course $course): bool
+    {
+        return $course->isTaughtBy($user) || $user->isAdmin();
+    }
+
+    /**
+     * Editing details. Archived courses are frozen until an admin restores them.
+     */
+    public function update(User $user, Course $course): bool
+    {
+        return $this->manage($user, $course) && $course->status !== CourseStatus::Archived;
+    }
+
+    /**
+     * Only the instructor sends their own draft for review.
+     */
+    public function submit(User $user, Course $course): bool
+    {
+        return $course->isTaughtBy($user) && $course->status === CourseStatus::Draft;
+    }
+
+    /**
+     * The instructor can delete a course that was never listed and has no students.
+     */
+    public function delete(User $user, Course $course): bool
+    {
+        return $course->isTaughtBy($user)
+            && in_array($course->status, [CourseStatus::Draft, CourseStatus::PendingReview], true)
+            && ! $course->enrollments()->exists();
+    }
+}

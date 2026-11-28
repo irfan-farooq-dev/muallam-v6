@@ -17,6 +17,9 @@
             ['route' => 'dashboard', 'active' => 'dashboard', 'icon' => 'bi-grid-1x2', 'label' => 'Dashboard'],
             ['route' => 'posts.mine', 'active' => 'posts.*', 'icon' => 'bi-journal-text', 'label' => 'My posts'],
         ],
+        'Teaching' => [
+            ['route' => 'instructor.courses.index', 'active' => 'instructor.courses.*', 'icon' => 'bi-mortarboard', 'label' => 'My courses'],
+        ],
         'Reading' => [
             ['route' => 'likes.index', 'active' => 'likes.*', 'icon' => 'bi-hand-thumbs-up', 'label' => 'Liked posts'],
         ],

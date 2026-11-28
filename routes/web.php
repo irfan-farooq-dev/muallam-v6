@@ -4,6 +4,7 @@ use App\Http\Controllers\Admin\CategoryController as AdminCategoryController;
 use App\Http\Controllers\Admin\CommentController as AdminCommentController;
 use App\Http\Controllers\Admin\ContactMessageController as AdminContactMessageController;
 use App\Http\Controllers\Admin\CourseCategoryController as AdminCourseCategoryController;
+use App\Http\Controllers\Admin\CourseController as AdminCourseController;
 use App\Http\Controllers\Admin\DashboardController as AdminDashboardController;
 use App\Http\Controllers\Admin\PostController as AdminPostController;
 use App\Http\Controllers\Admin\PostViewController as AdminPostViewController;
@@ -16,6 +17,8 @@ use App\Http\Controllers\Auth\PasswordResetLinkController;
 use App\Http\Controllers\Auth\RegisterController;
 use App\Http\Controllers\CategoryController;
 use App\Http\Controllers\ContactController;
+use App\Http\Controllers\Course\CourseCatalogController;
+use App\Http\Controllers\Course\InstructorCourseController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\HomeController;
 use App\Http\Controllers\NotificationController;
@@ -53,6 +56,8 @@ Route::view('terms-and-conditions', 'pages.terms')->name('terms');
 Route::get('sitemap.xml', [SeoController::class, 'sitemap'])->name('sitemap');
 Route::get('robots.txt', [SeoController::class, 'robots'])->name('robots');
 Route::get('categories', [CategoryController::class, 'index'])->name('categories.index');
+Route::get('courses', [CourseCatalogController::class, 'index'])->name('courses.index');
+Route::get('courses/{course}', [CourseCatalogController::class, 'show'])->name('courses.show');
 Route::get('category/{category}', [CategoryController::class, 'show'])->name('categories.show')
     // Addresses of categories merged away in Nov 2026 lead to the category they became part of.
     ->missing(fn (Request $request) => isset(Category::MERGED_SLUGS[$request->route('category')])
@@ -111,6 +116,19 @@ Route::middleware('auth')->group(function () {
 });
 
 Route::middleware(['auth', 'verified'])->group(function () {
+    // Instructor studio: a member's own courses (member area > Teaching).
+    Route::prefix('instructor')->name('instructor.')->group(function () {
+        Route::get('courses', [InstructorCourseController::class, 'index'])->name('courses.index');
+        Route::get('courses/create', [InstructorCourseController::class, 'create'])->name('courses.create');
+        Route::post('courses', [InstructorCourseController::class, 'store'])->name('courses.store');
+        Route::get('courses/{course}/edit', [InstructorCourseController::class, 'edit'])->name('courses.edit');
+        Route::put('courses/{course}', [InstructorCourseController::class, 'update'])->name('courses.update');
+        Route::post('courses/{course}/submit', [InstructorCourseController::class, 'submit'])->name('courses.submit');
+        Route::delete('courses/{course}', [InstructorCourseController::class, 'destroy'])->name('courses.destroy');
+        Route::post('course-categories', [InstructorCourseController::class, 'suggestCategory'])
+            ->middleware('throttle:10,60')->name('course-categories.suggest');
+    });
+
     Route::get('my/posts', MyPostsController::class)->name('posts.mine');
     // The edit form spoofs PUT, so the preview button (which reuses that form) can arrive as POST or PUT.
     Route::match(['post', 'put'], 'posts/preview', PostPreviewController::class)
@@ -157,6 +175,12 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'verified', 'admin']
     Route::get('/', AdminDashboardController::class)->name('dashboard');
     Route::resource('users', AdminUserController::class)->only(['index', 'edit', 'update', 'destroy']);
     Route::resource('categories', AdminCategoryController::class)->except(['show']);
+    Route::get('courses', [AdminCourseController::class, 'index'])->name('courses.index');
+    Route::get('courses/{course}', [AdminCourseController::class, 'show'])->name('courses.show');
+    Route::post('courses/{course}/approve', [AdminCourseController::class, 'approve'])->name('courses.approve');
+    Route::post('courses/{course}/send-back', [AdminCourseController::class, 'sendBack'])->name('courses.send-back');
+    Route::post('courses/{course}/feature', [AdminCourseController::class, 'feature'])->name('courses.feature');
+    Route::post('courses/{course}/archive', [AdminCourseController::class, 'archive'])->name('courses.archive');
     Route::resource('course-categories', AdminCourseCategoryController::class)->except(['show'])->parameters(['course-categories' => 'courseCategory']);
     Route::post('course-categories/{courseCategory}/approve', [AdminCourseCategoryController::class, 'approve'])->name('course-categories.approve');
     Route::post('course-categories/{courseCategory}/move', [AdminCourseCategoryController::class, 'move'])->name('course-categories.move');

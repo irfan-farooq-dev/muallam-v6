@@ -1,0 +1,276 @@
+@extends('layouts.member')
+
+@section('title', $course->exists ? 'Edit course' : 'New course')
+
+@section('page_actions')
+    @if ($course->exists)
+        <a href="{{ route('courses.show', $course) }}" class="btn btn-link text-secondary" target="_blank">
+            <i class="bi bi-eye me-1"></i>{{ $course->isListed() ? 'View course page' : 'Preview' }}
+        </a>
+    @endif
+    <a href="{{ route('instructor.courses.index') }}" class="btn btn-link text-secondary"><i class="bi bi-arrow-left me-1"></i>My courses</a>
+@endsection
+
+@section('member_content')
+    @php
+        $status = $course->status;
+        $isDraft = ! $course->exists || $status === \App\Enums\Course\CourseStatus::Draft;
+        $isAdminEdit = $course->exists && ! $course->isTaughtBy(auth()->user());
+        $suggestErrors = $errors->suggestCategory;
+    @endphp
+
+    @if ($course->exists)
+        <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+            <x-course-status-badge :course="$course" />
+            @if ($course->is_featured)
+                <span class="badge bg-label-warning"><i class="bi bi-star-fill me-1"></i>Featured</span>
+            @endif
+        </div>
+
+        @if ($isAdminEdit)
+            <div class="alert alert-warning"><i class="bi bi-shield-exclamation me-1"></i>You are editing <strong>{{ $course->instructor->name }}</strong>'s course as an admin.</div>
+        @endif
+
+        @if ($status === \App\Enums\Course\CourseStatus::Draft && $course->review_note)
+            <div class="alert alert-warning" data-review-note>
+                <div class="fw-semibold mb-1"><i class="bi bi-arrow-return-left me-1"></i>An admin asked for changes</div>
+                <div>{!! nl2br(e($course->review_note)) !!}</div>
+                <div class="small mt-2">Make the changes, then send the course for review again.</div>
+            </div>
+        @elseif ($status === \App\Enums\Course\CourseStatus::PendingReview)
+            <div class="alert alert-info"><i class="bi bi-hourglass-split me-1"></i>Waiting for an admin to review it. You can still make changes; you'll be notified when it is approved.</div>
+        @elseif ($course->isListed())
+            <div class="alert alert-success"><i class="bi bi-patch-check me-1"></i>Approved and listed on the <a href="{{ route('courses.index') }}">courses page</a>. Changes you save appear straight away.</div>
+        @elseif ($status === \App\Enums\Course\CourseStatus::Archived)
+            <div class="alert alert-secondary"><i class="bi bi-archive me-1"></i>An admin archived this course. It is hidden from the site and can't be edited.</div>
+        @endif
+
+        @if ($missing !== [])
+            <div class="alert alert-light border" data-readiness>
+                <div class="fw-semibold mb-1">Before you can send it for review:</div>
+                <ul class="mb-0">
+                    @foreach ($missing as $item)
+                        <li>{{ $item }}</li>
+                    @endforeach
+                </ul>
+            </div>
+        @endif
+    @endif
+
+    <form method="POST" enctype="multipart/form-data" novalidate
+          action="{{ $course->exists ? route('instructor.courses.update', $course) : route('instructor.courses.store') }}"
+          x-data="{
+              isFree: @js((bool) old('is_free', $course->is_free ?? true)),
+              summary: @js(old('summary', $course->summary ?? '')),
+              preview: @js($course->thumbnailUrl()),
+              removeThumbnail: false,
+              chooseThumbnail(event) {
+                  const file = event.target.files[0];
+                  if (file) { this.preview = URL.createObjectURL(file); this.removeThumbnail = false; }
+              },
+          }">
+        @csrf
+        @if ($course->exists)
+            @method('PUT')
+        @endif
+
+        <div class="card mb-4">
+            <div class="card-header"><h3 class="card-title mb-0">Course details</h3></div>
+            <div class="card-body">
+                <div class="row g-3">
+                    <div class="col-md-9">
+                        <label for="title" class="form-label fw-semibold">Title</label>
+                        <input type="text" id="title" name="title" maxlength="{{ \App\Http\Requests\Course\SaveCourseRequest::TITLE_MAX }}" required
+                               value="{{ old('title', $course->title) }}" @class(['form-control', 'is-invalid' => $errors->has('title')])
+                               placeholder="e.g. Introduction to Relational Databases">
+                        <div class="field-error">{{ $errors->first('title') }}</div>
+                    </div>
+                    <div class="col-md-3">
+                        <label for="code" class="form-label fw-semibold">Code <span class="text-secondary fw-normal">(optional)</span></label>
+                        <input type="text" id="code" name="code" maxlength="30" value="{{ old('code', $course->code) }}"
+                               @class(['form-control', 'is-invalid' => $errors->has('code')]) placeholder="e.g. CS-201">
+                        <div class="field-error">{{ $errors->first('code') }}</div>
+                    </div>
+
+                    <div class="col-12"
+                         x-data="{
+                             suggesting: @js($suggestErrors->any()),
+                             name: @js(old('category_name', '')),
+                             description: @js(old('category_description', '')),
+                             sending: false, message: '', error: '',
+                             async suggest() {
+                                 this.sending = true; this.message = ''; this.error = '';
+                                 try {
+                                     const response = await fetch(@js(route('instructor.course-categories.suggest')), {
+                                         method: 'POST',
+                                         headers: { 'X-CSRF-TOKEN': document.querySelector('meta[name=csrf-token]').content, 'Content-Type': 'application/json', Accept: 'application/json' },
+                                         body: JSON.stringify({ category_name: this.name, category_description: this.description }),
+                                     });
+                                     const result = await response.json();
+                                     if (!response.ok) {
+                                         this.error = result.errors ? Object.values(result.errors).flat()[0] : (result.message || 'The suggestion could not be sent.');
+                                         return;
+                                     }
+                                     this.message = result.message; this.name = ''; this.description = ''; this.suggesting = false;
+                                 } catch {
+                                     this.error = 'The suggestion could not be sent. Check your connection and try again.';
+                                 } finally {
+                                     this.sending = false;
+                                 }
+                             },
+                         }">
+                        <label for="course_category_id" class="form-label fw-semibold">Category</label>
+                        <select id="course_category_id" name="course_category_id" @class(['form-select', 'is-invalid' => $errors->has('course_category_id')])>
+                            <option value="">Choose a category</option>
+                            @foreach ($categories as $category)
+                                <option value="{{ $category->id }}" @selected((string) old('course_category_id', $course->course_category_id) === (string) $category->id)>
+                                    {{ $category->name }}{{ $category->is_active ? '' : ' (hidden by an admin)' }}
+                                </option>
+                            @endforeach
+                        </select>
+                        <div class="field-error">{{ $errors->first('course_category_id') }}</div>
+
+                        <button type="button" class="btn btn-link btn-sm px-0 mt-1" x-show="!suggesting" @click="suggesting = true">
+                            <i class="bi bi-plus-circle me-1"></i>My subject isn't listed: suggest a category
+                        </button>
+                        <div class="text-success small mt-1" x-show="message" x-text="message" x-cloak role="status"></div>
+
+                        <div class="border rounded p-3 mt-2 bg-light" x-show="suggesting" x-cloak data-suggest-category>
+                            <div class="small text-secondary mb-2">An admin reviews suggestions before anyone can use them. Meanwhile, save your course without a category or with the closest one.</div>
+                            <div class="row g-2">
+                                <div class="col-md-5">
+                                    <input type="text" class="form-control form-control-sm" x-model="name" maxlength="100" placeholder="Category name, e.g. Data Science" aria-label="Suggested category name">
+                                </div>
+                                <div class="col-md-7">
+                                    <input type="text" class="form-control form-control-sm" x-model="description" maxlength="300" placeholder="What it covers (optional)" aria-label="What the suggested category covers">
+                                </div>
+                            </div>
+                            <div class="field-error" x-show="error" x-text="error"></div>
+                            @if ($suggestErrors->any())
+                                <div class="field-error" x-show="!error">{{ $suggestErrors->first() }}</div>
+                            @endif
+                            <div class="mt-2 d-flex gap-2">
+                                <button type="button" class="btn btn-sm btn-accent" @click="suggest()" :disabled="sending || name.trim() === ''">
+                                    <span x-show="sending" class="spinner-border spinner-border-sm me-1" aria-hidden="true"></span>Send suggestion
+                                </button>
+                                <button type="button" class="btn btn-sm btn-link text-secondary" @click="suggesting = false; error = ''">Cancel</button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="col-12">
+                        <label for="summary" class="form-label fw-semibold">Summary</label>
+                        <textarea id="summary" name="summary" rows="2" maxlength="{{ \App\Http\Requests\Course\SaveCourseRequest::SUMMARY_MAX }}" x-model="summary"
+                                  @class(['form-control', 'is-invalid' => $errors->has('summary')])
+                                  placeholder="One or two sentences shown on the course card."></textarea>
+                        <div class="d-flex justify-content-between">
+                            <div class="field-error">{{ $errors->first('summary') }}</div>
+                            <small class="option-help"><span x-text="summary.length"></span> / {{ \App\Http\Requests\Course\SaveCourseRequest::SUMMARY_MAX }}</small>
+                        </div>
+                    </div>
+
+                    <div class="col-12">
+                        <label for="description" class="form-label fw-semibold">Description</label>
+                        <textarea id="description" name="description" rows="8" maxlength="{{ \App\Http\Requests\Course\SaveCourseRequest::DESCRIPTION_MAX }}"
+                                  @class(['form-control', 'is-invalid' => $errors->has('description')])
+                                  placeholder="What students will learn, who the course is for, what they need to know first, and how classes run.">{{ old('description', $course->description) }}</textarea>
+                        <div class="field-error">{{ $errors->first('description') }}</div>
+                    </div>
+
+                    <div class="col-12">
+                        <span class="form-label fw-semibold d-block">Cover image <span class="text-secondary fw-normal">(optional)</span></span>
+                        <p class="option-help mb-2">Shown on the course card and at the top of the course page. JPG, PNG or WebP, up to 4 MB, at least 400×225.</p>
+                        <template x-if="preview && !removeThumbnail">
+                            <img :src="preview" alt="Cover image preview" class="rounded mb-2 course-cover-preview">
+                        </template>
+                        <div>
+                            <label class="btn btn-sm btn-outline-accent mb-0">
+                                <i class="bi bi-image me-1"></i><span x-text="preview && !removeThumbnail ? 'Replace image' : 'Choose image'"></span>
+                                <input type="file" name="thumbnail" accept="image/jpeg,image/png,image/webp" class="d-none" @change="chooseThumbnail($event)">
+                            </label>
+                            <button type="button" class="btn btn-sm btn-link text-danger" x-show="preview && !removeThumbnail" @click="removeThumbnail = true">Remove</button>
+                            <input type="hidden" name="remove_thumbnail" :value="removeThumbnail ? 1 : 0">
+                        </div>
+                        <div class="field-error">{{ $errors->first('thumbnail') }}</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="card mb-4">
+            <div class="card-header"><h3 class="card-title mb-0">Fee and students</h3></div>
+            <div class="card-body">
+                <div class="row g-3">
+                    <div class="col-12">
+                        <div class="form-check form-switch">
+                            <input class="form-check-input" type="checkbox" role="switch" id="is_free" name="is_free" value="1" x-model="isFree">
+                            <label class="form-check-label" for="is_free">Free course</label>
+                        </div>
+                        <p class="option-help mb-0">Payments come in a later update. For a paid course, students' enrolments wait for you to approve them after they have paid you.</p>
+                    </div>
+
+                    <div class="col-sm-6 col-lg-4" x-show="!isFree" x-cloak>
+                        <label for="fee_amount" class="form-label fw-semibold">Fee per student</label>
+                        <div class="input-group">
+                            <select name="currency" class="form-select course-currency" aria-label="Currency">
+                                @foreach ($currencies as $currency)
+                                    <option value="{{ $currency }}" @selected(old('currency', $course->currency ?? 'PKR') === $currency)>{{ $currency }}</option>
+                                @endforeach
+                            </select>
+                            <input type="number" id="fee_amount" name="fee_amount" min="0" step="0.01" inputmode="decimal"
+                                   value="{{ old('fee_amount', $course->is_free ? '' : $course->fee_amount) }}"
+                                   @class(['form-control', 'is-invalid' => $errors->has('fee_amount')])>
+                        </div>
+                        <div class="field-error">{{ $errors->first('fee_amount') ?: $errors->first('currency') }}</div>
+                    </div>
+
+                    <div class="col-sm-6 col-lg-4">
+                        <label for="start_date" class="form-label fw-semibold">Start date</label>
+                        <input type="date" id="start_date" name="start_date" value="{{ old('start_date', $course->start_date?->toDateString()) }}"
+                               @class(['form-control', 'is-invalid' => $errors->has('start_date')])>
+                        <div class="field-error">{{ $errors->first('start_date') }}</div>
+                    </div>
+
+                    <div class="col-sm-6 col-lg-4">
+                        <label for="min_students" class="form-label fw-semibold">Minimum students</label>
+                        <input type="number" id="min_students" name="min_students" min="1" max="{{ \App\Http\Requests\Course\SaveCourseRequest::STUDENTS_MAX }}"
+                               value="{{ old('min_students', $course->min_students ?? 1) }}" @class(['form-control', 'is-invalid' => $errors->has('min_students')])>
+                        <div class="option-help">Classes start once this many have enrolled.</div>
+                        <div class="field-error">{{ $errors->first('min_students') }}</div>
+                    </div>
+
+                    <div class="col-sm-6 col-lg-4">
+                        <label for="max_students" class="form-label fw-semibold">Maximum students <span class="text-secondary fw-normal">(optional)</span></label>
+                        <input type="number" id="max_students" name="max_students" min="1" max="{{ \App\Http\Requests\Course\SaveCourseRequest::STUDENTS_MAX }}"
+                               value="{{ old('max_students', $course->max_students) }}" @class(['form-control', 'is-invalid' => $errors->has('max_students')])
+                               placeholder="No limit">
+                        <div class="field-error">{{ $errors->first('max_students') }}</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        @if (! $course->exists || auth()->user()->can('update', $course))
+        <div class="d-flex flex-wrap align-items-center gap-2">
+            @if ($isDraft && ! $isAdminEdit)
+                <button type="submit" name="action" value="save" class="btn btn-outline-accent">Save draft</button>
+                <button type="submit" name="action" value="submit" class="btn btn-accent">Save and send for review</button>
+                <span class="option-help">An admin checks every course before it is listed.</span>
+            @else
+                <button type="submit" name="action" value="save" class="btn btn-accent">Save changes</button>
+            @endif
+        </div>
+        @endif
+    </form>
+
+    @if ($course->exists)
+        @can('delete', $course)
+            <form method="POST" action="{{ route('instructor.courses.destroy', $course) }}" class="mt-4 text-end"
+                  onsubmit="return confirm('Delete this course? This cannot be undone.')">
+                @csrf
+                @method('DELETE')
+                <button type="submit" class="btn btn-link text-danger"><i class="bi bi-trash me-1"></i>Delete course</button>
+            </form>
+        @endcan
+    @endif
+@endsection

@@ -15,6 +15,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasManyThrough;
+use Illuminate\Support\Facades\Storage;
 
 /**
  * A course taught by one member (the instructor). See docs/courses-module.md.
@@ -159,6 +160,30 @@ class Course extends Model
     public function isFull(): bool
     {
         return $this->max_students !== null && $this->approvedStudentsCount() >= $this->max_students;
+    }
+
+    /**
+     * "Free", or the fee with its currency: "PKR 5,000", "USD 19.99".
+     */
+    public function priceLabel(): string
+    {
+        if ($this->is_free) {
+            return 'Free';
+        }
+
+        $amount = (float) $this->fee_amount;
+
+        return $this->currency.' '.number_format($amount, floor($amount) === $amount ? 0 : 2);
+    }
+
+    public function isListed(): bool
+    {
+        return in_array($this->status, CourseStatus::listed(), true);
+    }
+
+    public function thumbnailUrl(): ?string
+    {
+        return $this->thumbnail ? Storage::disk('public')->url($this->thumbnail) : null;
     }
 
     public function isTaughtBy(?User $user): bool

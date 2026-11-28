@@ -23,6 +23,10 @@
                     </li>
                 @endif
 
+                @if (Route::has('courses.index'))
+                    <li><a href="{{ route('courses.index') }}" @class(['active' => request()->routeIs('courses.*')])>Courses</a></li>
+                @endif
+
                 @auth
                     <li><a href="{{ route('dashboard') }}" @class(['active' => request()->routeIs('dashboard')])>Dashboard</a></li>
                 @endauth
