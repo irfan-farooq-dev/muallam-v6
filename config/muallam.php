@@ -33,6 +33,13 @@ return [
     /*
     | Currencies an instructor can price a course in (ISO 4217). One currency per course for now.
     */
+    /*
+    | Lecture material uploads (private files). The host's PHP upload limits (upload_max_filesize, post_max_size)
+    | must be at least this big for large files to arrive.
+    */
+    'course_material_max_kilobytes' => 20480,
+    'course_material_types' => ['pdf', 'doc', 'docx', 'ppt', 'pptx', 'xls', 'xlsx', 'csv', 'txt', 'zip', 'png', 'jpg', 'jpeg'],
+
     'course_currencies' => ['PKR', 'USD', 'EUR', 'GBP', 'AED', 'SAR', 'QAR', 'CNY', 'INR', 'CAD', 'AUD', 'MYR', 'TRY'],
 
     /*

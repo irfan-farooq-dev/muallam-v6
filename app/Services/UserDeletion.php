@@ -7,6 +7,7 @@ use App\Models\Like;
 use App\Models\Post;
 use App\Models\PostImage;
 use App\Models\User;
+use App\Services\Course\CourseFiles;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 
@@ -39,6 +40,7 @@ class UserDeletion
             ->values();
 
         $files = $this->filesOf($user);
+        $privateCourseFiles = $this->courseFiles->pathsOfUser($user);
 
         DB::transaction(function () use ($user, $affectedPostIds): void {
             // The notifications table has no foreign key (it is shared by any notifiable model), so clear them here.
@@ -48,12 +50,15 @@ class UserDeletion
         });
 
         Storage::disk('public')->delete($files);
+        $this->courseFiles->delete($privateCourseFiles);
 
         return $summary;
     }
 
+    public function __construct(private CourseFiles $courseFiles) {}
+
     /**
-     * Avatar, featured images and images inside posts (including uploads never used in a post).
+     * Avatar, featured images, images inside posts (including uploads never used in a post) and course cover images.
      *
      * @return list<string>
      */
@@ -63,6 +68,7 @@ class UserDeletion
             ->merge($user->posts()->pluck('featured_image'))
             ->merge($user->postImages()->pluck('path'))
             ->merge(PostImage::whereIn('post_id', $user->posts()->select('id'))->pluck('path'))
+            ->merge($user->taughtCourses()->pluck('thumbnail'))
             ->filter()
             ->unique()
             ->values()

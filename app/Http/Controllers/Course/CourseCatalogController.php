@@ -57,7 +57,7 @@ class CourseCatalogController extends Controller
         abort_unless(Gate::allows('view', $course), 404);
 
         return view('courses.show', [
-            'course' => $course->load(['instructor', 'category', 'sections.lectures:id,course_section_id,title,is_free_preview,sort_order']),
+            'course' => $course->load(['instructor', 'category', 'sections.lectures.materials', 'sections.lectures.post:id,title,slug,status']),
             'studentsCount' => $course->enrollments()->where('status', EnrollmentStatus::Approved)->count(),
             'canManage' => $request->user()?->can('manage', $course) ?? false,
         ]);

@@ -20,6 +20,8 @@
     @endphp
 
     @if ($course->exists)
+        @include('courses.instructor.partials.tabs', ['course' => $course])
+
         <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
             <x-course-status-badge :course="$course" />
             @if ($course->is_featured)

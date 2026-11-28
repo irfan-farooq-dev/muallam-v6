@@ -59,8 +59,9 @@
                                        title="{{ $course->isListed() ? 'View the course page' : 'Preview the course page (only you and admins can see it)' }}"
                                        aria-label="View {{ $course->title }}"><i class="bi bi-eye"></i></a>
                                     @can('update', $course)
-                                        <a href="{{ route('instructor.courses.edit', $course) }}" class="btn btn-sm btn-outline-accent" aria-label="Edit {{ $course->title }}"><i class="bi bi-pencil"></i></a>
+                                        <a href="{{ route('instructor.courses.edit', $course) }}" class="btn btn-sm btn-outline-accent" aria-label="Edit {{ $course->title }}" title="Details"><i class="bi bi-pencil"></i></a>
                                     @endcan
+                                    <a href="{{ route('instructor.courses.syllabus', $course) }}" class="btn btn-sm btn-outline-accent" aria-label="Syllabus of {{ $course->title }}" title="Syllabus"><i class="bi bi-list-ol"></i></a>
                                     @can('delete', $course)
                                         <form method="POST" action="{{ route('instructor.courses.destroy', $course) }}" class="d-inline"
                                               onsubmit="return confirm(@js('Delete the course "'.$course->title.'"? This cannot be undone.'))">

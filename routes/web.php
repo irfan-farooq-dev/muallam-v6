@@ -19,6 +19,8 @@ use App\Http\Controllers\CategoryController;
 use App\Http\Controllers\ContactController;
 use App\Http\Controllers\Course\CourseCatalogController;
 use App\Http\Controllers\Course\InstructorCourseController;
+use App\Http\Controllers\Course\InstructorSyllabusController;
+use App\Http\Controllers\Course\MaterialDownloadController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\HomeController;
 use App\Http\Controllers\NotificationController;
@@ -58,6 +60,8 @@ Route::get('robots.txt', [SeoController::class, 'robots'])->name('robots');
 Route::get('categories', [CategoryController::class, 'index'])->name('categories.index');
 Route::get('courses', [CourseCatalogController::class, 'index'])->name('courses.index');
 Route::get('courses/{course}', [CourseCatalogController::class, 'show'])->name('courses.show');
+Route::get('courses/{course}/lectures/{lecture}/materials/{material}', MaterialDownloadController::class)
+    ->scopeBindings()->middleware('throttle:60,1')->name('courses.materials.download');
 Route::get('category/{category}', [CategoryController::class, 'show'])->name('categories.show')
     // Addresses of categories merged away in Nov 2026 lead to the category they became part of.
     ->missing(fn (Request $request) => isset(Category::MERGED_SLUGS[$request->route('category')])
@@ -125,6 +129,19 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::put('courses/{course}', [InstructorCourseController::class, 'update'])->name('courses.update');
         Route::post('courses/{course}/submit', [InstructorCourseController::class, 'submit'])->name('courses.submit');
         Route::delete('courses/{course}', [InstructorCourseController::class, 'destroy'])->name('courses.destroy');
+        Route::scopeBindings()->controller(InstructorSyllabusController::class)->group(function () {
+            Route::get('courses/{course}/syllabus', 'show')->name('courses.syllabus');
+            Route::post('courses/{course}/sections', 'storeSection')->name('courses.sections.store');
+            Route::put('courses/{course}/sections/{section}', 'updateSection')->name('courses.sections.update');
+            Route::delete('courses/{course}/sections/{section}', 'destroySection')->name('courses.sections.destroy');
+            Route::post('courses/{course}/sections/{section}/move', 'moveSection')->name('courses.sections.move');
+            Route::post('courses/{course}/sections/{section}/lectures', 'storeLecture')->name('courses.lectures.store');
+            Route::put('courses/{course}/lectures/{lecture}', 'updateLecture')->name('courses.lectures.update');
+            Route::delete('courses/{course}/lectures/{lecture}', 'destroyLecture')->name('courses.lectures.destroy');
+            Route::post('courses/{course}/lectures/{lecture}/move', 'moveLecture')->name('courses.lectures.move');
+            Route::post('courses/{course}/lectures/{lecture}/materials', 'storeMaterial')->name('courses.materials.store');
+            Route::delete('courses/{course}/lectures/{lecture}/materials/{material}', 'destroyMaterial')->name('courses.materials.destroy');
+        });
         Route::post('course-categories', [InstructorCourseController::class, 'suggestCategory'])
             ->middleware('throttle:10,60')->name('course-categories.suggest');
     });

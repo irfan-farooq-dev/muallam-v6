@@ -51,6 +51,7 @@
                     @endif
 
                     <h2 class="h5 mt-5">Syllabus</h2>
+                    @php($isClassMember = $canManage || $course->isEnrolledBy(auth()->user()))
                     @if ($course->sections->isEmpty())
                         <p class="text-secondary">The instructor hasn't published the syllabus yet.</p>
                     @else
@@ -59,13 +60,51 @@
                                 <div class="card mb-2">
                                     <div class="card-body py-3">
                                         <div class="fw-semibold">{{ $section->title }}</div>
+                                        @if ($section->description)
+                                            <div class="small text-secondary">{{ $section->description }}</div>
+                                        @endif
                                         @if ($section->lectures->isNotEmpty())
-                                            <ol class="small text-secondary mb-0 mt-2">
+                                            <ol class="small mb-0 mt-2 course-syllabus-lectures">
                                                 @foreach ($section->lectures as $lecture)
-                                                    <li>
-                                                        {{ $lecture->title }}
+                                                    @php($canOpen = auth()->user()?->can('viewLecture', [$course, $lecture]) ?? ($lecture->is_free_preview && $course->isListed()))
+                                                    <li class="py-1" x-data="{ open: false }">
+                                                        @if ($canOpen)
+                                                            <button type="button" class="btn btn-link btn-sm p-0 text-start" @click="open = !open" :aria-expanded="open">
+                                                                {{ $lecture->title }} <i class="bi" :class="open ? 'bi-chevron-up' : 'bi-chevron-down'" aria-hidden="true"></i>
+                                                            </button>
+                                                        @else
+                                                            <span class="text-secondary">{{ $lecture->title }}</span>
+                                                            <i class="bi bi-lock text-secondary ms-1" title="For enrolled students" aria-label="For enrolled students"></i>
+                                                        @endif
                                                         @if ($lecture->is_free_preview)
                                                             <span class="badge bg-label-success ms-1">Free preview</span>
+                                                        @endif
+
+                                                        @if ($canOpen)
+                                                            <div class="lecture-details mt-2 mb-1 ps-1" x-show="open" x-cloak>
+                                                                @if ($lecture->summary)
+                                                                    <p class="text-secondary mb-2">{!! nl2br(e($lecture->summary)) !!}</p>
+                                                                @endif
+                                                                @if ($isClassMember && $lecture->scheduled_at)
+                                                                    <div class="mb-1"><i class="bi bi-calendar-event me-1"></i><x-local-time :at="$lecture->scheduled_at" /></div>
+                                                                @endif
+                                                                @if ($isClassMember && $lecture->meeting_url)
+                                                                    <div class="mb-1"><i class="bi bi-camera-video me-1"></i><a href="{{ $lecture->meeting_url }}" target="_blank" rel="noopener nofollow">Join the class</a></div>
+                                                                @endif
+                                                                @if ($lecture->post && ($isClassMember || $lecture->post->status === \App\Enums\PostStatus::Published))
+                                                                    <div class="mb-1"><i class="bi bi-journal-text me-1"></i>Reading: <a href="{{ route('posts.show', $lecture->post) }}">{{ $lecture->post->title }}</a></div>
+                                                                @endif
+                                                                @foreach ($lecture->materials as $material)
+                                                                    <div class="mb-1">
+                                                                        @if ($material->kind === \App\Enums\Course\MaterialKind::Link)
+                                                                            <i class="bi bi-link-45deg me-1"></i><a href="{{ $material->url }}" target="_blank" rel="noopener nofollow">{{ $material->title }}</a>
+                                                                        @else
+                                                                            <i class="bi bi-file-earmark-arrow-down me-1"></i><a href="{{ route('courses.materials.download', [$course, $lecture, $material]) }}">{{ $material->title }}</a>
+                                                                            <span class="text-secondary">{{ \Illuminate\Support\Number::fileSize((int) $material->file_size, precision: 1) }}</span>
+                                                                        @endif
+                                                                    </div>
+                                                                @endforeach
+                                                            </div>
                                                         @endif
                                                     </li>
                                                 @endforeach

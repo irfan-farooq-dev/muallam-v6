@@ -9,6 +9,7 @@ use App\Http\Requests\Course\SaveCourseRequest;
 use App\Http\Requests\Course\SuggestCourseCategoryRequest;
 use App\Models\Course\Course;
 use App\Models\Course\CourseCategory;
+use App\Services\Course\CourseFiles;
 use App\Services\Course\CourseReadiness;
 use App\Services\Course\CourseSlugGenerator;
 use App\Services\Course\CourseThumbnailProcessor;
@@ -30,6 +31,7 @@ class InstructorCourseController extends Controller
         private CourseReadiness $readiness,
         private CourseThumbnailProcessor $thumbnails,
         private Notifier $notifier,
+        private CourseFiles $files,
     ) {}
 
     public function index(Request $request): View
@@ -104,8 +106,10 @@ class InstructorCourseController extends Controller
     {
         Gate::authorize('delete', $course);
 
+        $privateFiles = $this->files->pathsOfCourse($course);
         $this->thumbnails->delete($course->thumbnail);
         $course->delete();
+        $this->files->delete($privateFiles);
 
         return redirect()->route('instructor.courses.index')->with('success', "Course “{$course->title}” deleted.");
     }

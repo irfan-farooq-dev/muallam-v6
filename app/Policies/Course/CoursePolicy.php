@@ -4,6 +4,7 @@ namespace App\Policies\Course;
 
 use App\Enums\Course\CourseStatus;
 use App\Models\Course\Course;
+use App\Models\Course\CourseLecture;
 use App\Models\User;
 
 /**
@@ -39,6 +40,19 @@ class CoursePolicy
     public function submit(User $user, Course $course): bool
     {
         return $course->isTaughtBy($user) && $course->status === CourseStatus::Draft;
+    }
+
+    /**
+     * A lecture's contents (materials, linked post, meeting link): the instructor, admins and approved students;
+     * anyone may open a free preview lecture of a listed course (meeting links stay for students only).
+     */
+    public function viewLecture(?User $user, Course $course, CourseLecture $lecture): bool
+    {
+        if ($user !== null && ($this->manage($user, $course) || $course->isEnrolledBy($user))) {
+            return true;
+        }
+
+        return $lecture->is_free_preview && $course->isListed();
     }
 
     /**
