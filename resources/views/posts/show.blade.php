@@ -102,7 +102,10 @@
                             <div class="small text-secondary">Written by</div>
                             <div class="fw-semibold mb-1">{{ $post->user->name }}</div>
                             @if ($post->user->is_bio_public && $post->user->bio)
-                                <p class="small text-secondary mb-2">{{ \Illuminate\Support\Str::limit($post->user->bio, 200) }}</p>
+                                <div class="author-bio small text-secondary mb-2">{!! nl2br(e($post->user->bio)) !!}</div>
+                            @endif
+                            @if ($post->user->is_bio_public)
+                                <x-social-links :user="$post->user" class="mb-2" />
                             @endif
                             <a href="{{ route('users.posts', $post->user->slug) }}" class="small">All posts by {{ $post->user->name }}</a>
                             @if ($post->user->is_bio_public)

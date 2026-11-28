@@ -19,6 +19,7 @@ Conventions
 | password | varchar(255) | hashed |
 | role | varchar(20), default `author` | `admin`, `author` |
 | bio | text, null | |
+| social_links | json, null | profile links shown with the bio: list of `{"platform", "url"}`; platform is a `SocialPlatform` enum value (linkedin, github, x, facebook, instagram, youtube, google_scholar, researchgate, orcid, tiktok, website), each link checked against that platform's pattern; at most 8, one per platform |
 | is_bio_public | boolean, default true | enables `/users/{slug}/bio`; members can hide it in Profile |
 | avatar | varchar(255), null | path on the public disk |
 | slug_changed_at | timestamp, null | one change per 30 days |

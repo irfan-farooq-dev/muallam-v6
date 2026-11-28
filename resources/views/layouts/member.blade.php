@@ -1,60 +1,112 @@
 {{--
-    Member area: the public layout plus a sidebar.
+    Member area, styled like the admin panel (Sneat): the site header on top, a white menu on the left,
+    a light grey page with white cards, and a slim footer.
     Pages set @section('title') and @section('member_content'); optional @section('page_actions') for buttons beside the heading.
-    Sidebar items appear automatically once their route exists.
+    Menu items appear automatically once their route exists.
 --}}
 @extends('layouts.app')
 
 @section('robots', 'noindex, nofollow')
+@section('body_class', 'member-body')
+{{-- Flash messages are shown inside the page column instead of above it. --}}
+@section('own_flash', '1')
 
 @php
-    $memberLinks = [
-        ['route' => 'dashboard', 'active' => 'dashboard', 'icon' => 'bi-speedometer2', 'label' => 'Dashboard'],
-        ['route' => 'posts.mine', 'active' => 'posts.*', 'icon' => 'bi-journal-text', 'label' => 'My posts'],
-        ['route' => 'likes.index', 'active' => 'likes.*', 'icon' => 'bi-hand-thumbs-up', 'label' => 'Liked posts'],
-        ['route' => 'notifications.index', 'active' => 'notifications.*', 'icon' => 'bi-bell', 'label' => 'Notifications'],
-        ['route' => 'profile.edit', 'active' => 'profile.*', 'icon' => 'bi-person', 'label' => 'Profile'],
+    $memberMenu = [
+        'Writing' => [
+            ['route' => 'dashboard', 'active' => 'dashboard', 'icon' => 'bi-grid-1x2', 'label' => 'Dashboard'],
+            ['route' => 'posts.mine', 'active' => 'posts.*', 'icon' => 'bi-journal-text', 'label' => 'My posts'],
+        ],
+        'Reading' => [
+            ['route' => 'likes.index', 'active' => 'likes.*', 'icon' => 'bi-hand-thumbs-up', 'label' => 'Liked posts'],
+        ],
+        'Account' => [
+            ['route' => 'notifications.index', 'active' => 'notifications.*', 'icon' => 'bi-bell', 'label' => 'Notifications'],
+            ['route' => 'profile.edit', 'active' => 'profile.*', 'icon' => 'bi-person', 'label' => 'Profile'],
+        ],
+        'Site' => [
+            ['route' => 'home', 'active' => 'home', 'icon' => 'bi-globe2', 'label' => 'View site'],
+            ...(auth()->user()->isAdmin() ? [['route' => 'admin.dashboard', 'active' => 'admin.*', 'icon' => 'bi-shield-lock', 'label' => 'Admin panel']] : []),
+        ],
     ];
-    $memberLinks = array_filter($memberLinks, fn (array $link): bool => Route::has($link['route']));
+    $memberMenu = array_filter(array_map(
+        fn (array $links): array => array_filter($links, fn (array $link): bool => Route::has($link['route'])),
+        $memberMenu,
+    ));
 @endphp
 
 @section('content')
     <section class="member-area">
-        {{-- Full width: the sidebar sits at the left edge and the page uses the rest of the screen. --}}
-        <div class="container-fluid site-container">
-            <div class="row g-4">
-                <aside class="col-lg-auto member-sidebar">
-                    <nav class="member-nav" aria-label="Member area">
-                        <div class="member-nav-user d-none d-lg-flex align-items-center gap-2 mb-3">
-                            <x-user-avatar :user="auth()->user()" :size="40" />
-                            <div class="text-truncate">
-                                <div class="fw-semibold text-truncate">{{ auth()->user()->name }}</div>
-                                <div class="small text-secondary text-truncate">{{ auth()->user()->email }}</div>
-                            </div>
-                        </div>
-                        <ul class="nav nav-pills member-nav-links">
-                            @foreach ($memberLinks as $link)
-                                <li class="nav-item">
-                                    <a href="{{ route($link['route']) }}"
-                                       @class(['nav-link', 'active' => request()->routeIs($link['active'])])
+        <div class="member-layout">
+            <aside class="member-sidebar" aria-label="Member area">
+                <div class="member-sidebar-user d-none d-lg-flex align-items-center gap-2">
+                    <x-user-avatar :user="auth()->user()" :size="40" />
+                    <div class="text-truncate">
+                        <div class="fw-semibold text-truncate">{{ auth()->user()->name }}</div>
+                        <div class="small text-secondary text-truncate">{{ auth()->user()->email }}</div>
+                    </div>
+                </div>
+
+                <nav>
+                    <ul class="member-menu">
+                        @foreach ($memberMenu as $group => $links)
+                            <li class="member-menu-header">{{ $group }}</li>
+                            @foreach ($links as $link)
+                                <li @class(['member-menu-item', 'active' => request()->routeIs($link['active'])])>
+                                    <a href="{{ route($link['route']) }}" class="member-menu-link"
                                        @if (request()->routeIs($link['active'])) aria-current="page" @endif>
-                                        <i class="bi {{ $link['icon'] }} me-2"></i>{{ $link['label'] }}
+                                        <i class="bi {{ $link['icon'] }}" aria-hidden="true"></i>
+                                        <span>{{ $link['label'] }}</span>
                                     </a>
                                 </li>
                             @endforeach
-                        </ul>
-                    </nav>
-                </aside>
+                        @endforeach
+                    </ul>
+                </nav>
+            </aside>
 
-                <div class="col-lg member-main">
-                    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-4">
-                        <h2 class="h3 mb-0">@yield('title')</h2>
-                        @yield('page_actions')
-                    </div>
+            <div class="member-page">
+                <x-flash />
 
-                    @yield('member_content')
+                <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-4">
+                    <h2 class="member-page-title mb-0">@yield('title')</h2>
+                    @yield('page_actions')
                 </div>
+
+                @yield('member_content')
             </div>
         </div>
     </section>
+@endsection
+
+@push('scripts')
+    <script>
+        // The menu sticks just below the site header; its height depends on the screen width.
+        document.documentElement.style.setProperty('--member-header-height', `${document.getElementById('header')?.offsetHeight ?? 82}px`);
+
+        // After a form comes back with errors, bring the first wrong field into view (not the top of the page).
+        // Waits for Alpine, because some fields (like the profile links) are drawn by it.
+        document.addEventListener('alpine:initialized', () => setTimeout(() => {
+            const field = document.querySelector('.member-page .is-invalid');
+
+            if (field) {
+                // "instant": the site's CSS asks for smooth scrolling, which some browsers skip while a page is still loading.
+                field.scrollIntoView({ block: 'center', behavior: 'instant' });
+                field.focus({ preventScroll: true });
+            }
+        }));
+    </script>
+@endpush
+
+@section('footer')
+    <footer class="member-footer">
+        <div class="d-flex flex-wrap justify-content-between gap-2 small text-secondary">
+            <div>&copy; {{ now()->year }} {{ config('app.name') }}</div>
+            <div class="d-flex gap-3">
+                @if (Route::has('contact'))<a href="{{ route('contact') }}">Contact</a>@endif
+                @if (Route::has('privacy'))<a href="{{ route('privacy') }}">Privacy</a>@endif
+                @if (Route::has('terms'))<a href="{{ route('terms') }}">Terms</a>@endif
+            </div>
+        </div>
+    </footer>
 @endsection

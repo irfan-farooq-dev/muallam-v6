@@ -7,7 +7,8 @@
 @endsection
 
 @section('member_content')
-    <div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-3">
+    <div class="card">
+    <div class="card-header d-flex flex-wrap align-items-center justify-content-between gap-3">
         <ul class="nav nav-pills post-filters">
             @foreach (\App\Http\Controllers\Posts\MyPostsController::FILTERS as $key => $label)
                 <li class="nav-item">
@@ -29,7 +30,7 @@
     </div>
 
     @if ($posts->isEmpty())
-        <div class="empty-state text-center text-secondary py-5">
+        <div class="card-body text-center text-secondary py-5">
             <i class="bi bi-journal-plus display-6 d-block mb-3"></i>
             @if ($search !== '' || $filter !== 'all')
                 No posts match. <a href="{{ route('posts.mine') }}">Show all posts</a>
@@ -39,9 +40,9 @@
             @endif
         </div>
     @else
-        <div class="list-group">
+        <div class="list-group list-group-flush">
             @foreach ($posts as $post)
-                <div class="list-group-item d-flex flex-wrap align-items-center gap-3 py-3">
+                <div class="list-group-item d-flex flex-wrap align-items-center gap-3 py-3 px-4">
                     <div class="me-auto" style="min-width: 0; flex: 1 1 280px;">
                         <a href="{{ route('posts.edit', $post) }}" class="fw-semibold d-block text-truncate">{{ $post->title }}</a>
                         <small class="text-secondary">
@@ -71,7 +72,10 @@
                 </div>
             @endforeach
         </div>
+    @endif
+    </div>
 
+    @if ($posts->hasPages())
         <div class="mt-4">{{ $posts->links() }}</div>
     @endif
 @endsection

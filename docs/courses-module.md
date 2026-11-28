@@ -1,0 +1,57 @@
+# Courses module: plan and reviewed design
+
+Status: **planned, not started** (noted 29 Nov 2026). Build it on branches from `Dev`, check each phase on dev.muallam.com, then move it to live.
+
+Muallam gets a small multi-instructor LMS next to the blog: any member can draft a course, an admin approves it, students enrol, and instructors teach through sections, lectures, materials, linked posts, activities and grading. It shares logins, the admin panel and the database with the blog, and stays separable: course code lives in `Course` namespaces, and its only links to the blog are `users` and nullable `post_id` columns.
+
+## Decisions (agreed with the owner)
+
+| Topic | Decision |
+|---|---|
+| Payments | **Later.** No gateway and no payment step for now. Paid courses still keep their fee fields. Enrolments in paid courses wait for the instructor (or an admin) to approve them; a payment reference field can be filled in by hand. |
+| Who can teach | Any member can draft a course. **An admin approves it** before it is listed publicly. |
+| Minimum students not reached | The instructor can **move the start date** or **cancel** the course; enrolled students are notified either way. Refunds are handled by hand, outside the site. |
+| Currency | **Multi-currency.** See the open question below about one price per course vs. several. |
+| Course categories | Start with: Cloud Computing, Object-Oriented Programming, Databases, Arabic Language, Quran Learning. Instructors can suggest a new category; **an admin approves it** before it can be used. |
+| Database design | The owner's 8-table design, with the changes below. |
+| Order | First the member-area redesign (Sneat look), then the Courses phases. |
+
+## Review of the proposed tables
+
+The design is sound. Changes I recommend, mostly to match this project's rules (`CLAUDE.md`, `docs/database.md`) and the agreed decisions:
+
+1. **No MySQL `ENUM`.** Project rule: status columns are `varchar` checked by PHP backed enums (`App\Enums\...`), so new values need no migration. Applies to `courses.status`, `course_enrollments.status`, `activity_submissions.status`.
+2. **Admin approval needs its own states.** `courses.status`: `draft` → `pending_review` → `enrolling` → `in_progress` → `completed`, plus `cancelled` (minimum not reached) and `archived`. Add `approved_at`, `approved_by` (FK users, null on delete) and `review_note` (why an admin sent it back). Add `is_featured` (boolean), since admins can feature courses.
+3. **Suggested categories.** `course_categories` gets `is_active` **default false** for suggestions (admin-created ones are saved active), `suggested_by` (FK users, nullable, null on delete), `description` (nullable) and `sort_order`.
+4. **Private files, never on the public disk.** Lecture materials, activity attachments, payment proofs and student submissions are paid or personal. Store them on a private disk (`storage/app/private/courses/...`) and stream them through a controller that checks the policy. The proposal put payment proofs and submissions in `storage/app/public`, where anyone with the link could download them.
+5. **Keep the original file name.** Add `original_name` and `mime_type` to `lecture_materials` and `activity_submissions`, and `attachment_name` to `course_activities`, so downloads keep their real names.
+6. **Links as materials.** `lecture_materials`: make `file_path` nullable and add `url` (string 500, nullable), so a material can be a file *or* a link (slides on Google Drive, a GitHub repository). `file_type` then becomes `kind`: `file` or `link`.
+7. **Enrolments.** Add `currency` (char 3) next to `fee_paid`; `payment_proof_path` (private, nullable) for the receipt image; `approved_by`; `note` (reason for rejection); and an index on (`user_id`, `status`). Add status `cancelled` (course cancelled) beside `pending`, `approved`, `rejected`, `dropped`.
+8. **Activities.** Add `sort_order` and `is_published` (instructors prepare activities before showing them). `due_date` → `due_at` (timestamp, stored in UTC and shown in each reader's time zone, like post times).
+9. **Submissions.** Add `graded_by` (FK users, null on delete). One row per student per activity (the unique index stays); resubmitting updates it and keeps `submitted_at` current.
+10. **Sizes and indexes.** `courses.slug` string 220 like `posts.slug`; `currency` char(3) ISO 4217 code (`PKR`, `USD`, `CNY`); indexes on `courses (status, start_date)`, `courses.instructor_id`, `course_lectures (course_section_id, sort_order)`, `course_sections (course_id, sort_order)`.
+11. **Linked posts are the instructor's own.** `post_id` stays nullable with null-on-delete. The rule that an instructor can link only their own posts (admins: any) is checked in the form request, not the database.
+
+## Open question
+
+- **One price per course, or a price per currency?** With one `currency` column, a course is priced in a single currency (for example USD) and every student sees that price. If a course should show PKR 5,000 to one student and USD 20 to another, prices move to a small `course_prices` table (`course_id`, `currency`, `amount`). Recommendation: one currency per course now; add `course_prices` together with payments later.
+
+## Notes on the step-by-step prompts
+
+- There is no `layouts.zenblog` or `layouts.admin`: public and student pages extend `layouts.app` / `layouts.member`, admin pages extend `admin.layouts.app`.
+- There is no `tags` table. Blog models stay in `App\Models` (no `Blog` namespace); course models go in `App\Models\Course`, and course controllers in `App\Http\Controllers\Course` and `App\Http\Controllers\Admin`.
+- Use `$user->isAdmin()` rather than comparing `role` strings.
+- `PostPolicy::view()` gains one rule: a signed-in student with an `approved` enrolment in a course that links the post (through a lecture or an activity) may read it, even if it is private or restricted. Add indexes on the `post_id` columns so this check stays cheap.
+- File uploads above the host's current limits (about 6 MB per upload) need `upload_max_filesize` / `post_max_size` raised in cPanel's PHP options before large PPTX or ZIP materials work.
+- Background work runs "after response" (no queue worker on shared hosting), as the view log does.
+
+## Phases
+
+Each phase: branch from `Dev`, tests, a dev zip, owner checks dev.muallam.com, then live.
+
+1. **Tables, models and categories**: all migrations (reviewed design), models in `App\Models\Course`, enums, factories, the five starting categories, Admin > Course categories (approve suggestions), `docs/database.md` updated.
+2. **Courses and catalogue**: instructor studio (create, edit, submit for review), admin review queue (approve, send back, feature, archive), public course list and course page.
+3. **Syllabus**: sections and lectures (reorder), private materials and links, meeting links, linked posts, free preview lectures.
+4. **Enrolment and classroom**: enrol (free: approved at once; paid: pending), instructor approves or rejects, minimum-students handling (move the date or cancel, with notifications), "My learning", the classroom view, linked private/restricted posts readable by approved students.
+5. **Activities and grading**: activities with due dates, submissions (text or private file), late handling, grading with marks and feedback, gradebook.
+6. **Later**: online payments, per-currency prices, `study.muallam.com` (needs separate session cookie names for dev and live first, because `SESSION_DOMAIN=.muallam.com` would also cover dev.muallam.com).

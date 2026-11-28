@@ -176,6 +176,51 @@
                         </div>
                     </div>
 
+                    @php
+                        $socialPlatforms = collect(\App\Enums\SocialPlatform::cases())->map(fn (\App\Enums\SocialPlatform $platform): array => [
+                            'value' => $platform->value,
+                            'label' => $platform->label(),
+                            'example' => $platform->example(),
+                            'pattern' => $platform->pattern(),
+                            'icon' => $platform->icon(),
+                            'article' => $platform->article(),
+                        ])->values();
+                        $socialLinkErrors = $detailErrors->filter(fn ($message, $key): bool => str_starts_with($key, 'social_links'));
+                    @endphp
+                    {{-- Profile links: a platform and its link per row. Each link is checked against its platform's pattern
+                         here as you type and again on the server (App\Enums\SocialPlatform). --}}
+                    <div class="col-12" x-data="socialLinksEditor(@js(old('social_links', $user->social_links ?? [])), @js($socialPlatforms), @js($socialLinkErrors), {{ \App\Http\Requests\Profile\UpdateProfileRequest::SOCIAL_LINKS_MAX }})">
+                        <label class="form-label mb-1">Profile links <span class="text-secondary">(optional)</span></label>
+                        <p class="option-help mb-2">Shown with your bio, on your profile page and under your posts.</p>
+
+                        <template x-for="(link, index) in links" :key="link.key">
+                            <div class="mb-2">
+                                <div class="input-group">
+                                    <span class="input-group-text social-link-row-icon" aria-hidden="true"><i class="bi" :class="iconFor(link.platform)"></i></span>
+                                    <select class="form-select social-link-platform" :name="`social_links[${index}][platform]`" x-model="link.platform"
+                                            :aria-label="`Platform of link ${index + 1}`" @change="link.touched = link.url !== ''">
+                                        <option value="">Select platform</option>
+                                        <template x-for="platform in platforms" :key="platform.value">
+                                            <option :value="platform.value" x-text="platform.label" :disabled="isTaken(platform.value, index)"></option>
+                                        </template>
+                                    </select>
+                                    <input type="text" class="form-control" :name="`social_links[${index}][url]`" x-model.trim="link.url"
+                                           :placeholder="placeholderFor(link.platform)" :aria-label="`Link ${index + 1}`" maxlength="255"
+                                           :class="errorFor(link, index) && 'is-invalid'" @blur="link.touched = true" autocomplete="off" spellcheck="false">
+                                    <button type="button" class="btn btn-outline-secondary" @click="remove(index)" :aria-label="`Remove link ${index + 1}`">
+                                        <i class="bi bi-x-lg"></i>
+                                    </button>
+                                </div>
+                                <div class="field-error" x-show="errorFor(link, index)" x-text="errorFor(link, index)"></div>
+                            </div>
+                        </template>
+
+                        <div class="field-error" x-show="errors['social_links']" x-text="errors['social_links']"></div>
+                        <button type="button" class="btn btn-sm btn-outline-accent" @click="add()" x-show="links.length < max">
+                            <i class="bi bi-plus-lg me-1"></i>Add a link
+                        </button>
+                    </div>
+
                     <div class="col-12">
                         <div class="form-check form-switch">
                             <input class="form-check-input" type="checkbox" role="switch" id="is_bio_public" name="is_bio_public" value="1"
@@ -265,6 +310,85 @@
     <script src="@versionedAsset('js/auth-form.js')"></script>
     <script>
         document.addEventListener('alpine:init', () => {
+            // Profile links editor. Patterns come from App\Enums\SocialPlatform, so the browser and the server agree.
+            Alpine.data('socialLinksEditor', (saved, platforms, serverErrors, max) => {
+                let nextKey = 0;
+                const row = (link = {}) => ({ key: nextKey++, platform: link.platform ?? '', url: link.url ?? '', touched: false });
+                const find = (value) => platforms.find((platform) => platform.value === value);
+
+                return {
+                    platforms,
+                    max,
+                    errors: serverErrors ?? {},
+                    links: (Array.isArray(saved) ? saved : Object.values(saved ?? {})).map(row),
+
+                    // Check every link when the form is sent; if one is wrong, stay on the page and show it
+                    // instead of a round trip that reloads the page at the top.
+                    init() {
+                        this.$el.closest('form')?.addEventListener('submit', (event) => {
+                            this.links.forEach((link) => link.touched = true);
+                            const firstBad = this.links.findIndex((link, index) => link.url !== '' && this.errorFor(link, index) !== '');
+
+                            if (firstBad === -1) {
+                                return;
+                            }
+
+                            event.preventDefault();
+                            event.stopImmediatePropagation();
+                            this.$nextTick(() => {
+                                const input = this.$el.querySelectorAll('input[name$="[url]"]')[firstBad];
+                                input?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                                input?.focus({ preventScroll: true });
+                            });
+                        });
+                    },
+
+                    add() {
+                        if (this.links.length < this.max) {
+                            this.links.push(row());
+                        }
+                    },
+
+                    remove(index) {
+                        this.links.splice(index, 1);
+                        this.errors = {};
+                    },
+
+                    isTaken(value, index) {
+                        return this.links.some((link, other) => other !== index && link.platform === value);
+                    },
+
+                    iconFor(value) {
+                        return find(value)?.icon ?? 'bi-link-45deg';
+                    },
+
+                    placeholderFor(value) {
+                        return find(value)?.example ?? 'Choose a platform first';
+                    },
+
+                    // Same normalisation as SocialPlatform::normalizeUrl(): add https:// in front.
+                    normalized(url) {
+                        return url ? 'https://' + url.replace(/^(https?:)?\/\//i, '') : '';
+                    },
+
+                    errorFor(link, index) {
+                        const platform = find(link.platform);
+
+                        if (link.touched && link.url !== '') {
+                            if (!platform) {
+                                return 'Choose the platform for this link.';
+                            }
+                            if (!new RegExp(platform.pattern, 'i').test(this.normalized(link.url))) {
+                                return `Enter ${platform.article} ${platform.label} link like ${platform.example}.`;
+                            }
+                            return '';
+                        }
+
+                        return this.errors[`social_links.${index}.url`] ?? this.errors[`social_links.${index}.platform`] ?? '';
+                    },
+                };
+            });
+
             Alpine.data('slugForm', ({ current, initial, checkUrl, serverError }) => ({
                 slug: initial,
                 status: serverError ? 'unavailable' : 'idle',

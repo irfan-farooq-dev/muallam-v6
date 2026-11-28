@@ -35,14 +35,20 @@
     @include('partials.verify-email-banner')
 
     <main class="main">
-        <div class="container-fluid site-container">
-            <x-flash />
-        </div>
+        @sectionMissing('own_flash')
+            <div class="container-fluid site-container">
+                <x-flash />
+            </div>
+        @endif
 
         @yield('content')
     </main>
 
-    @include('partials.footer')
+    @hasSection('footer')
+        @yield('footer')
+    @else
+        @include('partials.footer')
+    @endif
 
     <a href="#" id="scroll-top" class="scroll-top d-flex align-items-center justify-content-center" aria-label="Back to top">
         <i class="bi bi-arrow-up-short"></i>

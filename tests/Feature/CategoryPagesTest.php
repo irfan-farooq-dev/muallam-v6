@@ -142,4 +142,14 @@ class CategoryPagesTest extends TestCase
             Category::active()->pluck('name')->all(),
         );
     }
+
+    public function test_page_title_shows_an_ampersand_only_once_escaped(): void
+    {
+        $category = Category::factory()->create(['name' => 'Science & Technology', 'slug' => 'science-technology']);
+
+        $this->get(route('categories.show', $category))
+            ->assertSee('<title>Science &amp; Technology | Muallam</title>', false)
+            ->assertSee('<meta property="og:title" content="Science &amp; Technology">', false)
+            ->assertDontSee('&amp;amp;', false);
+    }
 }

@@ -51,7 +51,7 @@ class DashboardTest extends TestCase
         Post::factory()->published()->count(5)->create();
 
         $this->actingAs($user)->get(route('dashboard'))
-            ->assertSee('(11 in total)')
+            ->assertSee('11 posts in total')
             ->assertSee('data-stat="published">3<', false)
             ->assertSee('data-stat="scheduled">2<', false)
             ->assertSee('data-stat="drafts">4<', false)
@@ -74,7 +74,7 @@ class DashboardTest extends TestCase
     public function test_new_user_sees_zeros_and_an_empty_state(): void
     {
         $this->actingAs(User::factory()->create())->get(route('dashboard'))
-            ->assertSee('(0 in total)')
+            ->assertSee('0 posts in total')
             ->assertSee('data-stat="published">0<', false)
             ->assertSee('data-stat="views">0<', false)
             ->assertSee("You haven't written anything yet.", false);

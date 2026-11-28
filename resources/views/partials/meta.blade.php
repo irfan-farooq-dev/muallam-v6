@@ -5,9 +5,12 @@
     and @push('meta') for anything extra (article dates, structured data).
 --}}
 @php
-    $pageTitle = trim($__env->yieldContent('title'));
+    // @section('title', $value) stores the value already escaped; decode it once so {{ }} below escapes it exactly once
+    // ("Science &amp; Technology" in the browser tab was the double-escaped "&").
+    $plainSection = fn (string $name): string => html_entity_decode(trim($__env->yieldContent($name)), ENT_QUOTES | ENT_HTML5);
+    $pageTitle = $plainSection('title');
     $fullTitle = $pageTitle !== '' ? $pageTitle.' | '.config('app.name') : config('app.name');
-    $description = trim($__env->yieldContent('meta_description')) ?: 'Muallam: articles and tutorials written by people who teach what they know.';
+    $description = $plainSection('meta_description') ?: 'Muallam: articles and tutorials written by people who teach what they know.';
     $page = (int) request()->query('page', 1);
     $canonical = trim($__env->yieldContent('canonical')) ?: url()->current().($page > 1 ? '?page='.$page : '');
     $image = trim($__env->yieldContent('og_image')) ?: asset('img/og-default.png');

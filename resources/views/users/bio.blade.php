@@ -48,6 +48,8 @@
                             @else
                                 <p class="text-secondary fst-italic mb-0">{{ $profileUser->name }} hasn't written a bio yet.</p>
                             @endif
+
+                            <x-social-links :user="$profileUser" size="md" class="mt-4" />
                         </div>
                     </div>
                 </div>

@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\Gender;
+use App\Enums\SocialPlatform;
 use App\Enums\UserRole;
 use Database\Factories\UserFactory;
 use Illuminate\Contracts\Auth\MustVerifyEmail;
@@ -17,7 +18,7 @@ use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
-#[Fillable(['name', 'email', 'password', 'phone', 'gender', 'bio', 'is_bio_public', 'show_online_status', 'avatar'])]
+#[Fillable(['name', 'email', 'password', 'phone', 'gender', 'bio', 'social_links', 'is_bio_public', 'show_online_status', 'avatar'])]
 #[Hidden(['password', 'remember_token'])]
 class User extends Authenticatable implements MustVerifyEmail
 {
@@ -33,6 +34,7 @@ class User extends Authenticatable implements MustVerifyEmail
     {
         return [
             'email_verified_at' => 'datetime',
+            'social_links' => 'array',
             'password' => 'hashed',
             'role' => UserRole::class,
             'gender' => Gender::class,
@@ -144,6 +146,26 @@ class User extends Authenticatable implements MustVerifyEmail
     protected function online(Builder $query): void
     {
         $query->where('last_seen_at', '>', now()->subMinutes(config('muallam.online_minutes')));
+    }
+
+    /**
+     * Profile links in the saved order, skipping any whose platform is no longer offered.
+     *
+     * @return list<array{platform: SocialPlatform, url: string}>
+     */
+    public function socialProfiles(): array
+    {
+        $profiles = [];
+
+        foreach ((array) $this->social_links as $link) {
+            $platform = SocialPlatform::tryFrom((string) ($link['platform'] ?? ''));
+
+            if ($platform !== null && is_string($link['url'] ?? null) && $link['url'] !== '') {
+                $profiles[] = ['platform' => $platform, 'url' => $link['url']];
+            }
+        }
+
+        return $profiles;
     }
 
     public function isAdmin(): bool
