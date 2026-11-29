@@ -20,10 +20,12 @@ use App\Http\Controllers\ContactController;
 use App\Http\Controllers\Course\ClassroomController;
 use App\Http\Controllers\Course\CourseCatalogController;
 use App\Http\Controllers\Course\EnrollmentController;
+use App\Http\Controllers\Course\InstructorActivityController;
 use App\Http\Controllers\Course\InstructorCourseController;
 use App\Http\Controllers\Course\InstructorStudentsController;
 use App\Http\Controllers\Course\InstructorSyllabusController;
 use App\Http\Controllers\Course\MaterialDownloadController;
+use App\Http\Controllers\Course\StudentActivityController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\HomeController;
 use App\Http\Controllers\NotificationController;
@@ -127,6 +129,12 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::post('courses/{course}/enroll', [EnrollmentController::class, 'store'])->middleware('throttle:10,1')->name('courses.enroll');
     Route::delete('courses/{course}/enrollment', [EnrollmentController::class, 'destroy'])->name('courses.leave');
     Route::get('my/learning', [ClassroomController::class, 'index'])->name('learning.index');
+    Route::scopeBindings()->controller(StudentActivityController::class)->group(function () {
+        Route::get('courses/{course}/classroom/activities/{activity}', 'show')->name('classroom.activities.show');
+        Route::post('courses/{course}/classroom/activities/{activity}/submission', 'submit')->middleware('throttle:20,1')->name('classroom.activities.submit');
+        Route::get('courses/{course}/classroom/activities/{activity}/attachment', 'attachment')->name('classroom.activities.attachment');
+        Route::get('courses/{course}/classroom/activities/{activity}/submissions/{submission}/file', 'submissionFile')->name('classroom.activities.submission-file');
+    });
     Route::get('courses/{course}/classroom/{lecture?}', [ClassroomController::class, 'show'])->scopeBindings()->name('classroom.show');
 
     // Instructor studio: a member's own courses (member area > Teaching).
@@ -159,6 +167,18 @@ Route::middleware(['auth', 'verified'])->group(function () {
             Route::post('courses/{course}/start', 'start')->name('courses.start');
             Route::post('courses/{course}/complete', 'complete')->name('courses.complete');
             Route::post('courses/{course}/cancel', 'cancel')->name('courses.cancel');
+        });
+        Route::scopeBindings()->controller(InstructorActivityController::class)->group(function () {
+            Route::get('courses/{course}/activities', 'index')->name('courses.activities.index');
+            Route::get('courses/{course}/activities/create', 'create')->name('courses.activities.create');
+            Route::post('courses/{course}/activities', 'store')->name('courses.activities.store');
+            Route::get('courses/{course}/activities/{activity}/edit', 'edit')->name('courses.activities.edit');
+            Route::put('courses/{course}/activities/{activity}', 'update')->name('courses.activities.update');
+            Route::delete('courses/{course}/activities/{activity}', 'destroy')->name('courses.activities.destroy');
+            Route::post('courses/{course}/activities/{activity}/move', 'move')->name('courses.activities.move');
+            Route::get('courses/{course}/activities/{activity}/submissions', 'submissions')->name('courses.activities.submissions');
+            Route::post('courses/{course}/activities/{activity}/grade/{student:id}', 'grade')->withoutScopedBindings()->name('courses.activities.grade');
+            Route::get('courses/{course}/gradebook', 'gradebook')->name('courses.gradebook');
         });
         Route::post('course-categories', [InstructorCourseController::class, 'suggestCategory'])
             ->middleware('throttle:10,60')->name('course-categories.suggest');

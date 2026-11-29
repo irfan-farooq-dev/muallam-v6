@@ -1,0 +1,226 @@
+<?php
+
+namespace App\Http\Controllers\Course;
+
+use App\Enums\Course\EnrollmentStatus;
+use App\Enums\Course\SubmissionStatus;
+use App\Enums\PostStatus;
+use App\Http\Controllers\Controller;
+use App\Http\Requests\Course\GradeSubmissionRequest;
+use App\Http\Requests\Course\SaveActivityRequest;
+use App\Models\Course\ActivitySubmission;
+use App\Models\Course\Course;
+use App\Models\Course\CourseActivity;
+use App\Models\User;
+use App\Services\Course\CourseFiles;
+use App\Services\Notifier;
+use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
+use Illuminate\View\View;
+
+/**
+ * Instructor studio > Activities: setting assignments, labs, quizzes and vivas, grading what students hand in,
+ * and the gradebook.
+ */
+class InstructorActivityController extends Controller
+{
+    public function __construct(private CourseFiles $files, private Notifier $notifier) {}
+
+    public function index(Course $course): View
+    {
+        Gate::authorize('manage', $course);
+
+        return view('courses.instructor.activities.index', [
+            'course' => $course,
+            'activities' => $course->activities()->with('section:id,title')->withCount([
+                'submissions',
+                'submissions as graded_count' => fn ($query) => $query->where('status', SubmissionStatus::Graded),
+            ])->get(),
+            'studentsCount' => $course->approvedStudentsCount(),
+            'canEdit' => Gate::allows('update', $course),
+        ]);
+    }
+
+    public function create(Course $course): View
+    {
+        Gate::authorize('update', $course);
+
+        return $this->form($course, new CourseActivity(['activity_type' => 'Assignment', 'total_marks' => 10, 'requires_submission' => true, 'is_published' => true]));
+    }
+
+    public function store(SaveActivityRequest $request, Course $course): RedirectResponse
+    {
+        $activity = new CourseActivity($request->activityAttributes());
+        $activity->course()->associate($course);
+        $activity->sort_order = (int) $course->activities()->max('sort_order') + 1;
+
+        if ($request->hasFile('attachment')) {
+            $activity->forceFill($this->files->storeActivityAttachment($course, $request->file('attachment')));
+        }
+
+        $activity->save();
+
+        if ($activity->is_published) {
+            $this->notifier->activityPublished($activity);
+        }
+
+        return redirect()->route('instructor.courses.activities.index', $course)->with('success', $activity->is_published
+            ? "“{$activity->title}” is published; your students were notified."
+            : "“{$activity->title}” saved. Students can't see it until you publish it.");
+    }
+
+    public function edit(Course $course, CourseActivity $activity): View
+    {
+        Gate::authorize('manage', $course);
+
+        return $this->form($course, $activity);
+    }
+
+    public function update(SaveActivityRequest $request, Course $course, CourseActivity $activity): RedirectResponse
+    {
+        $wasPublished = $activity->is_published;
+        $activity->fill($request->activityAttributes());
+
+        if ($request->boolean('remove_attachment') || $request->hasFile('attachment')) {
+            $this->files->delete([$activity->attachment_path]);
+            $activity->forceFill(['attachment_path' => null, 'attachment_name' => null]);
+        }
+
+        if ($request->hasFile('attachment')) {
+            $activity->forceFill($this->files->storeActivityAttachment($course, $request->file('attachment')));
+        }
+
+        $activity->save();
+
+        if ($activity->is_published && ! $wasPublished) {
+            $this->notifier->activityPublished($activity);
+        }
+
+        return redirect()->route('instructor.courses.activities.index', $course)->with('success', "“{$activity->title}” saved.");
+    }
+
+    public function destroy(Course $course, CourseActivity $activity): RedirectResponse
+    {
+        Gate::authorize('update', $course);
+
+        $paths = $activity->submissions()->pluck('file_path')->push($activity->attachment_path);
+        $activity->delete();
+        $this->files->delete($paths);
+
+        return redirect()->route('instructor.courses.activities.index', $course)->with('success', "“{$activity->title}” and its submissions were deleted.");
+    }
+
+    public function move(Request $request, Course $course, CourseActivity $activity): RedirectResponse
+    {
+        Gate::authorize('update', $course);
+        $request->validate(['direction' => ['required', 'in:up,down']]);
+
+        DB::transaction(function () use ($request, $course, $activity): void {
+            $ordered = $course->activities()->get()->values();
+            $index = $ordered->search(fn (CourseActivity $item): bool => $item->is($activity));
+            $swapWith = $request->input('direction') === 'up' ? $index - 1 : $index + 1;
+
+            if ($index === false || $swapWith < 0 || $swapWith >= $ordered->count()) {
+                return;
+            }
+
+            [$ordered[$index], $ordered[$swapWith]] = [$ordered[$swapWith], $ordered[$index]];
+            $ordered->each(fn (CourseActivity $item, int $position) => $item->sort_order === $position ?: $item->forceFill(['sort_order' => $position])->save());
+        });
+
+        return redirect()->route('instructor.courses.activities.index', $course);
+    }
+
+    /**
+     * Every approved student with what they handed in (or not yet), for grading.
+     */
+    public function submissions(Course $course, CourseActivity $activity): View
+    {
+        Gate::authorize('manage', $course);
+
+        $submissions = $activity->submissions()->get()->keyBy('user_id');
+
+        return view('courses.instructor.activities.submissions', [
+            'course' => $course,
+            'activity' => $activity,
+            'students' => $this->students($course),
+            'submissions' => $submissions,
+            'canEdit' => Gate::allows('update', $course),
+        ]);
+    }
+
+    /**
+     * Marks one student's work. For activities without online hand-in (a viva, an in-class quiz) the record is
+     * created here; asking to redo only makes sense for work that was handed in.
+     */
+    public function grade(GradeSubmissionRequest $request, Course $course, CourseActivity $activity, User $student): RedirectResponse
+    {
+        abort_unless($activity->course_id === $course->getKey(), 404);
+        abort_unless($course->isEnrolledBy($student), 404);
+
+        $asksAgain = $request->validated('action') === 'resubmit';
+        $submission = $activity->submissions()->whereBelongsTo($student)->first()
+            ?? (new ActivitySubmission)->forceFill(['course_activity_id' => $activity->getKey(), 'user_id' => $student->getKey()]);
+        abort_if($asksAgain && ! $submission->exists, 409, 'Nothing was handed in to redo.');
+
+        $submission->forceFill([
+            'status' => $asksAgain ? SubmissionStatus::Resubmit : SubmissionStatus::Graded,
+            'obtained_marks' => $asksAgain ? $submission->obtained_marks : $request->validated('obtained_marks'),
+            'feedback' => trim((string) $request->validated('feedback')) ?: null,
+            'graded_at' => $asksAgain ? $submission->graded_at : now(),
+            'graded_by' => $request->user()->getKey(),
+        ])->save();
+
+        $this->notifier->submissionGraded($submission);
+
+        return redirect()->to(route('instructor.courses.activities.submissions', [$course, $activity]).'#submission-'.$submission->id)
+            ->with('success', $asksAgain ? "{$submission->user->name} was asked to redo it." : "{$submission->user->name}'s work is graded.");
+    }
+
+    /**
+     * Marks of every approved student in every activity that counts (has marks and is published).
+     */
+    public function gradebook(Course $course): View
+    {
+        Gate::authorize('manage', $course);
+
+        $activities = $course->activities()->where('is_published', true)->get();
+        $marks = ActivitySubmission::query()
+            ->whereIn('course_activity_id', $activities->modelKeys())
+            ->get()
+            ->groupBy('user_id');
+
+        return view('courses.instructor.activities.gradebook', [
+            'course' => $course,
+            'activities' => $activities,
+            'students' => $this->students($course),
+            'marks' => $marks,
+            'totalMarks' => (float) $activities->sum('total_marks'),
+        ]);
+    }
+
+    private function form(Course $course, CourseActivity $activity): View
+    {
+        return view('courses.instructor.activities.form', [
+            'course' => $course,
+            'activity' => $activity,
+            'sections' => $course->sections()->get(['id', 'title']),
+            'posts' => $course->instructor->posts()->where('status', '!=', PostStatus::Draft)->latest('updated_at')->get(['id', 'title', 'status']),
+            'typeSuggestions' => SaveActivityRequest::TYPE_SUGGESTIONS,
+        ]);
+    }
+
+    /**
+     * @return Collection<int, User>
+     */
+    private function students(Course $course): Collection
+    {
+        return User::query()
+            ->whereIn('id', $course->enrollments()->where('status', EnrollmentStatus::Approved)->select('user_id'))
+            ->orderBy('name')
+            ->get(['id', 'name', 'email', 'slug', 'avatar']);
+    }
+}

@@ -24,6 +24,23 @@
         </div>
     @endif
 
+    @if ($dueSoon->isNotEmpty())
+        <div class="card mb-4" data-due-soon>
+            <div class="card-header"><h3 class="card-title mb-0"><i class="bi bi-clipboard-check me-1"></i>Due soon</h3></div>
+            <div class="list-group list-group-flush">
+                @foreach ($dueSoon as $activity)
+                    <a href="{{ route('classroom.activities.show', [$activity->course, $activity]) }}" class="list-group-item list-group-item-action px-4 py-3 d-flex flex-wrap align-items-center gap-2">
+                        <span class="me-auto">
+                            <span class="fw-semibold d-block">{{ $activity->title }}</span>
+                            <span class="small text-secondary">{{ $activity->activity_type }} &middot; {{ $activity->course->title }}</span>
+                        </span>
+                        <span class="badge bg-label-warning">due <x-local-time :at="$activity->due_at" /></span>
+                    </a>
+                @endforeach
+            </div>
+        </div>
+    @endif
+
     @php
         $groups = [
             ['title' => 'Current courses', 'items' => $current, 'empty' => "You aren't enrolled in a course right now."],

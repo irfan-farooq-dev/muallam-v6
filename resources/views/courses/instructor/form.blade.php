@@ -208,7 +208,7 @@
                             <input class="form-check-input" type="checkbox" role="switch" id="is_free" name="is_free" value="1" x-model="isFree">
                             <label class="form-check-label" for="is_free">Free course</label>
                         </div>
-                        <p class="option-help mb-0">Payments come in a later update. For a paid course, students' enrolments wait for you to approve them after they have paid you.</p>
+                        <p class="option-help mb-0">Online payments come in a later update. For a paid course, students pay you as you explain below, and their enrolments wait for you to approve them.</p>
                     </div>
 
                     <div class="col-sm-6 col-lg-4" x-show="!isFree" x-cloak>
@@ -224,6 +224,15 @@
                                    @class(['form-control', 'is-invalid' => $errors->has('fee_amount')])>
                         </div>
                         <div class="field-error">{{ $errors->first('fee_amount') ?: $errors->first('currency') }}</div>
+                    </div>
+
+                    <div class="col-12" x-show="!isFree" x-cloak>
+                        <label for="payment_instructions" class="form-label fw-semibold">How students pay</label>
+                        <textarea id="payment_instructions" name="payment_instructions" rows="3" maxlength="{{ \App\Http\Requests\Course\SaveCourseRequest::PAYMENT_INSTRUCTIONS_MAX }}"
+                                  @class(['form-control', 'is-invalid' => $errors->has('payment_instructions')])
+                                  placeholder="e.g. Bank transfer to Meezan Bank, account title ..., IBAN ...; or JazzCash / Easypaisa 03xx-xxxxxxx. Write your name in the transfer note.">{{ old('payment_instructions', $course->payment_instructions) }}</textarea>
+                        <div class="option-help">Shown only to signed-in members when they ask to join, never to visitors. Students then enter their payment reference for you to check.</div>
+                        <div class="field-error">{{ $errors->first('payment_instructions') }}</div>
                     </div>
 
                     <div class="col-sm-6 col-lg-4">

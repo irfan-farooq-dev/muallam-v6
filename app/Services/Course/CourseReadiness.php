@@ -19,6 +19,7 @@ class CourseReadiness
             blank($course->summary) ? 'Write a short summary (shown on the course card).' : null,
             blank($course->description) ? 'Describe the course: what students will learn and who it is for.' : null,
             $course->start_date === null ? 'Set a start date.' : null,
+            ! $course->is_free && blank($course->payment_instructions) ? 'Explain how students pay (payment instructions).' : null,
         ]));
     }
 

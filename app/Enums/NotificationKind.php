@@ -31,6 +31,10 @@ enum NotificationKind: string
     case CourseStarted = 'course_started';
     case CourseCancelled = 'course_cancelled';
     case CourseRescheduled = 'course_rescheduled';
+    case ActivityPublished = 'activity_published';
+    case SubmissionReceived = 'submission_received';
+    case SubmissionGraded = 'submission_graded';
+    case ResubmissionRequested = 'resubmission_requested';
 
     /**
      * Bootstrap Icons name (public site); the admin panel maps it to Boxicons.
@@ -58,6 +62,10 @@ enum NotificationKind: string
             self::CourseStarted => 'bi-play-circle',
             self::CourseCancelled => 'bi-x-circle',
             self::CourseRescheduled => 'bi-calendar-event',
+            self::ActivityPublished => 'bi-clipboard-check',
+            self::SubmissionReceived => 'bi-inbox',
+            self::SubmissionGraded => 'bi-award',
+            self::ResubmissionRequested => 'bi-arrow-repeat',
         };
     }
 
@@ -84,6 +92,10 @@ enum NotificationKind: string
             self::CourseStarted => 'bx-play-circle',
             self::CourseCancelled => 'bx-x-circle',
             self::CourseRescheduled => 'bx-calendar-event',
+            self::ActivityPublished => 'bx-task',
+            self::SubmissionReceived => 'bx-inbox',
+            self::SubmissionGraded => 'bx-medal',
+            self::ResubmissionRequested => 'bx-revision',
         };
     }
 }

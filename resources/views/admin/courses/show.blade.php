@@ -34,6 +34,11 @@
                     <h5 class="mb-1">Summary</h5>
                     <p class="mb-4">{{ $course->summary ?: '—' }}</p>
 
+                    @unless ($course->is_free)
+                        <h5 class="mb-1">How students pay</h5>
+                        <div class="mb-4">{!! $course->payment_instructions ? nl2br(e($course->payment_instructions)) : '—' !!}</div>
+                    @endunless
+
                     <h5 class="mb-1">Description</h5>
                     <div class="mb-0" style="white-space: normal;">{!! $course->description ? nl2br(e($course->description)) : '—' !!}</div>
                 </div>

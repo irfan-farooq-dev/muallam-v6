@@ -2,6 +2,7 @@
 
 namespace App\Services\Course;
 
+use App\Models\Course\ActivitySubmission;
 use App\Models\Course\Course;
 use App\Models\Course\CourseActivity;
 use App\Models\Course\CourseEnrollment;
@@ -37,6 +38,38 @@ class CourseFiles
     }
 
     /**
+     * A file the instructor attaches to an activity (starter code, worksheet).
+     *
+     * @return array{attachment_path: string, attachment_name: string}
+     */
+    public function storeActivityAttachment(Course $course, UploadedFile $file): array
+    {
+        return [
+            'attachment_path' => $file->storeAs("courses/{$course->getKey()}/activities", Str::uuid().'.'.$this->extension($file), self::DISK),
+            'attachment_name' => Str::limit($this->safeName($file->getClientOriginalName()), 250, ''),
+        ];
+    }
+
+    /**
+     * A student's handed-in file, seen by the student, the instructor and admins.
+     *
+     * @return array{file_path: string, original_name: string, mime_type: string|null}
+     */
+    public function storeSubmission(Course $course, UploadedFile $file): array
+    {
+        return [
+            'file_path' => $file->storeAs("courses/{$course->getKey()}/submissions", Str::uuid().'.'.$this->extension($file), self::DISK),
+            'original_name' => Str::limit($this->safeName($file->getClientOriginalName()), 250, ''),
+            'mime_type' => $file->getClientMimeType(),
+        ];
+    }
+
+    private function extension(UploadedFile $file): string
+    {
+        return Str::lower($file->getClientOriginalExtension() ?: $file->guessExtension() ?: 'bin');
+    }
+
+    /**
      * A student's receipt for a paid course, seen only by the instructor and admins.
      */
     public function storePaymentProof(Course $course, UploadedFile $file): string
@@ -69,6 +102,7 @@ class CourseFiles
             ->whereIn('course_lecture_id', $course->lectures()->select('course_lectures.id'))
             ->pluck('file_path')
             ->merge(CourseActivity::whereBelongsTo($course)->pluck('attachment_path'))
+            ->merge(ActivitySubmission::whereIn('course_activity_id', CourseActivity::whereBelongsTo($course)->select('id'))->pluck('file_path'))
             ->merge(CourseEnrollment::whereBelongsTo($course)->pluck('payment_proof_path'))
             ->filter()
             ->values()

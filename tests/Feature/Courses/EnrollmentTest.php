@@ -81,6 +81,17 @@ class EnrollmentTest extends TestCase
         $this->actingAs($this->student)->get(route('courses.show', $course))->assertSee('Your request was sent.');
     }
 
+    public function test_payment_instructions_are_shown_to_signed_in_members_only(): void
+    {
+        $course = Course::factory()->enrolling()->paid(5000)->create(['payment_instructions' => 'JazzCash 0300-1234567']);
+
+        $this->get(route('courses.show', $course))->assertOk()->assertDontSee('JazzCash 0300-1234567');
+        $this->actingAs($this->student)->get(route('courses.show', $course))->assertSee('How to pay PKR 5,000')->assertSee('JazzCash 0300-1234567');
+
+        $this->actingAs($this->student)->post(route('courses.enroll', $course), ['payment_reference' => 'TXN-1']);
+        $this->actingAs($this->student)->get(route('courses.show', $course))->assertSee('Your request was sent.')->assertSee('JazzCash 0300-1234567');
+    }
+
     public function test_receipts_must_be_images_or_pdfs(): void
     {
         $course = Course::factory()->enrolling()->paid()->create();

@@ -1,0 +1,142 @@
+@extends('layouts.member')
+
+@section('title', $activity->exists ? 'Edit activity' : 'New activity')
+
+@section('page_actions')
+    <a href="{{ route('instructor.courses.activities.index', $course) }}" class="btn btn-link text-secondary"><i class="bi bi-arrow-left me-1"></i>Activities</a>
+@endsection
+
+@section('member_content')
+    <p class="text-secondary mb-4">For <strong>{{ $course->title }}</strong></p>
+
+    <form method="POST" enctype="multipart/form-data" novalidate
+          action="{{ $activity->exists ? route('instructor.courses.activities.update', [$course, $activity]) : route('instructor.courses.activities.store', $course) }}"
+          x-data="{ type: @js(old('activity_type', $activity->activity_type)), requiresSubmission: @js((bool) old('requires_submission', $activity->requires_submission)), removeAttachment: false }">
+        @csrf
+        @if ($activity->exists)
+            @method('PUT')
+        @endif
+        <input type="hidden" name="timezone" x-init="$el.value = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'">
+
+        <div class="card mb-4">
+            <div class="card-body">
+                <div class="row g-3">
+                    <div class="col-md-4">
+                        <label for="activity_type" class="form-label fw-semibold">Type</label>
+                        <input type="text" id="activity_type" name="activity_type" maxlength="50" x-model="type"
+                               @class(['form-control', 'is-invalid' => $errors->has('activity_type')])>
+                        <div class="d-flex flex-wrap gap-1 mt-2" aria-label="Quick choices">
+                            @foreach ($typeSuggestions as $suggestion)
+                                <button type="button" class="btn btn-sm activity-type-chip" :class="type === @js($suggestion) ? 'btn-accent' : 'btn-outline-secondary'"
+                                        @click="type = @js($suggestion)">{{ $suggestion }}</button>
+                            @endforeach
+                        </div>
+                        <div class="field-error">{{ $errors->first('activity_type') }}</div>
+                    </div>
+                    <div class="col-md-8">
+                        <label for="title" class="form-label fw-semibold">Title</label>
+                        <input type="text" id="title" name="title" maxlength="255" value="{{ old('title', $activity->title) }}"
+                               @class(['form-control', 'is-invalid' => $errors->has('title')]) placeholder="e.g. Design a library database">
+                        <div class="field-error">{{ $errors->first('title') }}</div>
+                    </div>
+
+                    <div class="col-12">
+                        <label for="instructions" class="form-label fw-semibold">Instructions</label>
+                        <textarea id="instructions" name="instructions" rows="7" maxlength="20000" class="form-control"
+                                  placeholder="What to do, how it is marked, and what to hand in.">{{ old('instructions', $activity->instructions) }}</textarea>
+                    </div>
+
+                    <div class="col-md-6">
+                        <label for="course_section_id" class="form-label fw-semibold">Section <span class="text-secondary fw-normal">(optional)</span></label>
+                        <select id="course_section_id" name="course_section_id" @class(['form-select', 'is-invalid' => $errors->has('course_section_id')])>
+                            <option value="">Whole course</option>
+                            @foreach ($sections as $section)
+                                <option value="{{ $section->id }}" @selected((string) old('course_section_id', $activity->course_section_id) === (string) $section->id)>{{ $section->title }}</option>
+                            @endforeach
+                        </select>
+                        <div class="field-error">{{ $errors->first('course_section_id') }}</div>
+                    </div>
+                    <div class="col-md-6">
+                        <label for="post_id" class="form-label fw-semibold">Linked post <span class="text-secondary fw-normal">(optional)</span></label>
+                        <select id="post_id" name="post_id" @class(['form-select', 'is-invalid' => $errors->has('post_id')])>
+                            <option value="">No post</option>
+                            @foreach ($posts as $post)
+                                <option value="{{ $post->id }}" @selected((string) old('post_id', $activity->post_id) === (string) $post->id)>
+                                    {{ $post->title }}{{ $post->status !== \App\Enums\PostStatus::Published ? ' ('.$post->status->label().')' : '' }}
+                                </option>
+                            @endforeach
+                        </select>
+                        <div class="field-error">{{ $errors->first('post_id') }}</div>
+                    </div>
+
+                    <div class="col-12">
+                        <span class="form-label fw-semibold d-block">Attachment <span class="text-secondary fw-normal">(optional, e.g. a worksheet or starter files)</span></span>
+                        @if ($activity->attachment_path)
+                            <div class="small mb-2" x-show="!removeAttachment">
+                                <i class="bi bi-paperclip me-1"></i>{{ $activity->attachment_name }}
+                                <button type="button" class="btn btn-sm btn-link text-danger" @click="removeAttachment = true">Remove</button>
+                            </div>
+                        @endif
+                        <input type="hidden" name="remove_attachment" :value="removeAttachment ? 1 : 0">
+                        <input type="file" name="attachment" @class(['form-control', 'is-invalid' => $errors->has('attachment')])
+                               accept="{{ collect(config('muallam.course_material_types'))->map(fn ($type) => '.'.$type)->implode(',') }}">
+                        <div class="field-error">{{ $errors->first('attachment') }}</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="card mb-4">
+            <div class="card-body">
+                <div class="row g-3">
+                    <div class="col-sm-4">
+                        <label for="total_marks" class="form-label fw-semibold">Total marks</label>
+                        <input type="number" id="total_marks" name="total_marks" min="0.5" max="{{ \App\Http\Requests\Course\SaveActivityRequest::MARKS_MAX }}" step="0.5"
+                               value="{{ old('total_marks', rtrim(rtrim((string) $activity->total_marks, '0'), '.')) }}" @class(['form-control', 'is-invalid' => $errors->has('total_marks')])>
+                        <div class="field-error">{{ $errors->first('total_marks') }}</div>
+                    </div>
+                    <div class="col-sm-8">
+                        <label for="due_at" class="form-label fw-semibold">Due <span class="text-secondary fw-normal">(optional, your local time)</span></label>
+                        <input type="datetime-local" id="due_at" name="due_at" value="{{ old('due_at') }}"
+                               @if (! old('due_at') && $activity->due_at) data-utc="{{ $activity->due_at->toIso8601String() }}" @endif
+                               @class(['form-control local-datetime', 'is-invalid' => $errors->has('due_at')])>
+                        <div class="field-error">{{ $errors->first('due_at') }}</div>
+                    </div>
+                    <div class="col-12">
+                        <div class="form-check form-switch">
+                            <input class="form-check-input" type="checkbox" role="switch" id="requires_submission" name="requires_submission" value="1" x-model="requiresSubmission">
+                            <label class="form-check-label" for="requires_submission">Students hand in work online (text or a file)</label>
+                        </div>
+                        <div class="option-help">Turn off for a viva or an in-class quiz you mark yourself; you can still give marks.</div>
+                    </div>
+                    <div class="col-12" x-show="requiresSubmission">
+                        <div class="form-check form-switch">
+                            <input class="form-check-input" type="checkbox" role="switch" id="allow_late" name="allow_late" value="1" @checked(old('allow_late', $activity->allow_late))>
+                            <label class="form-check-label" for="allow_late">Accept late work after the due time (marked as late)</label>
+                        </div>
+                    </div>
+                    <div class="col-12">
+                        <div class="form-check form-switch">
+                            <input class="form-check-input" type="checkbox" role="switch" id="is_published" name="is_published" value="1" @checked(old('is_published', $activity->is_published))>
+                            <label class="form-check-label" for="is_published">Published (students see it and are notified)</label>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <button type="submit" class="btn btn-accent">{{ $activity->exists ? 'Save activity' : 'Create activity' }}</button>
+    </form>
+@endsection
+
+@push('scripts')
+    <script>
+        // Due times are stored in UTC; show them in the instructor's own time zone.
+        document.querySelectorAll('input.local-datetime[data-utc]').forEach((input) => {
+            const date = new Date(input.dataset.utc);
+            if (Number.isNaN(date.getTime())) return;
+            const pad = (number) => String(number).padStart(2, '0');
+            input.value = `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+        });
+    </script>
+@endpush

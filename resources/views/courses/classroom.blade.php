@@ -50,6 +50,29 @@
                         @empty
                             <div class="p-3 text-secondary small">The instructor hasn't added the syllabus yet.</div>
                         @endforelse
+
+                        @if ($activities->isNotEmpty())
+                            <div class="classroom-section" data-classroom-activities>
+                                <div class="classroom-section-title"><i class="bi bi-clipboard-check me-1"></i>Activities</div>
+                                <ul class="list-unstyled mb-0">
+                                    @foreach ($activities as $item)
+                                        @php($mine = $mySubmissions->get($item->id))
+                                        <li>
+                                            <a href="{{ route('classroom.activities.show', [$course, $item]) }}" class="classroom-lecture-link">
+                                                <span class="me-auto">{{ $item->title }}</span>
+                                                @if ($mine?->status === \App\Enums\Course\SubmissionStatus::Graded)
+                                                    <small class="text-success text-nowrap">{{ rtrim(rtrim(number_format((float) $mine->obtained_marks, 2), '0'), '.') }}/{{ rtrim(rtrim(number_format((float) $item->total_marks, 2), '0'), '.') }}</small>
+                                                @elseif ($mine)
+                                                    <small class="text-secondary text-nowrap">{{ $mine->status->label() }}</small>
+                                                @elseif ($item->due_at)
+                                                    <small class="text-secondary text-nowrap">due <x-local-time :at="$item->due_at" format="date" /></small>
+                                                @endif
+                                            </a>
+                                        </li>
+                                    @endforeach
+                                </ul>
+                            </div>
+                        @endif
                     </nav>
                 </aside>
 

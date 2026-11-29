@@ -22,7 +22,7 @@ use Illuminate\Support\Facades\Storage;
  */
 #[Fillable([
     'course_category_id', 'code', 'title', 'slug', 'summary', 'description', 'thumbnail',
-    'is_free', 'fee_amount', 'currency', 'min_students', 'max_students', 'start_date',
+    'is_free', 'fee_amount', 'currency', 'payment_instructions', 'min_students', 'max_students', 'start_date',
 ])]
 class Course extends Model
 {

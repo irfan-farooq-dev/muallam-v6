@@ -3,7 +3,9 @@
 namespace App\Policies\Course;
 
 use App\Enums\Course\CourseStatus;
+use App\Enums\Course\SubmissionStatus;
 use App\Models\Course\Course;
+use App\Models\Course\CourseActivity;
 use App\Models\Course\CourseLecture;
 use App\Models\User;
 
@@ -83,6 +85,34 @@ class CoursePolicy
     {
         return $this->manage($user, $course)
             || ($course->isEnrolledBy($user) && in_array($course->status, CourseStatus::listed(), true));
+    }
+
+    /**
+     * Students see an activity once it is published; the instructor and admins always.
+     */
+    public function viewActivity(User $user, Course $course, CourseActivity $activity): bool
+    {
+        return $this->manage($user, $course) || ($activity->is_published && $this->accessClassroom($user, $course));
+    }
+
+    /**
+     * Handing in work: an approved student, while the course runs, before the due time (or late, if allowed),
+     * and not again once graded, unless the instructor asked for it to be redone.
+     */
+    public function submitActivity(User $user, Course $course, CourseActivity $activity): bool
+    {
+        if (! $activity->is_published || ! $activity->requires_submission || ! $course->isEnrolledBy($user)
+            || ! in_array($course->status, [CourseStatus::Enrolling, CourseStatus::InProgress], true)) {
+            return false;
+        }
+
+        if ($activity->isPastDue() && ! $activity->allow_late) {
+            return false;
+        }
+
+        $submission = $activity->submissions()->whereBelongsTo($user)->first();
+
+        return $submission === null || $submission->status !== SubmissionStatus::Graded;
     }
 
     /**

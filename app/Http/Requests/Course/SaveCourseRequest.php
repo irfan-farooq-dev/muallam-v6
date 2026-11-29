@@ -28,6 +28,8 @@ class SaveCourseRequest extends FormRequest
 
     public const FEE_MAX = 10_000_000;
 
+    public const PAYMENT_INSTRUCTIONS_MAX = 2000;
+
     public const STUDENTS_MAX = 10_000;
 
     public function authorize(): bool
@@ -50,6 +52,8 @@ class SaveCourseRequest extends FormRequest
             'is_free' => $isFree,
             'fee_amount' => $isFree ? 0 : $this->input('fee_amount'),
             'currency' => Str::upper((string) $this->input('currency')) ?: 'PKR',
+            // Only paid courses keep payment instructions.
+            'payment_instructions' => $isFree ? null : (trim((string) $this->input('payment_instructions')) ?: null),
             'max_students' => $this->input('max_students') ?: null,
             'start_date' => $this->input('start_date') ?: null,
             'remove_thumbnail' => $this->boolean('remove_thumbnail'),
@@ -80,6 +84,7 @@ class SaveCourseRequest extends FormRequest
             'is_free' => ['boolean'],
             'fee_amount' => [Rule::requiredIf(! $this->boolean('is_free')), 'nullable', 'numeric', 'min:0', 'max:'.self::FEE_MAX],
             'currency' => ['required', Rule::in(config('muallam.course_currencies'))],
+            'payment_instructions' => ['nullable', 'string', 'max:'.self::PAYMENT_INSTRUCTIONS_MAX],
             'min_students' => ['required', 'integer', 'min:1', 'max:'.self::STUDENTS_MAX],
             'max_students' => ['nullable', 'integer', 'gte:min_students', 'max:'.self::STUDENTS_MAX],
             'start_date' => ['nullable', 'date_format:Y-m-d', $this->startDateRule($course)],

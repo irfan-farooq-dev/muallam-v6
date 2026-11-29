@@ -14,6 +14,12 @@
         <a href="{{ route('classroom.show', $course) }}" class="btn btn-accent w-100"><i class="bi bi-door-open me-1"></i>Go to the classroom</a>
     @elseif ($status === \App\Enums\Course\EnrollmentStatus::Pending)
         <div class="alert alert-info small mb-2"><i class="bi bi-hourglass-split me-1"></i>Your request was sent. The instructor will approve it after checking your payment.</div>
+        @if ($course->payment_instructions)
+            <div class="payment-instructions small mb-2" data-payment-instructions>
+                <div class="fw-semibold mb-1">How to pay {{ $course->priceLabel() }}</div>
+                {!! nl2br(e($course->payment_instructions)) !!}
+            </div>
+        @endif
         <form method="POST" action="{{ route('courses.leave', $course) }}" onsubmit="return confirm('Withdraw your request?')">
             @csrf
             @method('DELETE')
@@ -36,10 +42,18 @@
                 @csrf
                 <button type="button" class="btn btn-accent w-100" x-show="!open" @click="open = true">Request to join</button>
                 <div x-show="open" x-cloak>
-                    <p class="small text-secondary mb-2">
-                        Pay {{ $course->priceLabel() }} to the instructor as described in the course details, then tell them how you paid.
-                        They approve your place once the payment arrives.
-                    </p>
+                    @if ($course->payment_instructions)
+                        <div class="payment-instructions small mb-2" data-payment-instructions>
+                            <div class="fw-semibold mb-1">How to pay {{ $course->priceLabel() }}</div>
+                            {!! nl2br(e($course->payment_instructions)) !!}
+                        </div>
+                        <p class="small text-secondary mb-2">Then tell the instructor how you paid. They approve your place once the payment arrives.</p>
+                    @else
+                        <p class="small text-secondary mb-2">
+                            Pay {{ $course->priceLabel() }} to the instructor as described in the course details, then tell them how you paid.
+                            They approve your place once the payment arrives.
+                        </p>
+                    @endif
                     <label for="payment_reference" class="form-label small fw-semibold mb-1">Payment reference <span class="text-secondary fw-normal">(optional)</span></label>
                     <input type="text" id="payment_reference" name="payment_reference" maxlength="255" value="{{ old('payment_reference') }}"
                            @class(['form-control form-control-sm mb-2', 'is-invalid' => $errors->has('payment_reference')]) placeholder="e.g. transaction ID or sender name">

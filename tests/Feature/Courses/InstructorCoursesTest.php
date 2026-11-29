@@ -91,6 +91,33 @@ class InstructorCoursesTest extends TestCase
         $this->assertSame('USD 49.50', $course->priceLabel());
     }
 
+    public function test_paid_courses_keep_payment_instructions_and_need_them_before_review(): void
+    {
+        $this->actingAs($this->instructor)->post(route('instructor.courses.store'), $this->input([
+            'is_free' => '0', 'fee_amount' => '5000', 'action' => 'submit',
+        ]))->assertSessionHas('error', fn (string $message): bool => str_contains($message, 'Explain how students pay (payment instructions).'));
+
+        $course = Course::sole();
+        $this->assertSame(CourseStatus::Draft, $course->status);
+
+        $this->actingAs($this->instructor)->put(route('instructor.courses.update', $course), $this->input([
+            'is_free' => '0', 'fee_amount' => '5000', 'payment_instructions' => "Meezan Bank, IBAN PK00 MEZN 0000.\nJazzCash 0300-0000000.", 'action' => 'submit',
+        ]))->assertRedirect(route('instructor.courses.index'));
+
+        $course->refresh();
+        $this->assertSame(CourseStatus::PendingReview, $course->status);
+        $this->assertStringContainsString('Meezan Bank', $course->payment_instructions);
+
+        $this->actingAs(User::factory()->admin()->create())->get(route('admin.courses.show', $course))->assertSee('How students pay')->assertSee('Meezan Bank');
+    }
+
+    public function test_a_free_course_drops_its_payment_instructions(): void
+    {
+        $this->actingAs($this->instructor)->post(route('instructor.courses.store'), $this->input(['is_free' => '1', 'payment_instructions' => 'Bank details']));
+
+        $this->assertNull(Course::sole()->payment_instructions);
+    }
+
     /**
      * @return array<string, array{array<string, mixed>, string}>
      */

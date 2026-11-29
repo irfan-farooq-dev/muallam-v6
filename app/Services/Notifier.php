@@ -3,11 +3,14 @@
 namespace App\Services;
 
 use App\Enums\Course\EnrollmentStatus;
+use App\Enums\Course\SubmissionStatus;
 use App\Enums\NotificationKind;
 use App\Enums\UserRole;
 use App\Models\Comment;
 use App\Models\ContactMessage;
+use App\Models\Course\ActivitySubmission;
 use App\Models\Course\Course;
+use App\Models\Course\CourseActivity;
 use App\Models\Course\CourseCategory;
 use App\Models\Course\CourseEnrollment;
 use App\Models\Post;
@@ -386,6 +389,69 @@ class Notifier
         foreach ($students as $student) {
             $student->notify(new SiteNotification($kind, $message, $excerpt, $url, ['course_id' => $course->getKey()]));
         }
+    }
+
+    public function activityPublished(CourseActivity $activity): void
+    {
+        $activity->loadMissing('course');
+
+        // Stored text can't follow each reader's time zone, so only the date is given; the activity page shows the exact time.
+        $this->courseChanged(
+            $activity->course,
+            NotificationKind::ActivityPublished,
+            "New {$activity->activity_type} in “{$activity->course->title}”: {$activity->title}",
+            $activity->due_at ? 'Due '.$activity->due_at->format('j M Y') : null,
+        );
+    }
+
+    /**
+     * A student handed in work: the instructor hears. A later resubmission before grading updates the same note.
+     */
+    public function submissionReceived(ActivitySubmission $submission): void
+    {
+        $submission->loadMissing(['user', 'activity.course.instructor']);
+        $activity = $submission->activity;
+        $instructor = $activity->course->instructor;
+
+        if ($instructor === null || $instructor->is($submission->user)) {
+            return;
+        }
+
+        $existing = $instructor->unreadNotifications()
+            ->where('data->kind', NotificationKind::SubmissionReceived->value)
+            ->where('data->submission_id', $submission->getKey())
+            ->first();
+
+        $this->sendOrReplace($instructor, new SiteNotification(
+            NotificationKind::SubmissionReceived,
+            "{$submission->user->name} handed in “{$activity->title}”".($submission->status === SubmissionStatus::Late ? ' (late)' : ''),
+            url: $this->path('instructor.courses.activities.submissions', [$activity->course, $activity]),
+            extra: ['course_id' => $activity->course_id, 'submission_id' => $submission->getKey()],
+        ), $existing);
+    }
+
+    public function submissionGraded(ActivitySubmission $submission): void
+    {
+        $submission->loadMissing(['user', 'activity.course']);
+        $activity = $submission->activity;
+        $asksAgain = $submission->status === SubmissionStatus::Resubmit;
+
+        $submission->user?->notify(new SiteNotification(
+            $asksAgain ? NotificationKind::ResubmissionRequested : NotificationKind::SubmissionGraded,
+            $asksAgain
+                ? "Please redo “{$activity->title}” in “{$activity->course->title}”"
+                : "“{$activity->title}” was graded: {$this->marks($submission->obtained_marks)} / {$this->marks($activity->total_marks)}",
+            $submission->feedback ? Str::limit($submission->feedback, self::EXCERPT_LENGTH) : null,
+            $this->path('classroom.activities.show', [$activity->course, $activity]),
+            ['course_id' => $activity->course_id, 'submission_id' => $submission->getKey()],
+        ));
+    }
+
+    private function marks(mixed $value): string
+    {
+        $number = (float) $value;
+
+        return rtrim(rtrim(number_format($number, 2, '.', ''), '0'), '.');
     }
 
     /**

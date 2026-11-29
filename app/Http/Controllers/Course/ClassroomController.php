@@ -5,7 +5,9 @@ namespace App\Http\Controllers\Course;
 use App\Enums\Course\CourseStatus;
 use App\Enums\Course\EnrollmentStatus;
 use App\Http\Controllers\Controller;
+use App\Models\Course\ActivitySubmission;
 use App\Models\Course\Course;
+use App\Models\Course\CourseActivity;
 use App\Models\Course\CourseEnrollment;
 use App\Models\Course\CourseLecture;
 use Illuminate\Http\Request;
@@ -42,6 +44,17 @@ class ClassroomController extends Controller
                 ->orderBy('scheduled_at')
                 ->limit(self::UPCOMING_CLASSES)
                 ->get(),
+            // Published activities in current courses, due from now on, that the student hasn't handed in yet.
+            'dueSoon' => CourseActivity::query()
+                ->with('course:id,title,slug')
+                ->whereIn('course_id', $current->pluck('course_id'))
+                ->where('is_published', true)
+                ->where('requires_submission', true)
+                ->where('due_at', '>=', now())
+                ->whereDoesntHave('submissions', fn ($query) => $query->whereBelongsTo($request->user()))
+                ->orderBy('due_at')
+                ->limit(self::UPCOMING_CLASSES)
+                ->get(),
         ]);
     }
 
@@ -69,6 +82,14 @@ class ClassroomController extends Controller
             'next' => $position !== false ? $lectures->get($position + 1) : null,
             'canManage' => $request->user()->can('manage', $course),
             'enrollment' => $course->enrollments()->whereBelongsTo($request->user())->first(),
+            'activities' => $course->activities()
+                ->when(! $request->user()->can('manage', $course), fn ($query) => $query->where('is_published', true))
+                ->get(),
+            'mySubmissions' => ActivitySubmission::query()
+                ->whereBelongsTo($request->user())
+                ->whereIn('course_activity_id', $course->activities()->select('id'))
+                ->get()
+                ->keyBy('course_activity_id'),
         ]);
     }
 }

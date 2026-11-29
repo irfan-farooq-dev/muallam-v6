@@ -260,6 +260,7 @@ Seeded (`CourseCategorySeeder`, run by `site:deploy`, creates only missing ones)
 | is_free | boolean, default true | |
 | fee_amount | decimal(10,2), default 0 | |
 | currency | char(3), default `PKR` | ISO 4217; one price per course for now |
+| payment_instructions | text, null | how to pay a paid course (bank, JazzCash, ...) until online payments; shown only to signed-in members asking to join and to students waiting for approval; required before a paid course can be sent for review |
 | min_students | int unsigned, default 1 | |
 | max_students | int unsigned, null | null = no limit |
 | start_date | date, null | moving it is how an instructor "extends" when too few enrolled |
