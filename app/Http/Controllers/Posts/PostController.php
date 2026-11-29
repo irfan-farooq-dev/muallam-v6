@@ -9,6 +9,7 @@ use App\Models\Setting;
 use App\Services\PostComments;
 use App\Services\PostLikes;
 use App\Services\PostSharing;
+use App\Services\ShareLinks;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -25,7 +26,9 @@ class PostController extends Controller
     public function show(Request $request, Post $post, PostLikes $likes, PostComments $comments, PostSharing $sharing): View
     {
         // Invited readers of a restricted post get in through the invite link and password (PostAccessController).
-        $isInvitedReader = ! Gate::allows('view', $post) && $sharing->hasAccess($request, $post);
+        // Readers with a share link and its code get in through ShareLinkAccessController.
+        $isInvitedReader = ! Gate::allows('view', $post)
+            && ($sharing->hasAccess($request, $post) || app(ShareLinks::class)->hasAccess($request, $post));
 
         // Hidden posts look like they do not exist to anyone who may not see them.
         abort_unless(Gate::allows('view', $post) || $isInvitedReader, 404);

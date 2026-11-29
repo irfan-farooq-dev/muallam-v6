@@ -1,5 +1,11 @@
 <!DOCTYPE html>
-<html lang="{{ str_replace('_', '-', app()->getLocale()) }}">
+@php
+    // Signed-in members get their saved theme on every site page (the admin panel has its own layout); guests see light.
+    // "system" is resolved by js/theme.js before the page is drawn.
+    $themeChoice = auth()->user()?->theme ?? (auth()->check() ? \App\Enums\ThemePreference::System : \App\Enums\ThemePreference::Light);
+@endphp
+<html lang="{{ str_replace('_', '-', app()->getLocale()) }}" data-theme-choice="{{ $themeChoice->value }}"
+      @if ($themeChoice !== \App\Enums\ThemePreference::System) data-bs-theme="{{ $themeChoice->value }}" @endif>
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -23,6 +29,10 @@
     <link rel="stylesheet" href="@versionedAsset('css/app.css')">
     @auth
         <link rel="stylesheet" href="@versionedAsset('css/notifications.css')">
+    @endauth
+    @auth
+        <link rel="stylesheet" href="@versionedAsset('css/theme-dark.css')">
+        <script src="@versionedAsset('js/theme.js')"></script>
     @endauth
     @stack('styles')
 
@@ -58,6 +68,7 @@
     <script src="{{ asset('frontend/vendor/aos/aos.js') }}"></script>
     <script src="{{ asset('frontend/js/main.js') }}"></script>
     <script src="@versionedAsset('js/local-time.js')"></script>
+    <script src="@versionedAsset('js/copy-text.js')"></script>
     <script>
         // "?" help tips (x-help-tip) and the page-loading bar shown while a form is being sent.
         document.querySelectorAll('[data-bs-toggle="tooltip"]').forEach((element) => bootstrap.Tooltip.getOrCreateInstance(element));

@@ -38,7 +38,7 @@
             // Reopen on the step that has the problem: title or content errors on "Write", any other error on the options.
             'step' => match (true) {
                 $errors->hasAny(['title', 'body']) => 1,
-                $errors->any() || $errors->sharing->any() => 2,
+                $errors->any() || $errors->sharing->any() || $errors->shareLink->any() => 2,
                 default => 1,
             },
         ];
@@ -315,6 +315,10 @@
             @include('member.posts.partials.sharing', ['post' => $post, 'shares' => $shares])
         @endif
 
+        @if ($post->exists && \App\Services\ShareLinks::canShare($post))
+            @include('member.posts.partials.share-links', ['post' => $post, 'shareLinks' => $shareLinks])
+        @endif
+
         @if ($post->exists)
             <form method="POST" action="{{ route('posts.destroy', $post) }}" class="mt-4 text-end"
                   onsubmit="return confirm('Delete this post? This cannot be undone.')">
@@ -344,7 +348,7 @@
 
                 return {
                 // Sending invites returns to #sharing, which lives on the options step.
-                step: window.location.hash === '#sharing' ? 2 : initial.step,
+                step: ['#sharing', '#share-links'].includes(window.location.hash) ? 2 : initial.step,
                 stepError: '',
                 visibility: initial.visibility,
                 schedule: initial.schedule,

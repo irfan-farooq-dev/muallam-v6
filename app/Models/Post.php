@@ -114,6 +114,16 @@ class Post extends Model
     }
 
     /**
+     * Links (with a code) that open this private or restricted post, e.g. sent on WhatsApp.
+     *
+     * @return HasMany<PostShareLink, $this>
+     */
+    public function shareLinks(): HasMany
+    {
+        return $this->hasMany(PostShareLink::class);
+    }
+
+    /**
      * @return HasMany<PostAdminEdit, $this>
      */
     public function adminEdits(): HasMany

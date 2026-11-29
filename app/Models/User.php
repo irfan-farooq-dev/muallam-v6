@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Enums\Gender;
 use App\Enums\SocialPlatform;
+use App\Enums\ThemePreference;
 use App\Enums\UserRole;
 use App\Models\Course\ActivitySubmission;
 use App\Models\Course\Course;
@@ -46,6 +47,7 @@ class User extends Authenticatable implements MustVerifyEmail
             'slug_changed_at' => 'datetime',
             'last_seen_at' => 'datetime',
             'show_online_status' => 'boolean',
+            'theme' => ThemePreference::class,
         ];
     }
 

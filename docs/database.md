@@ -26,6 +26,7 @@ Conventions
 | is_active | boolean, default true | admin can block a user |
 | last_seen_at | timestamp, null, indexed | last activity (page view or the bell's once-a-minute check), written at most once a minute; "online" = within `muallam.online_minutes` (5) |
 | show_online_status | boolean, default true | member can hide their green dot and "Last seen" from others (admins still see it) |
+| theme | varchar(10), default `system` | `ThemePreference` enum: `light`, `dark`, `system` (follows the device); applies to every site page while signed in, not the admin panel |
 | remember_token | varchar(100), null | |
 | created_at, updated_at | timestamps | |
 
@@ -147,6 +148,27 @@ Index `(post_id, parent_id, created_at)`.
 Unique `(post_id, email)`. Revoking access deletes the row.
 
 Restricted flow: invite email link `/posts/{slug}/access?token=…` → token matched by hash → visitor enters the post password → session key `unlocked_post_{id}` grants access. No account needed.
+
+## post_share_links
+
+Links that open a **private or restricted** post for anyone who also knows the link's code (e.g. sent on WhatsApp or Facebook). Managed in the post editor ("Share with a link"); readers open `/s/{token}`, enter the code, and this browser session may read the post until the link expires or is deleted. An expired link lets the reader ask the owner for more time (notification); setting a new expiry clears the request.
+
+| Column | Type | Notes |
+|---|---|---|
+| id | bigint PK | |
+| post_id | FK → posts, cascade on delete | |
+| token | varchar(64), unique | random 40 characters; part of the link (the owner copies it again later) |
+| code | text | 4–8 digits, stored **encrypted** (cast) so the owner can copy it again; compared in constant time; 5 tries per minute per link and IP |
+| channel | varchar(20), null | `whatsapp`, `facebook`, `other` |
+| recipient | varchar(100), null | WhatsApp number with country code, Facebook name, or a name |
+| expires_at | timestamp, null | null = no expiry |
+| extension_requested_at | timestamp, null | a reader of the expired link asked for more time |
+| extension_message | varchar(500), null | their optional note |
+| views_count | int unsigned, default 0 | times the right code was entered |
+| last_used_at | timestamp, null | |
+| created_at, updated_at | timestamps | |
+
+Deleting the row turns the link off. A post that is no longer private or restricted can't be opened through its links.
 
 ## post_admin_edits
 
@@ -402,6 +424,7 @@ users 1─* likes *─1 posts
 users 1─* comments *─1 posts
 comments 1─* comments (replies via parent_id)
 posts 1─* post_shares
+posts 1─* post_share_links
 posts 1─* post_images *─1 users (uploader)
 posts 1─* post_admin_edits *─1 users (editor)
 posts 1─* post_views *─1 users (reader, optional)

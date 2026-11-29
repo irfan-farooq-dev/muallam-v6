@@ -106,7 +106,8 @@
 
 @section('footer')
     <footer class="member-footer">
-        <div class="d-flex flex-wrap justify-content-between gap-2 small text-secondary">
+        {{-- Centred (not spread to the edges), so the back-to-top button never covers the links. --}}
+        <div class="d-flex flex-wrap justify-content-center align-items-center small text-secondary" style="column-gap: 3rem; row-gap: 0.5rem;">
             <div>&copy; {{ now()->year }} {{ config('app.name') }}</div>
             <div class="d-flex gap-3">
                 @if (Route::has('contact'))<a href="{{ route('contact') }}">Contact</a>@endif

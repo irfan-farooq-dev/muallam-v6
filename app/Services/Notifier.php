@@ -14,6 +14,7 @@ use App\Models\Course\CourseActivity;
 use App\Models\Course\CourseCategory;
 use App\Models\Course\CourseEnrollment;
 use App\Models\Post;
+use App\Models\PostShareLink;
 use App\Models\User;
 use App\Notifications\SiteNotification;
 use Illuminate\Database\Eloquent\Collection;
@@ -444,6 +445,22 @@ class Notifier
             $submission->feedback ? Str::limit($submission->feedback, self::EXCERPT_LENGTH) : null,
             $this->path('classroom.activities.show', [$activity->course, $activity]),
             ['course_id' => $activity->course_id, 'submission_id' => $submission->getKey()],
+        ));
+    }
+
+    /**
+     * Someone with an expired share link asked the post's owner for more time.
+     */
+    public function shareLinkExtensionRequested(PostShareLink $link): void
+    {
+        $link->loadMissing('post.user');
+
+        $link->post->user?->notify(new SiteNotification(
+            NotificationKind::ShareLinkExtensionRequested,
+            "Someone asked for more time to read “{$link->post->title}” ({$link->label()})",
+            $link->extension_message,
+            $this->path('posts.edit', $link->post).'#share-links',
+            ['post_id' => $link->post_id, 'share_link_id' => $link->getKey()],
         ));
     }
 

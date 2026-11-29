@@ -82,6 +82,93 @@ a:hover {
     font-size: 0.95rem;
 }
 
+/* The account menu matches the admin panel's (Sneat) user menu: borderless, soft shadow, roomy grey rows. */
+.header .account-menu {
+    min-width: 14rem;
+    margin-top: 0.5rem !important;
+    padding: 0.3125rem 0;
+    border: 0;
+    border-radius: 0.375rem;
+    box-shadow: 0 0.25rem 1rem rgba(161, 172, 184, 0.45);
+}
+
+.header .account-menu .dropdown-header {
+    padding: 0.5rem 1.25rem;
+    font-size: 0.8125rem;
+    color: #a1acb8;
+}
+
+.header .account-menu .dropdown-item {
+    padding: 0.532rem 1.25rem;
+    color: #697a8d;
+    display: flex;
+    align-items: center;
+}
+
+.header .account-menu .dropdown-item i {
+    font-size: 1.1rem;
+    line-height: 1;
+}
+
+.header .account-menu .dropdown-item:hover,
+.header .account-menu .dropdown-item:focus {
+    background-color: rgba(67, 89, 113, 0.04);
+    color: #697a8d;
+}
+
+.header .account-menu .dropdown-divider {
+    margin: 0.3125rem 0;
+    border-color: #d9dee3;
+}
+
+/* Theme choice (x-theme-choices) in the account menu and on the Profile page: three buttons side by side. */
+.theme-choices {
+    display: flex;
+    gap: 0.25rem;
+    padding: 0.25rem 1rem 0.5rem;
+}
+
+.theme-choice {
+    flex: 1 1 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.2rem;
+    padding: 0.4rem 0.25rem;
+    border: 1px solid #d9dee3;
+    border-radius: 0.375rem;
+    background: none;
+    color: #697a8d;
+    font-size: 0.8125rem;
+    line-height: 1.2;
+}
+
+.theme-choice i {
+    font-size: 1.05rem;
+}
+
+.theme-choice:hover,
+.theme-choice:focus-visible {
+    background-color: rgba(67, 89, 113, 0.06);
+}
+
+.theme-choice.active {
+    border-color: #0d6efd;
+    background-color: rgba(13, 110, 253, 0.12);
+    color: #0d6efd;
+}
+
+.theme-choices-wide {
+    max-width: 24rem;
+    padding: 0;
+    gap: 0.5rem;
+}
+
+.theme-choices-wide .theme-choice {
+    padding: 0.75rem 0.5rem;
+    font-size: 0.875rem;
+}
+
 /* Below 1200px ZenBlog orders the logo (1) and the menu toggle (3); keep the account area between them. */
 @media (max-width: 1200px) {
     .header .header-account {
@@ -526,16 +613,11 @@ a:hover {
     border-top: 1px solid #e4e6e8;
 }
 
+/* Centred under the page column (right of the menu), clear of the back-to-top button. */
 @media (min-width: 992px) {
     .member-footer {
         padding-left: calc(260px + 1.5rem);
-    }
-}
-
-@media (min-width: 1200px) {
-    .member-footer {
-        padding-left: calc(260px + 2.5rem);
-        padding-right: 2.5rem;
+        padding-right: 4.5rem;
     }
 }
 

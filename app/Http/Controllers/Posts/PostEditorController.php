@@ -120,6 +120,7 @@ class PostEditorController extends Controller
             'post' => $post,
             'pendingAdminEdit' => $post->exists ? $post->pendingAdminEdit()->with('editor:id,name')->first() : null,
             'shares' => $post->exists ? $post->shares()->latest()->get() : collect(),
+            'shareLinks' => $post->exists ? $post->shareLinks()->latest()->get() : collect(),
             'categories' => Category::query()->active()->get(['id', 'name']),
             'defaultCategoryId' => Category::default()?->id,
         ]);

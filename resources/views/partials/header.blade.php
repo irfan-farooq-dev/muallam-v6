@@ -55,28 +55,30 @@
 
                 <div class="dropdown">
                     <button class="btn btn-link header-account-toggle d-flex align-items-center gap-2 p-0" type="button"
-                            data-bs-toggle="dropdown" aria-expanded="false">
+                            data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false">
                         <x-user-avatar :user="auth()->user()" :size="36" />
                         <span class="d-none d-md-inline">{{ auth()->user()->name }}</span>
-                        <i class="bi bi-chevron-down small"></i>
                     </button>
-                    <ul class="dropdown-menu dropdown-menu-end shadow-sm">
+                    <ul class="dropdown-menu dropdown-menu-end account-menu">
                         <li class="dropdown-header">{{ auth()->user()->email }}</li>
                         @if (auth()->user()->isAdmin() && Route::has('admin.dashboard'))
                             <li><a class="dropdown-item" href="{{ route('admin.dashboard') }}"><i class="bi bi-shield-lock me-2"></i>Admin panel</a></li>
                         @endif
                         @if (Route::has('dashboard'))
-                            <li><a class="dropdown-item" href="{{ route('dashboard') }}"><i class="bi bi-speedometer2 me-2"></i>Dashboard</a></li>
+                            <li><a class="dropdown-item" href="{{ route('dashboard') }}"><i class="bi bi-person-circle me-2"></i>Dashboard</a></li>
                         @endif
                         @if (Route::has('profile.edit'))
-                            <li><a class="dropdown-item" href="{{ route('profile.edit') }}"><i class="bi bi-person me-2"></i>Profile</a></li>
+                            <li><a class="dropdown-item" href="{{ route('profile.edit') }}"><i class="bi bi-gear me-2"></i>Profile</a></li>
                         @endif
+                        <li><div class="dropdown-divider"></div></li>
+                        <li class="dropdown-header">Theme</li>
+                        <li><x-theme-choices /></li>
                         @if (Route::has('logout'))
-                            <li><hr class="dropdown-divider"></li>
+                            <li><div class="dropdown-divider"></div></li>
                             <li>
                                 <form method="POST" action="{{ route('logout') }}">
                                     @csrf
-                                    <button type="submit" class="dropdown-item"><i class="bi bi-box-arrow-right me-2"></i>Log out</button>
+                                    <button type="submit" class="dropdown-item"><i class="bi bi-power me-2"></i>Log out</button>
                                 </form>
                             </li>
                         @endif

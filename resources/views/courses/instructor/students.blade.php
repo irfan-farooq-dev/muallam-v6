@@ -113,11 +113,14 @@
                             @endif
                         </div>
                         @if ($canChange)
-                            <form method="POST" action="{{ route('instructor.courses.students.reject', [$course, $enrollment]) }}" class="mt-2 d-flex flex-wrap gap-2" x-show="rejecting" x-cloak>
+                            {{-- x-show sits on the form, the flex layout on an inner div: d-flex's !important would beat x-show. --}}
+                            <form method="POST" action="{{ route('instructor.courses.students.reject', [$course, $enrollment]) }}" class="mt-2" x-show="rejecting" x-cloak>
+                                <div class="d-flex flex-wrap gap-2">
                                 @csrf
                                 <input type="text" name="note" maxlength="1000" class="form-control form-control-sm" style="flex: 1 1 260px;"
                                        placeholder="Note for the student (optional), e.g. payment not received" aria-label="Note for {{ $enrollment->user->name }}">
                                 <button type="submit" class="btn btn-sm btn-danger">Turn down</button>
+                                </div>
                             </form>
                         @endif
                     </div>

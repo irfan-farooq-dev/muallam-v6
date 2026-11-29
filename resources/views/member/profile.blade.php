@@ -63,7 +63,7 @@
                 </a>
                 <button type="button" class="btn btn-sm btn-outline-accent"
                         x-data="{ copied: false }"
-                        @click="navigator.clipboard.writeText(@js(route('users.bio', $user->slug))); copied = true; setTimeout(() => copied = false, 1500)">
+                        @click="copyText(@js(route('users.bio', $user->slug))); copied = true; setTimeout(() => copied = false, 1500)">
                     <i class="bi" :class="copied ? 'bi-check2' : 'bi-clipboard'"></i>
                     <span x-text="copied ? 'Copied' : 'Copy'">Copy</span>
                 </button>
@@ -241,6 +241,15 @@
 
                 <button type="submit" class="btn btn-accent mt-4">Save details</button>
             </form>
+        </div>
+    </div>
+
+    {{-- Appearance --}}
+    <div class="card settings-card mb-4" id="appearance">
+        <div class="card-body p-4">
+            <h3 class="h5 mb-1">Appearance</h3>
+            <p class="text-secondary small mb-3">Light or dark pages across Muallam when you're signed in. System follows your device's setting.</p>
+            <x-theme-choices class="theme-choices-wide" />
         </div>
     </div>
 

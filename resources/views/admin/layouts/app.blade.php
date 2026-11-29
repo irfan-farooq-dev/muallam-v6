@@ -69,6 +69,7 @@
     <script src="{{ asset('admin-theme/vendor/js/menu.js') }}"></script>
     <script src="{{ asset('admin-theme/js/main.js') }}"></script>
     <script src="@versionedAsset('js/local-time.js')"></script>
+    <script src="@versionedAsset('js/copy-text.js')"></script>
     @stack('scripts')
 </body>
 </html>

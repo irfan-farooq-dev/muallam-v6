@@ -61,10 +61,10 @@ class AppServiceProvider extends ServiceProvider
         RateLimiter::for('register', fn (Request $request): Limit => Limit::perMinute(10)->by($request->ip()));
 
         // Per-IP ceiling across all emails; LoginRequest also locks each email + IP pair after 5 failures.
-        // Guessing a restricted post's password: 5 tries per minute per post and IP.
+        // Guessing a restricted post's password or a share link's code: 5 tries per minute per post (or link) and IP.
         // Rate limiting runs before the {post} slug is turned into a model, so the raw slug is used as the key.
         RateLimiter::for('post-access', fn (Request $request): Limit => Limit::perMinute(5)->by(
-            $request->ip().'|'.($request->route('post') instanceof Post ? $request->route('post')->slug : (string) $request->route('post'))
+            $request->ip().'|'.($request->route('post') instanceof Post ? $request->route('post')->slug : (string) ($request->route('post') ?? 'link:'.$request->route('token')))
         ));
 
         RateLimiter::for('password-reset', fn (Request $request): Limit => Limit::perMinute(5)->by($request->ip()));

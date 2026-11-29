@@ -40,10 +40,13 @@ use App\Http\Controllers\Posts\PostImageUploadController;
 use App\Http\Controllers\Posts\PostLikeController;
 use App\Http\Controllers\Posts\PostPreviewController;
 use App\Http\Controllers\Posts\PostShareController;
+use App\Http\Controllers\Posts\PostShareLinkController;
+use App\Http\Controllers\Posts\ShareLinkAccessController;
 use App\Http\Controllers\Profile\PasswordController;
 use App\Http\Controllers\Profile\ProfileController;
 use App\Http\Controllers\Profile\ProfilePhotoController;
 use App\Http\Controllers\Profile\SlugController;
+use App\Http\Controllers\Profile\ThemeController;
 use App\Http\Controllers\SearchController;
 use App\Http\Controllers\SeoController;
 use App\Http\Controllers\UserBioController;
@@ -114,6 +117,7 @@ Route::middleware('auth')->group(function () {
     Route::get('profile/slug/check', [SlugController::class, 'check'])->middleware('throttle:60,1')->name('profile.slug.check');
     Route::put('profile/slug', [SlugController::class, 'update'])->middleware('throttle:10,1')->name('profile.slug.update');
     Route::put('profile/password', [PasswordController::class, 'update'])->middleware('throttle:6,1')->name('profile.password.update');
+    Route::patch('profile/theme', ThemeController::class)->middleware('throttle:30,1')->name('profile.theme.update');
 
     Route::get('email/verify', [EmailVerificationController::class, 'notice'])->name('verification.notice');
     Route::get('email/verify/{id}/{hash}', [EmailVerificationController::class, 'verify'])
@@ -201,6 +205,9 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::post('posts/{post}/changes/reviewed', [PostChangesController::class, 'markReviewed'])
         ->can('reviewAdminEdits', 'post')->name('posts.changes.reviewed');
 
+    Route::post('posts/{post}/share-links', [PostShareLinkController::class, 'store'])->middleware('throttle:20,1')->name('posts.share-links.store');
+    Route::put('posts/{post}/share-links/{shareLink}', [PostShareLinkController::class, 'update'])->scopeBindings()->name('posts.share-links.update');
+    Route::delete('posts/{post}/share-links/{shareLink}', [PostShareLinkController::class, 'destroy'])->scopeBindings()->name('posts.share-links.destroy');
     Route::post('posts/{post}/shares', [PostShareController::class, 'store'])
         ->can('update', 'post')->middleware('throttle:10,1')->name('posts.shares.store');
     Route::post('posts/{post}/shares/{share}/resend', [PostShareController::class, 'resend'])
@@ -255,6 +262,11 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'verified', 'admin']
     Route::patch('comments/{comment}/visibility', [AdminCommentController::class, 'visibility'])->name('comments.visibility');
     Route::delete('comments/{comment}', [AdminCommentController::class, 'destroy'])->name('comments.destroy');
 });
+
+// Share links for private and restricted posts (e.g. sent on WhatsApp): link, then its code.
+Route::get('s/{token}', [ShareLinkAccessController::class, 'show'])->where('token', '[A-Za-z0-9]{20,64}')->name('share-links.show');
+Route::post('s/{token}', [ShareLinkAccessController::class, 'unlock'])->where('token', '[A-Za-z0-9]{20,64}')->middleware('throttle:post-access')->name('share-links.unlock');
+Route::post('s/{token}/more-time', [ShareLinkAccessController::class, 'requestMoreTime'])->where('token', '[A-Za-z0-9]{20,64}')->middleware('throttle:5,60')->name('share-links.more-time');
 
 // Invited readers of restricted posts: invite link, then the post password.
 Route::get('posts/{post}/access', [PostAccessController::class, 'show'])->name('posts.access');

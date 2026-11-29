@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Support\CountryNames;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 
@@ -46,7 +47,7 @@ class CountryLookup
     }
 
     /**
-     * "Pakistan" for "PK" when PHP's intl extension is installed, otherwise the code itself.
+     * "Pakistan" for "PK" from the built-in list (the code itself if it isn't listed).
      */
     public static function countryName(?string $code): string
     {
@@ -54,8 +55,6 @@ class CountryLookup
             return 'Unknown';
         }
 
-        $name = class_exists(\Locale::class) ? \Locale::getDisplayRegion('-'.$code, 'en') : '';
-
-        return $name !== '' && $name !== $code ? $name : $code;
+        return CountryNames::for($code) ?? $code;
     }
 }

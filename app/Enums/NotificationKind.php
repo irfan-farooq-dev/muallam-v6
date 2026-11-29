@@ -35,6 +35,7 @@ enum NotificationKind: string
     case SubmissionReceived = 'submission_received';
     case SubmissionGraded = 'submission_graded';
     case ResubmissionRequested = 'resubmission_requested';
+    case ShareLinkExtensionRequested = 'share_link_extension_requested';
 
     /**
      * Bootstrap Icons name (public site); the admin panel maps it to Boxicons.
@@ -66,6 +67,7 @@ enum NotificationKind: string
             self::SubmissionReceived => 'bi-inbox',
             self::SubmissionGraded => 'bi-award',
             self::ResubmissionRequested => 'bi-arrow-repeat',
+            self::ShareLinkExtensionRequested => 'bi-hourglass-split',
         };
     }
 
@@ -96,6 +98,7 @@ enum NotificationKind: string
             self::SubmissionReceived => 'bx-inbox',
             self::SubmissionGraded => 'bx-medal',
             self::ResubmissionRequested => 'bx-revision',
+            self::ShareLinkExtensionRequested => 'bx-time-five',
         };
     }
 }
