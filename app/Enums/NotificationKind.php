@@ -24,6 +24,13 @@ enum NotificationKind: string
     case CourseReturned = 'course_returned';
     case CourseCategorySuggested = 'course_category_suggested';
     case CourseCategoryApproved = 'course_category_approved';
+    case StudentEnrolled = 'student_enrolled';
+    case EnrollmentRequested = 'enrollment_requested';
+    case EnrollmentApproved = 'enrollment_approved';
+    case EnrollmentRejected = 'enrollment_rejected';
+    case CourseStarted = 'course_started';
+    case CourseCancelled = 'course_cancelled';
+    case CourseRescheduled = 'course_rescheduled';
 
     /**
      * Bootstrap Icons name (public site); the admin panel maps it to Boxicons.
@@ -45,6 +52,12 @@ enum NotificationKind: string
             self::CourseApproved => 'bi-patch-check',
             self::CourseReturned => 'bi-arrow-return-left',
             self::CourseCategorySuggested, self::CourseCategoryApproved => 'bi-bookmark-plus',
+            self::StudentEnrolled, self::EnrollmentRequested => 'bi-person-plus',
+            self::EnrollmentApproved => 'bi-mortarboard',
+            self::EnrollmentRejected => 'bi-person-x',
+            self::CourseStarted => 'bi-play-circle',
+            self::CourseCancelled => 'bi-x-circle',
+            self::CourseRescheduled => 'bi-calendar-event',
         };
     }
 
@@ -65,6 +78,12 @@ enum NotificationKind: string
             self::CourseApproved => 'bx-badge-check',
             self::CourseReturned => 'bx-undo',
             self::CourseCategorySuggested, self::CourseCategoryApproved => 'bx-bookmark-plus',
+            self::StudentEnrolled, self::EnrollmentRequested => 'bx-user-plus',
+            self::EnrollmentApproved => 'bx-book-reader',
+            self::EnrollmentRejected => 'bx-user-x',
+            self::CourseStarted => 'bx-play-circle',
+            self::CourseCancelled => 'bx-x-circle',
+            self::CourseRescheduled => 'bx-calendar-event',
         };
     }
 }

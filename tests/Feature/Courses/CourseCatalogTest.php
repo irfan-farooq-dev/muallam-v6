@@ -60,7 +60,7 @@ class CourseCatalogTest extends TestCase
             ->assertSee('5 students')
             ->assertSeeInOrder(['Syllabus', 'Week 1: Tables', 'What is a table?', 'Free preview'])
             ->assertSee('I teach databases.')
-            ->assertSee('Enrolment opens soon');
+            ->assertSee('Sign in to enrol');
     }
 
     public function test_unlisted_courses_are_not_found_except_for_their_instructor_and_admins(): void

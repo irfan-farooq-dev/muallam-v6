@@ -5,6 +5,7 @@ namespace App\Policies;
 use App\Enums\PostStatus;
 use App\Models\Post;
 use App\Models\User;
+use App\Services\Course\LinkedPostAccess;
 
 class PostPolicy
 {
@@ -18,8 +19,9 @@ class PostPolicy
 
     /**
      * Published posts are public once their publish time has passed.
-     * Drafts, scheduled, private and restricted posts are only for their author and admins
-     * (restricted sharing with invited readers arrives with its own feature).
+     * Drafts, scheduled, private and restricted posts are for their author and admins; private and restricted posts
+     * linked in a course are also readable by its approved students (invited readers of restricted posts get in
+     * through PostAccessController).
      */
     public function view(?User $user, Post $post): bool
     {
@@ -27,7 +29,16 @@ class PostPolicy
             return true;
         }
 
-        return $user !== null && $this->ownsOrAdministers($user, $post);
+        if ($user === null) {
+            return false;
+        }
+
+        if ($this->ownsOrAdministers($user, $post)) {
+            return true;
+        }
+
+        // Approved students of a course that links this (private or restricted) post as reading.
+        return $post->status !== PostStatus::Draft && app(LinkedPostAccess::class)->studentCanRead($user, $post);
     }
 
     /**

@@ -60,6 +60,7 @@ class CourseCatalogController extends Controller
             'course' => $course->load(['instructor', 'category', 'sections.lectures.materials', 'sections.lectures.post:id,title,slug,status']),
             'studentsCount' => $course->enrollments()->where('status', EnrollmentStatus::Approved)->count(),
             'canManage' => $request->user()?->can('manage', $course) ?? false,
+            'enrollment' => $request->user() ? $course->enrollments()->whereBelongsTo($request->user())->first() : null,
         ]);
     }
 }

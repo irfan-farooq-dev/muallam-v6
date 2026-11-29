@@ -1,0 +1,179 @@
+@extends('layouts.member')
+
+@section('title', $course->title)
+
+@section('page_actions')
+    <a href="{{ route('classroom.show', $course) }}" class="btn btn-link text-secondary"><i class="bi bi-door-open me-1"></i>Classroom</a>
+    <a href="{{ route('instructor.courses.index') }}" class="btn btn-link text-secondary"><i class="bi bi-arrow-left me-1"></i>My courses</a>
+@endsection
+
+@section('member_content')
+    @php
+        $status = $course->status;
+        $minimumReached = $approvedCount >= $course->min_students;
+        $startPassed = $course->start_date?->isPast() ?? false;
+        $canChange = auth()->user()->can('update', $course);
+    @endphp
+
+    @include('courses.instructor.partials.tabs', ['course' => $course])
+
+    {{-- Where the course is in its life, and the next step. --}}
+    <div class="card mb-4" data-course-progress>
+        <div class="card-body">
+            <div class="d-flex flex-wrap align-items-center gap-3">
+                <div class="me-auto">
+                    <div class="d-flex align-items-center gap-2 mb-1">
+                        <x-course-status-badge :course="$course" />
+                        <span class="fw-semibold">{{ $approvedCount }} {{ \Illuminate\Support\Str::plural('student', $approvedCount) }} enrolled</span>
+                        <span class="text-secondary small">(classes start with {{ $course->min_students }}{{ $course->max_students ? ', at most '.$course->max_students : '' }})</span>
+                    </div>
+                    <div class="small text-secondary">
+                        Starts {{ $course->start_date?->format('j M Y') ?? '(no date set)' }}.
+                        @if ($status === \App\Enums\Course\CourseStatus::Enrolling && ! $minimumReached && $startPassed)
+                            <span class="text-danger fw-semibold">The start date has passed without enough students: move the date (in Details), lower the minimum, or cancel the course.</span>
+                        @elseif ($status === \App\Enums\Course\CourseStatus::Enrolling && ! $minimumReached)
+                            {{ $course->min_students - $approvedCount }} more needed before classes can start.
+                        @endif
+                    </div>
+                </div>
+
+                @if ($canChange)
+                    @if ($status === \App\Enums\Course\CourseStatus::Enrolling)
+                        <form method="POST" action="{{ route('instructor.courses.start', $course) }}">
+                            @csrf
+                            <button type="submit" class="btn btn-accent" @disabled(! $minimumReached)
+                                    title="{{ $minimumReached ? 'Tell your students classes have started' : 'Needs '.$course->min_students.' enrolled students' }}">
+                                <i class="bi bi-play-circle me-1"></i>Start classes
+                            </button>
+                        </form>
+                    @elseif ($status === \App\Enums\Course\CourseStatus::InProgress)
+                        <form method="POST" action="{{ route('instructor.courses.complete', $course) }}" onsubmit="return confirm('Mark the course as completed?')">
+                            @csrf
+                            <button type="submit" class="btn btn-outline-accent"><i class="bi bi-flag me-1"></i>Mark as completed</button>
+                        </form>
+                    @endif
+                @endif
+            </div>
+
+            @if ($canChange && in_array($status, [\App\Enums\Course\CourseStatus::Enrolling, \App\Enums\Course\CourseStatus::InProgress], true))
+                <div x-data="{ cancelling: @js($errors->has('reason')) }" class="mt-3">
+                    <button type="button" class="btn btn-sm btn-link text-danger px-0" x-show="!cancelling" @click="cancelling = true">
+                        <i class="bi bi-x-circle me-1"></i>Cancel the course
+                    </button>
+                    <form method="POST" action="{{ route('instructor.courses.cancel', $course) }}" class="border border-danger-subtle rounded p-3 bg-light" x-show="cancelling" x-cloak
+                          onsubmit="return confirm('Cancel this course for everyone? This cannot be undone.')">
+                        @csrf
+                        <label for="reason" class="form-label small fw-semibold">Why is it cancelled? Every enrolled student and pending request gets this message.</label>
+                        <textarea id="reason" name="reason" rows="3" maxlength="1000" @class(['form-control', 'is-invalid' => $errors->has('reason')])
+                                  placeholder="e.g. Not enough students enrolled this time. Anyone who paid will be refunded within a week.">{{ old('reason') }}</textarea>
+                        <div class="field-error">{{ $errors->first('reason') }}</div>
+                        <div class="mt-2 d-flex gap-2">
+                            <button type="submit" class="btn btn-sm btn-danger">Cancel the course</button>
+                            <button type="button" class="btn btn-sm btn-link text-secondary" @click="cancelling = false">Keep it</button>
+                        </div>
+                    </form>
+                </div>
+            @endif
+        </div>
+    </div>
+
+    <div class="card mb-4" id="pending">
+        <div class="card-header d-flex align-items-center justify-content-between">
+            <h3 class="card-title mb-0">Waiting for approval <span class="badge bg-label-warning ms-1">{{ $pending->count() }}</span></h3>
+            @unless ($course->is_free)
+                <small class="text-secondary">Check each payment before approving. Price: {{ $course->priceLabel() }}</small>
+            @endunless
+        </div>
+        @if ($pending->isEmpty())
+            <div class="card-body text-secondary small">No requests waiting.</div>
+        @else
+            <div class="list-group list-group-flush">
+                @foreach ($pending as $enrollment)
+                    <div class="list-group-item px-4 py-3" x-data="{ rejecting: false }">
+                        <div class="d-flex flex-wrap align-items-center gap-3">
+                            <x-user-avatar :user="$enrollment->user" :size="36" />
+                            <div class="me-auto" style="min-width: 0;">
+                                <div class="fw-semibold">{{ $enrollment->user->name }}</div>
+                                <div class="small text-secondary">
+                                    {{ $enrollment->user->email }} &middot; asked <x-local-time :at="$enrollment->created_at" relative />
+                                </div>
+                                @if ($enrollment->payment_reference)
+                                    <div class="small mt-1"><span class="text-secondary">Payment reference:</span> <strong>{{ $enrollment->payment_reference }}</strong></div>
+                                @endif
+                                @if ($enrollment->payment_proof_path)
+                                    <a href="{{ route('instructor.courses.students.proof', [$course, $enrollment]) }}" class="small"><i class="bi bi-receipt me-1"></i>Open the receipt</a>
+                                @endif
+                            </div>
+                            @if ($canChange)
+                                <form method="POST" action="{{ route('instructor.courses.students.approve', [$course, $enrollment]) }}">
+                                    @csrf
+                                    <button type="submit" class="btn btn-sm btn-success"><i class="bi bi-check-lg me-1"></i>Approve</button>
+                                </form>
+                                <button type="button" class="btn btn-sm btn-outline-danger" @click="rejecting = !rejecting">Turn down</button>
+                            @endif
+                        </div>
+                        @if ($canChange)
+                            <form method="POST" action="{{ route('instructor.courses.students.reject', [$course, $enrollment]) }}" class="mt-2 d-flex flex-wrap gap-2" x-show="rejecting" x-cloak>
+                                @csrf
+                                <input type="text" name="note" maxlength="1000" class="form-control form-control-sm" style="flex: 1 1 260px;"
+                                       placeholder="Note for the student (optional), e.g. payment not received" aria-label="Note for {{ $enrollment->user->name }}">
+                                <button type="submit" class="btn btn-sm btn-danger">Turn down</button>
+                            </form>
+                        @endif
+                    </div>
+                @endforeach
+            </div>
+        @endif
+    </div>
+
+    <div class="card mb-4">
+        <div class="card-header"><h3 class="card-title mb-0">Enrolled students <span class="badge bg-label-success ms-1">{{ $approved->count() }}</span></h3></div>
+        @if ($approved->isEmpty())
+            <div class="card-body text-secondary small">Nobody is enrolled yet. Share the course page: {{ route('courses.show', $course) }}</div>
+        @else
+            <div class="table-responsive">
+                <table class="table align-middle mb-0">
+                    <thead>
+                        <tr>
+                            <th>Student</th>
+                            <th>Email</th>
+                            <th>Enrolled</th>
+                            @unless ($course->is_free)
+                                <th class="text-end">Paid</th>
+                            @endunless
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach ($approved as $enrollment)
+                            <tr>
+                                <td><div class="d-flex align-items-center gap-2"><x-user-avatar :user="$enrollment->user" :size="28" />{{ $enrollment->user->name }}</div></td>
+                                <td class="small">{{ $enrollment->user->email }}</td>
+                                <td class="small">@if ($enrollment->approved_at)<x-local-time :at="$enrollment->approved_at" format="date" />@endif</td>
+                                @unless ($course->is_free)
+                                    <td class="text-end small">{{ $enrollment->currency }} {{ number_format((float) $enrollment->fee_paid, 2) }}</td>
+                                @endunless
+                            </tr>
+                        @endforeach
+                    </tbody>
+                </table>
+            </div>
+        @endif
+    </div>
+
+    @if ($others->isNotEmpty())
+        <div class="card">
+            <div class="card-header"><h3 class="card-title mb-0">Left, turned down or cancelled</h3></div>
+            <div class="list-group list-group-flush">
+                @foreach ($others as $enrollment)
+                    <div class="list-group-item px-4 py-2 d-flex flex-wrap align-items-center gap-2 small">
+                        <span class="me-auto">{{ $enrollment->user->name }}</span>
+                        <span class="badge bg-label-secondary">{{ $enrollment->status->label() }}</span>
+                        @if ($enrollment->note)
+                            <span class="text-secondary w-100">{{ $enrollment->note }}</span>
+                        @endif
+                    </div>
+                @endforeach
+            </div>
+        </div>
+    @endif
+@endsection

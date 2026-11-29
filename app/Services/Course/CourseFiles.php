@@ -37,6 +37,16 @@ class CourseFiles
     }
 
     /**
+     * A student's receipt for a paid course, seen only by the instructor and admins.
+     */
+    public function storePaymentProof(Course $course, UploadedFile $file): string
+    {
+        $extension = Str::lower($file->getClientOriginalExtension() ?: $file->guessExtension() ?: 'bin');
+
+        return $file->storeAs("courses/{$course->getKey()}/payments", Str::uuid().'.'.$extension, self::DISK);
+    }
+
+    /**
      * @param  iterable<string|null>  $paths
      */
     public function delete(iterable $paths): void

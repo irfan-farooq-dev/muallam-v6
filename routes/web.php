@@ -17,8 +17,11 @@ use App\Http\Controllers\Auth\PasswordResetLinkController;
 use App\Http\Controllers\Auth\RegisterController;
 use App\Http\Controllers\CategoryController;
 use App\Http\Controllers\ContactController;
+use App\Http\Controllers\Course\ClassroomController;
 use App\Http\Controllers\Course\CourseCatalogController;
+use App\Http\Controllers\Course\EnrollmentController;
 use App\Http\Controllers\Course\InstructorCourseController;
+use App\Http\Controllers\Course\InstructorStudentsController;
 use App\Http\Controllers\Course\InstructorSyllabusController;
 use App\Http\Controllers\Course\MaterialDownloadController;
 use App\Http\Controllers\DashboardController;
@@ -120,6 +123,12 @@ Route::middleware('auth')->group(function () {
 });
 
 Route::middleware(['auth', 'verified'])->group(function () {
+    // Students: joining courses, "My learning" and the classroom.
+    Route::post('courses/{course}/enroll', [EnrollmentController::class, 'store'])->middleware('throttle:10,1')->name('courses.enroll');
+    Route::delete('courses/{course}/enrollment', [EnrollmentController::class, 'destroy'])->name('courses.leave');
+    Route::get('my/learning', [ClassroomController::class, 'index'])->name('learning.index');
+    Route::get('courses/{course}/classroom/{lecture?}', [ClassroomController::class, 'show'])->scopeBindings()->name('classroom.show');
+
     // Instructor studio: a member's own courses (member area > Teaching).
     Route::prefix('instructor')->name('instructor.')->group(function () {
         Route::get('courses', [InstructorCourseController::class, 'index'])->name('courses.index');
@@ -141,6 +150,15 @@ Route::middleware(['auth', 'verified'])->group(function () {
             Route::post('courses/{course}/lectures/{lecture}/move', 'moveLecture')->name('courses.lectures.move');
             Route::post('courses/{course}/lectures/{lecture}/materials', 'storeMaterial')->name('courses.materials.store');
             Route::delete('courses/{course}/lectures/{lecture}/materials/{material}', 'destroyMaterial')->name('courses.materials.destroy');
+        });
+        Route::scopeBindings()->controller(InstructorStudentsController::class)->group(function () {
+            Route::get('courses/{course}/students', 'index')->name('courses.students');
+            Route::post('courses/{course}/students/{enrollment}/approve', 'approve')->name('courses.students.approve');
+            Route::post('courses/{course}/students/{enrollment}/reject', 'reject')->name('courses.students.reject');
+            Route::get('courses/{course}/students/{enrollment}/receipt', 'proof')->name('courses.students.proof');
+            Route::post('courses/{course}/start', 'start')->name('courses.start');
+            Route::post('courses/{course}/complete', 'complete')->name('courses.complete');
+            Route::post('courses/{course}/cancel', 'cancel')->name('courses.cancel');
         });
         Route::post('course-categories', [InstructorCourseController::class, 'suggestCategory'])
             ->middleware('throttle:10,60')->name('course-categories.suggest');

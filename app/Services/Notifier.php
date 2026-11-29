@@ -2,12 +2,14 @@
 
 namespace App\Services;
 
+use App\Enums\Course\EnrollmentStatus;
 use App\Enums\NotificationKind;
 use App\Enums\UserRole;
 use App\Models\Comment;
 use App\Models\ContactMessage;
 use App\Models\Course\Course;
 use App\Models\Course\CourseCategory;
+use App\Models\Course\CourseEnrollment;
 use App\Models\Post;
 use App\Models\User;
 use App\Notifications\SiteNotification;
@@ -322,6 +324,68 @@ class Notifier
             url: $this->path('instructor.courses.index'),
             extra: ['course_category_id' => $category->getKey()],
         ));
+    }
+
+    /**
+     * A student joined (free course) or asked to join (paid course, waiting for approval): the instructor hears.
+     */
+    public function enrollmentCreated(CourseEnrollment $enrollment): void
+    {
+        $enrollment->loadMissing(['user', 'course.instructor']);
+        $course = $enrollment->course;
+        $isPending = $enrollment->status === EnrollmentStatus::Pending;
+
+        $course->instructor?->notify(new SiteNotification(
+            $isPending ? NotificationKind::EnrollmentRequested : NotificationKind::StudentEnrolled,
+            $isPending
+                ? "{$enrollment->user->name} asked to join your course “{$course->title}”"
+                : "{$enrollment->user->name} enrolled in your course “{$course->title}”",
+            $isPending && $enrollment->payment_reference ? 'Payment reference: '.Str::limit($enrollment->payment_reference, 80) : null,
+            $this->path('instructor.courses.students', $course),
+            ['course_id' => $course->getKey(), 'enrollment_id' => $enrollment->getKey()],
+        ));
+    }
+
+    public function enrollmentApproved(CourseEnrollment $enrollment): void
+    {
+        $enrollment->loadMissing(['user', 'course']);
+
+        $enrollment->user?->notify(new SiteNotification(
+            NotificationKind::EnrollmentApproved,
+            "You're enrolled in “{$enrollment->course->title}”",
+            url: $this->path('classroom.show', $enrollment->course),
+            extra: ['course_id' => $enrollment->course_id],
+        ));
+    }
+
+    public function enrollmentRejected(CourseEnrollment $enrollment): void
+    {
+        $enrollment->loadMissing(['user', 'course']);
+
+        $enrollment->user?->notify(new SiteNotification(
+            NotificationKind::EnrollmentRejected,
+            "Your request to join “{$enrollment->course->title}” was not accepted",
+            $enrollment->note ? Str::limit($enrollment->note, self::EXCERPT_LENGTH) : null,
+            $this->path('courses.show', $enrollment->course),
+            ['course_id' => $enrollment->course_id],
+        ));
+    }
+
+    /**
+     * Tells a course's students (approved, and for cancellations also those still waiting) about a change.
+     *
+     * @param  list<EnrollmentStatus>  $statuses
+     */
+    public function courseChanged(Course $course, NotificationKind $kind, string $message, ?string $excerpt = null, array $statuses = [EnrollmentStatus::Approved]): void
+    {
+        $students = User::query()
+            ->whereIn('id', $course->enrollments()->whereIn('status', $statuses)->select('user_id'))
+            ->get();
+        $url = $kind === NotificationKind::CourseCancelled ? $this->path('courses.show', $course) : $this->path('classroom.show', $course);
+
+        foreach ($students as $student) {
+            $student->notify(new SiteNotification($kind, $message, $excerpt, $url, ['course_id' => $course->getKey()]));
+        }
     }
 
     /**

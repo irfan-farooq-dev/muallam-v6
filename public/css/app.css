@@ -682,6 +682,51 @@ a:hover {
     border-color: #eceef1;
 }
 
+/* Classroom */
+.classroom-syllabus {
+    position: sticky;
+    top: calc(var(--member-header-height, 82px) + 1rem);
+    max-height: calc(100vh - 120px);
+    overflow-y: auto;
+}
+
+.classroom-section + .classroom-section {
+    border-top: 1px solid #eceef1;
+}
+
+.classroom-section-title {
+    padding: 0.85rem 1rem 0.35rem;
+    font-family: var(--nav-font);
+    font-weight: 600;
+    font-size: 0.9rem;
+}
+
+.classroom-lecture-link {
+    display: flex;
+    gap: 0.5rem;
+    align-items: baseline;
+    padding: 0.45rem 1rem 0.45rem 1.25rem;
+    color: var(--default-color);
+    font-size: 0.9rem;
+    border-left: 3px solid transparent;
+}
+
+.classroom-lecture-link:hover {
+    background: #f5f8ff;
+}
+
+.classroom-lecture-link.active {
+    background: #e7f1ff;
+    border-left-color: var(--accent-color);
+    color: var(--accent-color);
+    font-weight: 500;
+}
+
+.classroom-meeting {
+    background: #f5f8ff;
+    border-radius: 8px;
+}
+
 /* Profile links editor (Profile page). */
 .social-link-row-icon {
     width: 42px;

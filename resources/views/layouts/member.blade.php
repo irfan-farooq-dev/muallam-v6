@@ -20,6 +20,9 @@
         'Teaching' => [
             ['route' => 'instructor.courses.index', 'active' => 'instructor.courses.*', 'icon' => 'bi-mortarboard', 'label' => 'My courses'],
         ],
+        'Learning' => [
+            ['route' => 'learning.index', 'active' => 'learning.*', 'icon' => 'bi-backpack', 'label' => 'My learning'],
+        ],
         'Reading' => [
             ['route' => 'likes.index', 'active' => 'likes.*', 'icon' => 'bi-hand-thumbs-up', 'label' => 'Liked posts'],
         ],

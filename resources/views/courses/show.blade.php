@@ -145,11 +145,7 @@
                                     <strong>{{ number_format($studentsCount) }}{{ $course->max_students ? ' of '.$course->max_students : '' }}</strong></li>
                                 <li class="d-flex justify-content-between py-2"><span class="text-secondary">Classes start with</span><strong>{{ $course->min_students }} {{ \Illuminate\Support\Str::plural('student', $course->min_students) }}</strong></li>
                             </ul>
-                            {{-- Enrolling arrives in a later update of the Courses module. --}}
-                            <button type="button" class="btn btn-accent w-100" disabled>Enrolment opens soon</button>
-                            @if ($canManage)
-                                <a href="{{ route('instructor.courses.edit', $course) }}" class="btn btn-outline-secondary w-100 mt-2"><i class="bi bi-pencil me-1"></i>Edit course</a>
-                            @endif
+                            @include('courses.partials.enrol-box')
                         </div>
                     </div>
                 </aside>

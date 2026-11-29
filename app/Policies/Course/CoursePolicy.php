@@ -56,6 +56,36 @@ class CoursePolicy
     }
 
     /**
+     * Joining: the course accepts enrolments, the member doesn't teach it, isn't already in or waiting, and there's a seat.
+     */
+    public function enroll(User $user, Course $course): bool
+    {
+        return $course->status === CourseStatus::Enrolling
+            && ! $course->isTaughtBy($user)
+            && ! $course->isEnrolledBy($user)
+            && ! $course->hasPendingEnrollment($user)
+            && ! $course->isFull();
+    }
+
+    /**
+     * Leaving a course (or withdrawing a request) while it isn't finished.
+     */
+    public function leave(User $user, Course $course): bool
+    {
+        return ($course->isEnrolledBy($user) || $course->hasPendingEnrollment($user))
+            && in_array($course->status, [CourseStatus::Enrolling, CourseStatus::InProgress], true);
+    }
+
+    /**
+     * The classroom (lectures, materials, meeting links): the instructor, admins and approved students.
+     */
+    public function accessClassroom(User $user, Course $course): bool
+    {
+        return $this->manage($user, $course)
+            || ($course->isEnrolledBy($user) && in_array($course->status, CourseStatus::listed(), true));
+    }
+
+    /**
      * The instructor can delete a course that was never listed and has no students.
      */
     public function delete(User $user, Course $course): bool

@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Course;
 
 use App\Enums\Course\CourseStatus;
 use App\Enums\Course\EnrollmentStatus;
+use App\Enums\NotificationKind;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Course\SaveCourseRequest;
 use App\Http\Requests\Course\SuggestCourseCategoryRequest;
@@ -76,6 +77,7 @@ class InstructorCourseController extends Controller
     public function update(SaveCourseRequest $request, Course $course): RedirectResponse
     {
         $course->fill($this->attributes($request));
+        $startDateMoved = $course->isDirty('start_date') && $course->isListed() && $course->start_date !== null;
 
         if ($request->boolean('remove_thumbnail') || $request->hasFile('thumbnail')) {
             $this->thumbnails->delete($course->thumbnail);
@@ -87,6 +89,15 @@ class InstructorCourseController extends Controller
         }
 
         $course->save();
+
+        if ($startDateMoved) {
+            $this->notifier->courseChanged(
+                $course,
+                NotificationKind::CourseRescheduled,
+                "“{$course->title}” now starts on {$course->start_date->format('j M Y')}",
+                statuses: [EnrollmentStatus::Approved, EnrollmentStatus::Pending],
+            );
+        }
 
         return $this->afterSave($request, $course, 'Course saved.');
     }
