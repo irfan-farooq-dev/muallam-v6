@@ -2,9 +2,9 @@
 
 @section('title', $course->title)
 @section('meta_description', \Illuminate\Support\Str::limit($course->summary ?: strip_tags((string) $course->description), 155))
-@unless ($course->isListed())
+@if (! $course->isListed() || $course->isInviteOnly())
     @section('robots', 'noindex, nofollow')
-@endunless
+@endif
 @if ($course->thumbnailUrl())
     @section('og_image', $course->thumbnailUrl())
 @endif
@@ -100,7 +100,7 @@
                                                                             <i class="bi bi-link-45deg me-1"></i><a href="{{ $material->url }}" target="_blank" rel="noopener nofollow">{{ $material->title }}</a>
                                                                         @else
                                                                             <i class="bi bi-file-earmark-arrow-down me-1"></i><a href="{{ route('courses.materials.download', [$course, $lecture, $material]) }}">{{ $material->title }}</a>
-                                                                            <span class="text-secondary">{{ \Illuminate\Support\Number::fileSize((int) $material->file_size, precision: 1) }}</span>
+                                                                            <span class="text-secondary">{{ \App\Support\FileSize::readable((int) $material->file_size) }}</span>
                                                                         @endif
                                                                     </div>
                                                                 @endforeach
@@ -139,7 +139,10 @@
                         <div class="card-body">
                             <div class="course-price fs-3 mb-3">{{ $course->priceLabel() }}</div>
                             <ul class="list-unstyled course-facts small mb-3">
-                                <li class="d-flex justify-content-between py-2"><span class="text-secondary">Starts</span><strong>{{ $course->start_date?->format('j M Y') ?? 'To be announced' }}</strong></li>
+                                <li class="d-flex justify-content-between py-2"><span class="text-secondary">{{ $course->start_date?->isPast() ? 'Started' : 'Starts' }}</span><strong>{{ $course->start_date?->format('j M Y') ?? 'To be announced' }}</strong></li>
+                                @if ($course->end_date)
+                                    <li class="d-flex justify-content-between py-2"><span class="text-secondary">{{ $course->end_date->isPast() ? 'Ended' : 'Ends' }}</span><strong>{{ $course->end_date->format('j M Y') }}</strong></li>
+                                @endif
                                 <li class="d-flex justify-content-between py-2"><span class="text-secondary">Category</span><strong>{{ $course->category?->name ?? '—' }}</strong></li>
                                 <li class="d-flex justify-content-between py-2"><span class="text-secondary">Students</span>
                                     <strong>{{ number_format($studentsCount) }}{{ $course->max_students ? ' of '.$course->max_students : '' }}</strong></li>

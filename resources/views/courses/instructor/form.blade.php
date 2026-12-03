@@ -66,6 +66,7 @@
               summary: @js(old('summary', $course->summary ?? '')),
               preview: @js($course->thumbnailUrl()),
               removeThumbnail: false,
+              isInviteOnly: @js((bool) old('is_invite_only', $course->join_code !== null)),
               chooseThumbnail(event) {
                   const file = event.target.files[0];
                   if (file) { this.preview = URL.createObjectURL(file); this.removeThumbnail = false; }
@@ -236,13 +237,6 @@
                     </div>
 
                     <div class="col-sm-6 col-lg-4">
-                        <label for="start_date" class="form-label fw-semibold">Start date</label>
-                        <input type="date" id="start_date" name="start_date" value="{{ old('start_date', $course->start_date?->toDateString()) }}"
-                               @class(['form-control', 'is-invalid' => $errors->has('start_date')])>
-                        <div class="field-error">{{ $errors->first('start_date') }}</div>
-                    </div>
-
-                    <div class="col-sm-6 col-lg-4">
                         <label for="min_students" class="form-label fw-semibold">Minimum students</label>
                         <input type="number" id="min_students" name="min_students" min="1" max="{{ \App\Http\Requests\Course\SaveCourseRequest::STUDENTS_MAX }}"
                                value="{{ old('min_students', $course->min_students ?? 1) }}" @class(['form-control', 'is-invalid' => $errors->has('min_students')])>
@@ -256,6 +250,55 @@
                                value="{{ old('max_students', $course->max_students) }}" @class(['form-control', 'is-invalid' => $errors->has('max_students')])
                                placeholder="No limit">
                         <div class="field-error">{{ $errors->first('max_students') }}</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="card mb-4" id="dates-and-joining">
+            <div class="card-header"><h3 class="card-title mb-0">Dates and joining</h3></div>
+            <div class="card-body">
+                <div class="row g-3">
+                    <div class="col-sm-6 col-lg-4">
+                        <label for="start_date" class="form-label fw-semibold">Start date</label>
+                        <input type="date" id="start_date" name="start_date" value="{{ old('start_date', $course->start_date?->toDateString()) }}"
+                               @class(['form-control', 'is-invalid' => $errors->has('start_date')])>
+                        <div class="option-help">Already teaching it? Use the day classes began (up to a year ago).</div>
+                        <div class="field-error">{{ $errors->first('start_date') }}</div>
+                    </div>
+
+                    <div class="col-sm-6 col-lg-4">
+                        <label for="end_date" class="form-label fw-semibold">End date <span class="text-secondary fw-normal">(optional)</span></label>
+                        <input type="date" id="end_date" name="end_date" value="{{ old('end_date', $course->end_date?->toDateString()) }}"
+                               @class(['form-control', 'is-invalid' => $errors->has('end_date')])>
+                        <div class="option-help">Shown on the course page with the start date.</div>
+                        <div class="field-error">{{ $errors->first('end_date') }}</div>
+                    </div>
+
+                    <div class="col-12">
+                        <div class="form-check form-switch">
+                            <input class="form-check-input" type="checkbox" role="switch" id="allows_late_joining" name="allows_late_joining" value="1"
+                                   @checked(old('allows_late_joining', $course->allows_late_joining))>
+                            <label class="form-check-label" for="allows_late_joining">Students can join after classes start</label>
+                        </div>
+                        <p class="option-help mb-0">Otherwise enrolment closes when you press "Start classes".</p>
+                    </div>
+
+                    <div class="col-12">
+                        <div class="form-check form-switch">
+                            <input class="form-check-input" type="checkbox" role="switch" id="is_invite_only" name="is_invite_only" value="1" x-model="isInviteOnly">
+                            <label class="form-check-label" for="is_invite_only">Invite only: students need a join code</label>
+                        </div>
+                        <p class="option-help mb-0">For a class you already teach (e.g. at a university). The course is left out of the public course list; you send your students the join link or code from the Students page.</p>
+                    </div>
+
+                    <div class="col-sm-6 col-lg-4" x-show="isInviteOnly" x-cloak>
+                        <label for="join_code" class="form-label fw-semibold">Join code <span class="text-secondary fw-normal">(optional)</span></label>
+                        <input type="text" id="join_code" name="join_code" maxlength="{{ \App\Http\Requests\Course\SaveCourseRequest::JOIN_CODE_MAX }}"
+                               value="{{ old('join_code', $course->join_code) }}" autocomplete="off"
+                               @class(['form-control join-code-input', 'is-invalid' => $errors->has('join_code')]) placeholder="e.g. CC2026">
+                        <div class="option-help">Letters and digits; leave it empty for a random code.</div>
+                        <div class="field-error">{{ $errors->first('join_code') }}</div>
                     </div>
                 </div>
             </div>

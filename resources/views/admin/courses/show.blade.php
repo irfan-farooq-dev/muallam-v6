@@ -58,6 +58,10 @@
                     <div class="d-flex justify-content-between py-1"><span>Instructor</span><strong>{{ $course->instructor->name }}</strong></div>
                     <div class="d-flex justify-content-between py-1"><span>Price</span><strong>{{ $course->priceLabel() }}</strong></div>
                     <div class="d-flex justify-content-between py-1"><span>Starts</span><strong>{{ $course->start_date?->format('j M Y') ?? 'Not set' }}</strong></div>
+                    @if ($course->end_date)
+                        <div class="d-flex justify-content-between py-1"><span>Ends</span><strong>{{ $course->end_date->format('j M Y') }}</strong></div>
+                    @endif
+                    <div class="d-flex justify-content-between py-1"><span>Joining</span><strong>{{ $course->isInviteOnly() ? 'Invite only (join code)' : 'Open' }}{{ $course->allows_late_joining ? ', also after the start' : '' }}</strong></div>
                     <div class="d-flex justify-content-between py-1"><span>Students</span><strong>{{ $course->students_count }} (min {{ $course->min_students }}{{ $course->max_students ? ', max '.$course->max_students : '' }})</strong></div>
                     <div class="d-flex justify-content-between py-1"><span>Created</span><strong><x-local-time :at="$course->created_at" format="date" /></strong></div>
                     @if ($course->approved_at)

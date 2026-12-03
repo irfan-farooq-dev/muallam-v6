@@ -125,7 +125,9 @@ class InstructorCoursesTest extends TestCase
     {
         return [
             'short title' => [['title' => 'SQL'], 'title'],
-            'past start date' => [['start_date' => '2020-01-01'], 'start_date'],
+            'start date over a year ago' => [['start_date' => '2020-01-01'], 'start_date'],
+            'end before start' => [['end_date' => now()->addDays(3)->toDateString()], 'end_date'],
+            'join code with symbols' => [['is_invite_only' => '1', 'join_code' => 'AB'], 'join_code'],
             'maximum below minimum' => [['min_students' => 10, 'max_students' => 5], 'max_students'],
             'no minimum' => [['min_students' => ''], 'min_students'],
             'hidden category' => [['course_category_id' => 'hidden'], 'course_category_id'],

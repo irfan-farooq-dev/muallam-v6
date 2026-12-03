@@ -16,6 +16,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasManyThrough;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 
 /**
  * A course taught by one member (the instructor). See docs/courses-module.md.
@@ -23,6 +24,7 @@ use Illuminate\Support\Facades\Storage;
 #[Fillable([
     'course_category_id', 'code', 'title', 'slug', 'summary', 'description', 'thumbnail',
     'is_free', 'fee_amount', 'currency', 'payment_instructions', 'min_students', 'max_students', 'start_date',
+    'end_date', 'allows_late_joining', 'join_code',
 ])]
 class Course extends Model
 {
@@ -42,6 +44,8 @@ class Course extends Model
             'min_students' => 'integer',
             'max_students' => 'integer',
             'start_date' => 'date',
+            'end_date' => 'date',
+            'allows_late_joining' => 'boolean',
             'approved_at' => 'datetime',
         ];
     }
@@ -139,6 +143,56 @@ class Course extends Model
     public function hasPendingEnrollment(?User $user): bool
     {
         return $user !== null && $this->enrollmentQueryFor($user)->where('status', EnrollmentStatus::Pending)->exists();
+    }
+
+    /**
+     * Open for enrolment: before classes start, or after they started when the instructor allows late joining.
+     */
+    public function acceptsEnrollments(): bool
+    {
+        return $this->status === CourseStatus::Enrolling
+            || ($this->status === CourseStatus::InProgress && $this->allows_late_joining);
+    }
+
+    /**
+     * Invite-only: left out of the course list, and joining needs the join code (or the join link).
+     */
+    public function isInviteOnly(): bool
+    {
+        return $this->join_code !== null;
+    }
+
+    /**
+     * Compares a code typed by a student, ignoring case and spaces.
+     */
+    public function joinCodeMatches(?string $code): bool
+    {
+        if (! $this->isInviteOnly()) {
+            return true;
+        }
+
+        return hash_equals($this->join_code, Str::upper((string) preg_replace('/\s+/', '', (string) $code)));
+    }
+
+    /**
+     * The course page with the code filled in, for the instructor to send to their students.
+     */
+    public function joinUrl(): ?string
+    {
+        return $this->isInviteOnly() ? route('courses.show', ['course' => $this, 'code' => $this->join_code]) : null;
+    }
+
+    /**
+     * "8 Sep 2026 – 15 Jan 2027", "Starts 8 Sep 2026", "Ends 15 Jan 2027" or null.
+     */
+    public function datesLabel(): ?string
+    {
+        return match (true) {
+            $this->start_date !== null && $this->end_date !== null => $this->start_date->format('j M Y').' – '.$this->end_date->format('j M Y'),
+            $this->start_date !== null => 'Starts '.$this->start_date->format('j M Y'),
+            $this->end_date !== null => 'Ends '.$this->end_date->format('j M Y'),
+            default => null,
+        };
     }
 
     public function approvedStudentsCount(): int

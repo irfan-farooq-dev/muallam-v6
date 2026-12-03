@@ -1770,3 +1770,12 @@ a.post-card-author:focus-visible .post-card-author-name {
     text-decoration: none;
     font-family: var(--nav-font);
 }
+
+/* Join codes are upper case; the placeholder keeps its normal case. */
+.join-code-input {
+    text-transform: uppercase;
+}
+
+.join-code-input::placeholder {
+    text-transform: none;
+}

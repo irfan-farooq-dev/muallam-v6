@@ -25,9 +25,9 @@
     <div class="post-card-author d-flex flex-wrap align-items-center gap-2 small text-secondary">
         <x-user-avatar :user="$course->instructor" :size="24" />
         <span>{{ $course->instructor->name }}</span>
-        @if ($course->start_date)
+        @if ($course->datesLabel())
             <span>&middot;</span>
-            <span title="Start date">Starts {{ $course->start_date->format('j M Y') }}</span>
+            <span title="Course dates">{{ $course->datesLabel() }}</span>
         @endif
         <span class="ms-auto course-price">{{ $course->priceLabel() }}</span>
     </div>

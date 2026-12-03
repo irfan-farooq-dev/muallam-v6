@@ -50,6 +50,9 @@
                                 <td class="text-nowrap small">
                                     @if ($course->start_date)
                                         {{ $course->start_date->format('j M Y') }}
+                                        @if ($course->end_date)
+                                            <div class="text-secondary">to {{ $course->end_date->format('j M Y') }}</div>
+                                        @endif
                                     @else
                                         <span class="text-secondary">Not set</span>
                                     @endif

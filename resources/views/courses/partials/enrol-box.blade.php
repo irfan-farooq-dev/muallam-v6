@@ -2,6 +2,8 @@
 @php
     $status = $enrollment?->status;
     $user = auth()->user();
+    // The join link (?code=...) fills in the code for invite-only courses.
+    $joinCode = old('join_code', (string) request()->query('code', ''));
 @endphp
 
 <div data-enrol-box>
@@ -25,20 +27,32 @@
             @method('DELETE')
             <button type="submit" class="btn btn-link btn-sm text-secondary px-0">Withdraw my request</button>
         </form>
-    @elseif ($user === null && $course->status === \App\Enums\Course\CourseStatus::Enrolling)
+    @elseif ($user === null && $course->acceptsEnrollments())
         <a href="{{ route('login') }}" class="btn btn-accent w-100">Sign in to enrol</a>
+        @if ($course->isInviteOnly())
+            <div class="small text-secondary mt-2 text-center">You'll need the join code from your instructor.</div>
+        @endif
         <div class="small text-secondary mt-2 text-center">New here? <a href="{{ route('register') }}">Create an account</a></div>
     @elseif ($user?->can('enroll', $course))
         @if ($status === \App\Enums\Course\EnrollmentStatus::Rejected && $enrollment->note)
             <div class="alert alert-warning small mb-2">Your last request was not accepted: {{ $enrollment->note }}</div>
         @endif
+        @if ($course->status === \App\Enums\Course\CourseStatus::InProgress)
+            <div class="small text-secondary mb-2"><i class="bi bi-info-circle me-1"></i>Classes have already started; you can still join and catch up.</div>
+        @endif
         @if ($course->is_free)
             <form method="POST" action="{{ route('courses.enroll', $course) }}">
                 @csrf
+                @if ($course->isInviteOnly())
+                    <label for="join_code" class="form-label small fw-semibold mb-1">Join code</label>
+                    <input type="text" id="join_code" name="join_code" maxlength="20" value="{{ $joinCode }}" autocomplete="off"
+                           @class(['form-control form-control-sm join-code-input', 'is-invalid' => $errors->has('join_code')]) placeholder="From your instructor" required>
+                    <div class="field-error mb-2">{{ $errors->first('join_code') }}</div>
+                @endif
                 <button type="submit" class="btn btn-accent w-100"><i class="bi bi-mortarboard me-1"></i>Enrol for free</button>
             </form>
         @else
-            <form method="POST" action="{{ route('courses.enroll', $course) }}" enctype="multipart/form-data" class="enrol-request" x-data="{ open: @js($errors->hasAny(['payment_reference', 'payment_proof'])) }">
+            <form method="POST" action="{{ route('courses.enroll', $course) }}" enctype="multipart/form-data" class="enrol-request" x-data="{ open: @js($errors->hasAny(['join_code', 'payment_reference', 'payment_proof'])) }">
                 @csrf
                 <button type="button" class="btn btn-accent w-100" x-show="!open" @click="open = true">Request to join</button>
                 <div x-show="open" x-cloak>
@@ -54,6 +68,12 @@
                             They approve your place once the payment arrives.
                         </p>
                     @endif
+                    @if ($course->isInviteOnly())
+                        <label for="join_code" class="form-label small fw-semibold mb-1">Join code</label>
+                        <input type="text" id="join_code" name="join_code" maxlength="20" value="{{ $joinCode }}" autocomplete="off"
+                               @class(['form-control form-control-sm join-code-input', 'is-invalid' => $errors->has('join_code')]) placeholder="From your instructor" required>
+                        <div class="field-error mb-2">{{ $errors->first('join_code') }}</div>
+                    @endif
                     <label for="payment_reference" class="form-label small fw-semibold mb-1">Payment reference <span class="text-secondary fw-normal">(optional)</span></label>
                     <input type="text" id="payment_reference" name="payment_reference" maxlength="255" value="{{ old('payment_reference') }}"
                            @class(['form-control form-control-sm mb-2', 'is-invalid' => $errors->has('payment_reference')]) placeholder="e.g. transaction ID or sender name">
@@ -65,7 +85,7 @@
                 </div>
             </form>
         @endif
-    @elseif ($course->status === \App\Enums\Course\CourseStatus::Enrolling && $course->isFull())
+    @elseif ($course->acceptsEnrollments() && $course->isFull())
         <button type="button" class="btn btn-secondary w-100" disabled>The course is full</button>
     @else
         <button type="button" class="btn btn-secondary w-100" disabled>Enrolment is closed</button>

@@ -114,7 +114,7 @@
                                                     <i class="bi bi-link-45deg me-1"></i><a href="{{ $material->url }}" target="_blank" rel="noopener nofollow">{{ $material->title }}</a>
                                                 @else
                                                     <i class="bi bi-file-earmark-arrow-down me-1"></i><a href="{{ route('courses.materials.download', [$course, $lecture, $material]) }}">{{ $material->title }}</a>
-                                                    <span class="small text-secondary">{{ \Illuminate\Support\Number::fileSize((int) $material->file_size, precision: 1) }}</span>
+                                                    <span class="small text-secondary">{{ \App\Support\FileSize::readable((int) $material->file_size) }}</span>
                                                 @endif
                                             </li>
                                         @endforeach

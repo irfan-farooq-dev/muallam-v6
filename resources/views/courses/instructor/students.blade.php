@@ -28,8 +28,12 @@
                         <span class="text-secondary small">(classes start with {{ $course->min_students }}{{ $course->max_students ? ', at most '.$course->max_students : '' }})</span>
                     </div>
                     <div class="small text-secondary">
-                        Starts {{ $course->start_date?->format('j M Y') ?? '(no date set)' }}.
-                        @if ($status === \App\Enums\Course\CourseStatus::Enrolling && ! $minimumReached && $startPassed)
+                        {{ $startPassed ? 'Started' : 'Starts' }} {{ $course->start_date?->format('j M Y') ?? '(no date set)' }}{{ $course->end_date ? ', ends '.$course->end_date->format('j M Y') : '' }}.
+                        @if ($course->allows_late_joining)
+                            Students can join after classes start.
+                        @endif
+                        {{-- A course that began elsewhere (late joining on) just waits for its students; no warning. --}}
+                        @if ($status === \App\Enums\Course\CourseStatus::Enrolling && ! $minimumReached && $startPassed && ! $course->allows_late_joining)
                             <span class="text-danger fw-semibold">The start date has passed without enough students: move the date (in Details), lower the minimum, or cancel the course.</span>
                         @elseif ($status === \App\Enums\Course\CourseStatus::Enrolling && ! $minimumReached)
                             {{ $course->min_students - $approvedCount }} more needed before classes can start.
@@ -76,6 +80,35 @@
             @endif
         </div>
     </div>
+
+    {{-- Invite-only: the link and code the instructor sends to their students. --}}
+    @if ($course->isInviteOnly())
+        <div class="card mb-4" id="join-link" x-data="{ copied: '' }">
+            <div class="card-header"><h3 class="card-title mb-0"><i class="bi bi-key me-1"></i>Join link for your students</h3></div>
+            <div class="card-body">
+                <p class="small text-secondary">This course is invite only: it isn't in the public course list. Send your students this link (it fills in the code), or the code itself.</p>
+                <div class="d-flex flex-wrap align-items-center gap-2">
+                    <code class="text-break" data-join-url>{{ $course->joinUrl() }}</code>
+                    <button type="button" class="btn btn-sm btn-outline-secondary" @click="copyText(@js($course->joinUrl())); copied = 'link'; setTimeout(() => copied = '', 1500)">
+                        <i class="bi" :class="copied === 'link' ? 'bi-check2' : 'bi-clipboard'"></i> <span x-text="copied === 'link' ? 'Copied' : 'Copy link'">Copy link</span>
+                    </button>
+                </div>
+                <div class="d-flex flex-wrap align-items-center gap-2 mt-2">
+                    <span class="small text-secondary">Join code:</span>
+                    <strong class="font-monospace" data-join-code>{{ $course->join_code }}</strong>
+                    <button type="button" class="btn btn-sm btn-outline-secondary" @click="copyText(@js($course->join_code)); copied = 'code'; setTimeout(() => copied = '', 1500)">
+                        <i class="bi" :class="copied === 'code' ? 'bi-check2' : 'bi-clipboard'"></i> <span x-text="copied === 'code' ? 'Copied' : 'Copy code'">Copy code</span>
+                    </button>
+                    @if ($canChange)
+                        <a href="{{ route('instructor.courses.edit', $course) }}#dates-and-joining" class="small ms-1">Change it</a>
+                    @endif
+                </div>
+                @if (! $course->acceptsEnrollments())
+                    <div class="small text-warning-emphasis mt-2"><i class="bi bi-exclamation-triangle me-1"></i>Students can't join right now: {{ $status === \App\Enums\Course\CourseStatus::InProgress ? 'classes have started and late joining is off.' : 'the course is not open for enrolment.' }}</div>
+                @endif
+            </div>
+        </div>
+    @endif
 
     <div class="card mb-4" id="pending">
         <div class="card-header d-flex align-items-center justify-content-between">

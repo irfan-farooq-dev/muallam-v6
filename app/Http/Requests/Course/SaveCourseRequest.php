@@ -32,6 +32,10 @@ class SaveCourseRequest extends FormRequest
 
     public const STUDENTS_MAX = 10_000;
 
+    public const JOIN_CODE_MIN = 4;
+
+    public const JOIN_CODE_MAX = 12;
+
     public function authorize(): bool
     {
         $course = $this->route('course');
@@ -56,6 +60,13 @@ class SaveCourseRequest extends FormRequest
             'payment_instructions' => $isFree ? null : (trim((string) $this->input('payment_instructions')) ?: null),
             'max_students' => $this->input('max_students') ?: null,
             'start_date' => $this->input('start_date') ?: null,
+            'end_date' => $this->input('end_date') ?: null,
+            'allows_late_joining' => $this->boolean('allows_late_joining'),
+            'is_invite_only' => $this->boolean('is_invite_only'),
+            // Letters and digits only, upper case; an empty code on an invite-only course is generated when saving.
+            'join_code' => $this->boolean('is_invite_only')
+                ? (Str::upper((string) preg_replace('/[^A-Za-z0-9]/', '', (string) $this->input('join_code'))) ?: null)
+                : null,
             'remove_thumbnail' => $this->boolean('remove_thumbnail'),
         ]);
     }
@@ -88,6 +99,10 @@ class SaveCourseRequest extends FormRequest
             'min_students' => ['required', 'integer', 'min:1', 'max:'.self::STUDENTS_MAX],
             'max_students' => ['nullable', 'integer', 'gte:min_students', 'max:'.self::STUDENTS_MAX],
             'start_date' => ['nullable', 'date_format:Y-m-d', $this->startDateRule($course)],
+            'end_date' => ['nullable', 'date_format:Y-m-d', $this->input('start_date') ? 'after_or_equal:start_date' : 'after_or_equal:today'],
+            'allows_late_joining' => ['boolean'],
+            'is_invite_only' => ['boolean'],
+            'join_code' => ['nullable', 'string', 'regex:/^[A-Z0-9]{'.self::JOIN_CODE_MIN.','.self::JOIN_CODE_MAX.'}$/'],
         ];
     }
 
@@ -103,7 +118,9 @@ class SaveCourseRequest extends FormRequest
             'fee_amount.required' => 'Enter the fee, or make the course free.',
             'currency.in' => 'Choose one of the listed currencies.',
             'max_students.gte' => 'The maximum must be at least the minimum number of students.',
-            'start_date.after_or_equal' => 'The start date cannot be in the past.',
+            'start_date.after_or_equal' => 'The start date can be at most a year ago.',
+            'end_date.after_or_equal' => $this->input('start_date') ? 'The end date cannot be before the start date.' : 'The end date cannot be in the past.',
+            'join_code.regex' => 'Use '.self::JOIN_CODE_MIN.' to '.self::JOIN_CODE_MAX.' letters or digits, or leave it empty for a random code.',
             'thumbnail.dimensions' => 'The cover image must be at least 400 by 225 pixels.',
             'thumbnail.max' => 'The cover image must be 4 MB or smaller.',
         ];
@@ -124,13 +141,14 @@ class SaveCourseRequest extends FormRequest
     }
 
     /**
-     * New dates must be today or later; an unchanged date on an existing course may already be in the past.
+     * A course already running elsewhere (a university class that began in September) may start in the past,
+     * up to a year ago. An unchanged date on an existing course is always kept.
      */
     private function startDateRule(mixed $course): string
     {
         $unchanged = $course instanceof Course && $course->start_date?->toDateString() === $this->input('start_date');
 
-        return $unchanged ? 'nullable' : 'after_or_equal:today';
+        return $unchanged ? 'nullable' : 'after_or_equal:'.now()->subYear()->toDateString();
     }
 
     public function category(): ?CourseCategory

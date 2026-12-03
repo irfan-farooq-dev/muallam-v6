@@ -285,7 +285,10 @@ Seeded (`CourseCategorySeeder`, run by `site:deploy`, creates only missing ones)
 | payment_instructions | text, null | how to pay a paid course (bank, JazzCash, ...) until online payments; shown only to signed-in members asking to join and to students waiting for approval; required before a paid course can be sent for review |
 | min_students | int unsigned, default 1 | |
 | max_students | int unsigned, null | null = no limit |
-| start_date | date, null | moving it is how an instructor "extends" when too few enrolled |
+| start_date | date, null | moving it is how an instructor "extends" when too few enrolled; may be up to a year in the past for a class already running elsewhere |
+| end_date | date, null | shown with the start date; not before it |
+| allows_late_joining | boolean, default false | students may still enrol once classes have started (`in_progress`) |
+| join_code | varchar(12), null | set = invite only: left out of the public course list (page still opens, noindex), and enrolling needs this code (4–12 upper-case letters/digits); the join link `/courses/{slug}?code=…` fills it in |
 | status | varchar(20), default `draft` | `CourseStatus`: draft, pending_review, enrolling, in_progress, completed, cancelled, archived |
 | is_featured | boolean, default false | set by admins |
 | review_note | text, null | admin's reason when sending a course back |
@@ -293,7 +296,7 @@ Seeded (`CourseCategorySeeder`, run by `site:deploy`, creates only missing ones)
 | approved_by | FK users, null, null on delete | |
 | created_at, updated_at | timestamps | |
 
-Index: `(status, start_date)`. Listed publicly: status in enrolling, in_progress, completed.
+Index: `(status, start_date)`. Listed publicly: status in enrolling, in_progress, completed, and no `join_code`.
 
 ### course_sections
 

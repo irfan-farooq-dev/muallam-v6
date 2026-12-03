@@ -26,6 +26,8 @@ class CourseCatalogController extends Controller
         $search = trim((string) $request->query('q'));
 
         $courses = Course::listed()
+            // Invite-only courses (a class taught elsewhere) are reached through their join link, not the list.
+            ->whereNull('join_code')
             ->with(['instructor:id,name,slug,avatar,is_bio_public', 'category:id,name,slug'])
             ->when($category, fn (Builder $query) => $query->whereBelongsTo($category, 'category'))
             ->when($price === 'free', fn (Builder $query) => $query->where('is_free', true))

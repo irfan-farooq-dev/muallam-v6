@@ -157,7 +157,7 @@
                                             @else
                                                 <i class="bi bi-file-earmark-arrow-down text-secondary" aria-hidden="true"></i>
                                                 <a href="{{ route('courses.materials.download', [$course, $lecture, $material]) }}">{{ $material->title }}</a>
-                                                <span class="text-secondary">{{ \Illuminate\Support\Number::fileSize((int) $material->file_size, precision: 1) }}</span>
+                                                <span class="text-secondary">{{ \App\Support\FileSize::readable((int) $material->file_size) }}</span>
                                             @endif
                                             @if ($canEdit)
                                                 <form method="POST" action="{{ route('instructor.courses.materials.destroy', [$course, $lecture, $material]) }}" class="ms-auto"

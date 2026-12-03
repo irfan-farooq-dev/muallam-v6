@@ -67,8 +67,8 @@
                                     <a href="{{ route('courses.show', $course) }}" class="fw-semibold">{{ $course->title }}</a>
                                     <div class="small text-secondary">
                                         {{ $course->instructor->name }}
-                                        @if ($course->start_date)
-                                            &middot; starts {{ $course->start_date->format('j M Y') }}
+                                        @if ($course->datesLabel())
+                                            &middot; {{ \Illuminate\Support\Str::lcfirst($course->datesLabel()) }}
                                         @endif
                                     </div>
                                     @if ($enrollment->note && in_array($enrollment->status, [\App\Enums\Course\EnrollmentStatus::Rejected, \App\Enums\Course\EnrollmentStatus::Cancelled], true))

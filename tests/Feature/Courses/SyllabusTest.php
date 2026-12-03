@@ -150,6 +150,8 @@ class SyllabusTest extends TestCase
         $this->assertSame('Week 1 slides.pdf', $file->original_name);
         $this->assertStringStartsWith("courses/{$this->course->id}/materials/", $file->file_path);
         Storage::disk('local')->assertExists($file->file_path);
+        $this->actingAs($this->instructor)->get(route('instructor.courses.syllabus', $this->course))
+            ->assertOk()->assertSee('Week 1 slides')->assertSee('300.0 KB');
 
         $this->actingAs($this->instructor)->post(route('instructor.courses.materials.store', [$this->course, $lecture]), ['kind' => 'link', 'url' => 'https://github.com/muallam/sql'])
             ->assertSessionHasErrorsIn('material', ['title']);

@@ -58,11 +58,11 @@ class CoursePolicy
     }
 
     /**
-     * Joining: the course accepts enrolments, the member doesn't teach it, isn't already in or waiting, and there's a seat.
+     * Joining: the course accepts enrolments (before the start, or later when late joining is on), the member doesn't teach it, isn't already in or waiting, and there's a seat.
      */
     public function enroll(User $user, Course $course): bool
     {
-        return $course->status === CourseStatus::Enrolling
+        return $course->acceptsEnrollments()
             && ! $course->isTaughtBy($user)
             && ! $course->isEnrolledBy($user)
             && ! $course->hasPendingEnrollment($user)

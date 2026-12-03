@@ -76,7 +76,7 @@ class InstructorCourseController extends Controller
 
     public function update(SaveCourseRequest $request, Course $course): RedirectResponse
     {
-        $course->fill($this->attributes($request));
+        $course->fill($this->attributes($request, $course));
         $startDateMoved = $course->isDirty('start_date') && $course->isListed() && $course->start_date !== null;
 
         if ($request->boolean('remove_thumbnail') || $request->hasFile('thumbnail')) {
@@ -174,9 +174,16 @@ class InstructorCourseController extends Controller
     /**
      * @return array<string, mixed>
      */
-    private function attributes(SaveCourseRequest $request): array
+    private function attributes(SaveCourseRequest $request, ?Course $course = null): array
     {
-        return $request->safe()->except(['thumbnail', 'remove_thumbnail']);
+        $attributes = $request->safe()->except(['thumbnail', 'remove_thumbnail', 'is_invite_only']);
+
+        // Invite-only with no code typed: keep the current code, or make a new one.
+        if ($request->validated('is_invite_only') && $attributes['join_code'] === null) {
+            $attributes['join_code'] = $course?->join_code ?? Str::upper(Str::password(6, symbols: false));
+        }
+
+        return $attributes;
     }
 
     /**

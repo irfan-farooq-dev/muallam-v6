@@ -2,12 +2,15 @@
 
 namespace App\Http\Requests\Course;
 
+use App\Models\Course\Course;
+use Closure;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 
 /**
- * Joining a course. For a paid course the student may add how they paid (reference and/or receipt) for the
+ * Joining a course. Invite-only courses need their join code. For a paid course the student may add how they paid (reference and/or receipt) for the
  * instructor to check; online payments come later.
  */
 class EnrollRequest extends FormRequest
@@ -29,7 +32,18 @@ class EnrollRequest extends FormRequest
      */
     public function rules(): array
     {
+        $course = $this->route('course');
+
         return [
+            // Invite-only courses: the code the instructor gave their students (the join link fills it in).
+            'join_code' => [
+                Rule::requiredIf($course instanceof Course && $course->isInviteOnly()), 'nullable', 'string', 'max:20',
+                function (string $attribute, mixed $value, Closure $fail) use ($course): void {
+                    if ($course instanceof Course && ! $course->joinCodeMatches(is_string($value) ? $value : null)) {
+                        $fail('That join code is not right. Ask the instructor for it.');
+                    }
+                },
+            ],
             'payment_reference' => ['nullable', 'string', 'max:255'],
             'payment_proof' => ['nullable', 'file', 'mimes:jpg,jpeg,png,webp,pdf', 'max:'.self::PROOF_MAX_KILOBYTES],
         ];
@@ -41,6 +55,7 @@ class EnrollRequest extends FormRequest
     public function messages(): array
     {
         return [
+            'join_code.required' => 'Enter the join code from your instructor.',
             'payment_proof.mimes' => 'Upload the receipt as a JPG, PNG, WebP image or a PDF.',
             'payment_proof.max' => 'The receipt must be 4 MB or smaller.',
         ];
