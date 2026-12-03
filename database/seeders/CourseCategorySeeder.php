@@ -13,14 +13,18 @@ use Illuminate\Support\Str;
 class CourseCategorySeeder extends Seeder
 {
     /**
+     * Broad subject areas, so many courses share each one; the course title and code carry the exact topic
+     * (a "Cloud Computing" course sits in "Cloud & Infrastructure").
+     *
      * @var list<string>
      */
     public const CATEGORIES = [
-        'Cloud Computing',
-        'Object-Oriented Programming',
-        'Databases',
-        'Arabic Language',
-        'Quran Learning',
+        'Programming & Software',
+        'Cloud & Infrastructure',
+        'Data & AI',
+        'Quran & Islamic Studies',
+        'Languages',
+        'Personal & Professional Skills',
     ];
 
     public function run(): void

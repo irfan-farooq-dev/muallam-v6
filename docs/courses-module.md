@@ -12,7 +12,7 @@ Muallam gets a small multi-instructor LMS next to the blog: any member can draft
 | Who can teach | Any member can draft a course. **An admin approves it** before it is listed publicly. |
 | Minimum students not reached | The instructor can **move the start date** or **cancel** the course; enrolled students are notified either way. Refunds are handled by hand, outside the site. |
 | Currency | **Multi-currency.** See the open question below about one price per course vs. several. |
-| Course categories | Start with: Cloud Computing, Object-Oriented Programming, Databases, Arabic Language, Quran Learning. Instructors can suggest a new category; **an admin approves it** before it can be used. |
+| Course categories | Start with broad areas (changed 4 Dec 2026 from five topic-sized ones): Programming & Software, Cloud & Infrastructure, Data & AI, Quran & Islamic Studies, Languages, Personal & Professional Skills. Instructors can suggest a new category; **an admin approves it** before it can be used. |
 | Database design | The owner's 8-table design, with the changes below. |
 | Order | First the member-area redesign (Sneat look), then the Courses phases. |
 

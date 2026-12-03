@@ -264,7 +264,7 @@ Plan and decisions: `docs/courses-module.md`. Models live in `App\Models\Course`
 | suggested_by | FK users, null, null on delete | set for suggestions |
 | created_at, updated_at | timestamps | |
 
-Seeded (`CourseCategorySeeder`, run by `site:deploy`, creates only missing ones): Cloud Computing, Object-Oriented Programming, Databases, Arabic Language, Quran Learning.
+Seeded (`CourseCategorySeeder`, run by `site:deploy`, creates only missing ones, matched by slug): Programming & Software, Cloud & Infrastructure, Data & AI, Quran & Islamic Studies, Languages, Personal & Professional Skills. Broad areas; the course title and code carry the exact topic. An admin who changes a seeded category's slug gets the old one back on the next deploy, so rename the name only, or hide it (inactive) instead.
 
 ### courses
 
