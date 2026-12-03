@@ -1,8 +1,8 @@
 <!DOCTYPE html>
 @php
-    // Signed-in members get their saved theme on every site page (the admin panel has its own layout); guests see light.
-    // "system" is resolved by js/theme.js before the page is drawn.
-    $themeChoice = auth()->user()?->theme ?? (auth()->check() ? \App\Enums\ThemePreference::System : \App\Enums\ThemePreference::Light);
+    // Members' saved theme, or for guests this browser's last choice (cookie), else the device setting.
+    // The admin panel has its own layout. "system" is resolved by js/theme.js before the page is drawn.
+    $themeChoice = \App\Enums\ThemePreference::forRequest(request());
 @endphp
 <html lang="{{ str_replace('_', '-', app()->getLocale()) }}" data-theme-choice="{{ $themeChoice->value }}"
       @if ($themeChoice !== \App\Enums\ThemePreference::System) data-bs-theme="{{ $themeChoice->value }}" @endif>
@@ -30,10 +30,8 @@
     @auth
         <link rel="stylesheet" href="@versionedAsset('css/notifications.css')">
     @endauth
-    @auth
-        <link rel="stylesheet" href="@versionedAsset('css/theme-dark.css')">
-        <script src="@versionedAsset('js/theme.js')"></script>
-    @endauth
+    <link rel="stylesheet" href="@versionedAsset('css/theme-dark.css')">
+    <script src="@versionedAsset('js/theme.js')"></script>
     @stack('styles')
 
     <script defer src="{{ asset('vendor/alpinejs/alpine.min.js') }}"></script>

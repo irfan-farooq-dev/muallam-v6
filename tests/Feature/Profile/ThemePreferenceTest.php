@@ -96,13 +96,43 @@ class ThemePreferenceTest extends TestCase
             ->assertDontSee('data-bs-theme=', false);
     }
 
-    public function test_guests_always_see_the_light_theme(): void
+    public function test_guests_follow_their_device_by_default(): void
     {
         $this->get(route('home'))
             ->assertOk()
+            ->assertSee('data-theme-choice="system"', false)
+            ->assertDontSee('data-bs-theme=', false)
+            ->assertSee('css/theme-dark.css', false)
+            ->assertSee('js/theme.js', false)
+            ->assertSee('data-theme-icon', false);
+    }
+
+    public function test_guests_get_the_theme_this_browser_last_used(): void
+    {
+        $this->withUnencryptedCookie(ThemePreference::COOKIE, 'dark')
+            ->get(route('home'))
+            ->assertOk()
+            ->assertSee('data-theme-choice="dark"', false)
+            ->assertSee('data-bs-theme="dark"', false);
+    }
+
+    public function test_an_unknown_cookie_value_falls_back_to_the_device_setting(): void
+    {
+        $this->withUnencryptedCookie(ThemePreference::COOKIE, 'purple')
+            ->get(route('home'))
+            ->assertOk()
+            ->assertSee('data-theme-choice="system"', false);
+    }
+
+    public function test_the_account_setting_wins_over_the_browser_cookie(): void
+    {
+        $user = User::factory()->create(['email_verified_at' => now()]);
+        $user->forceFill(['theme' => ThemePreference::Light])->save();
+
+        $this->actingAs($user)->withUnencryptedCookie(ThemePreference::COOKIE, 'dark')
+            ->get(route('home'))
             ->assertSee('data-bs-theme="light"', false)
-            ->assertDontSee('css/theme-dark.css', false)
-            ->assertDontSee('js/theme.js', false);
+            ->assertDontSee('data-theme-icon', false);
     }
 
     public function test_the_admin_panel_has_no_theme_switch(): void

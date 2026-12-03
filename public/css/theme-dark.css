@@ -427,3 +427,21 @@
 [data-bs-theme="dark"] .presence-label.is-online {
     color: #4ade80;
 }
+
+[data-bs-theme="dark"] .header .account-menu .dropdown-item.active,
+[data-bs-theme="dark"] .header .account-menu .dropdown-item.active:hover {
+    background-color: rgba(110, 168, 254, 0.16);
+    color: #6ea8fe;
+}
+
+/* Form fields everywhere match the cards they sit on (the floating labels use the card colour too). */
+[data-bs-theme="dark"] .form-control,
+[data-bs-theme="dark"] .form-select {
+    background-color: #2b2c40;
+    border-color: #444564;
+    color: #cbcbe2;
+}
+
+[data-bs-theme="dark"] .form-control::placeholder {
+    color: #7071a4;
+}

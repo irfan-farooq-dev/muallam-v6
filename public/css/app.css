@@ -158,6 +158,18 @@ a:hover {
     color: #0d6efd;
 }
 
+/* Guests' theme menu in the header: the chosen row is marked like the member theme buttons. */
+.header .account-menu .dropdown-item.active,
+.header .account-menu .dropdown-item.active:hover {
+    background-color: rgba(13, 110, 253, 0.12);
+    color: #0d6efd;
+}
+
+.theme-toggle {
+    font-size: 1.1rem;
+    line-height: 1;
+}
+
 .theme-choices-wide {
     max-width: 24rem;
     padding: 0;

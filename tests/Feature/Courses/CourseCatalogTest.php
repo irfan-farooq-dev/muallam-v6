@@ -75,6 +75,18 @@ class CourseCatalogTest extends TestCase
         $this->actingAs(User::factory()->admin()->create())->get(route('courses.show', $course))->assertOk();
     }
 
+    public function test_the_breadcrumbs_stop_at_the_category_so_a_course_named_like_it_is_not_repeated(): void
+    {
+        $category = CourseCategory::factory()->create(['name' => 'Cloud Computing', 'slug' => 'cloud-computing']);
+        $course = Course::factory()->enrolling()->for($category, 'category')->create(['title' => 'Cloud Computing']);
+
+        $breadcrumbs = str($this->get(route('courses.show', $course))->assertOk()->getContent())
+            ->between('<nav aria-label="breadcrumb"', '</nav>');
+
+        $this->assertSame(1, substr_count((string) $breadcrumbs, 'Cloud Computing'));
+        $this->assertStringContainsString(route('courses.index', ['category' => 'cloud-computing']), (string) $breadcrumbs);
+    }
+
     public function test_the_header_links_to_courses(): void
     {
         $this->get(route('home'))->assertSee('<a href="'.route('courses.index').'"', false);

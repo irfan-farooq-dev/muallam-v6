@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\ThemePreference;
 use App\Http\Middleware\EnsureUserIsAdmin;
 use App\Http\Middleware\RecordLastSeen;
 use App\Http\Middleware\SignOutDeactivatedUsers;
@@ -19,6 +20,9 @@ return Application::configure(basePath: dirname(__DIR__))
             SignOutDeactivatedUsers::class,
             RecordLastSeen::class,
         ]);
+
+        // The theme cookie is read and written by JavaScript (public/js/theme.js), so it stays plain text.
+        $middleware->encryptCookies(except: [ThemePreference::COOKIE]);
 
         $middleware->alias([
             'admin' => EnsureUserIsAdmin::class,

@@ -23,7 +23,9 @@
 
     <section class="section">
         <div class="container-fluid site-container">
-            <x-breadcrumbs class="mb-3" :items="array_values(array_filter([['Courses', route('courses.index')], $course->category ? [$course->category->name, route('courses.index', ['category' => $course->category->slug])] : null, [$course->title]]))" />
+            {{-- Like post pages, the trail stops at the category: the course title is the heading right below (and may equal the category's name). --}}
+            <x-breadcrumbs class="mb-3" :ends-with-current-page="false"
+                           :items="array_values(array_filter([['Courses', route('courses.index')], $course->category ? [$course->category->name, route('courses.index', ['category' => $course->category->slug])] : null]))" />
 
             <div class="row g-4 gx-lg-5">
                 <div class="col-lg-8 col-xxl-9">

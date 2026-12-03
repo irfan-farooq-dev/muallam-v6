@@ -46,6 +46,25 @@
             </form>
             <a href="{{ route('search') }}" class="btn btn-link text-secondary d-lg-none px-1" aria-label="Search"><i class="bi bi-search"></i></a>
             @guest
+                {{-- Guests: the choice is kept in this browser only (cookie). Members choose in their account menu. --}}
+                @php($themeChoice = \App\Enums\ThemePreference::forRequest(request()))
+                <div class="dropdown">
+                    <button class="btn btn-link text-secondary px-1 theme-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false" aria-label="Theme" title="Theme">
+                        <i class="bi {{ $themeChoice->icon() }}" data-theme-icon aria-hidden="true"></i>
+                    </button>
+                    <ul class="dropdown-menu dropdown-menu-end account-menu">
+                        <li class="dropdown-header">Theme</li>
+                        @foreach (\App\Enums\ThemePreference::cases() as $themeOption)
+                            <li>
+                                <button type="button" data-theme-choice="{{ $themeOption->value }}"
+                                        @class(['dropdown-item', 'active' => $themeChoice === $themeOption])
+                                        aria-pressed="{{ $themeChoice === $themeOption ? 'true' : 'false' }}">
+                                    <i class="bi {{ $themeOption->icon() }} me-2" aria-hidden="true"></i>{{ $themeOption->label() }}
+                                </button>
+                            </li>
+                        @endforeach
+                    </ul>
+                </div>
                 <a href="{{ Route::has('login') ? route('login') : '#' }}" class="btn btn-outline-accent btn-sm d-none d-sm-inline-block">Sign in</a>
                 <a href="{{ Route::has('register') ? route('register') : '#' }}" class="btn btn-accent btn-sm d-none d-sm-inline-block">Sign up</a>
             @endguest

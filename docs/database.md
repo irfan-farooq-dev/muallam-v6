@@ -26,7 +26,7 @@ Conventions
 | is_active | boolean, default true | admin can block a user |
 | last_seen_at | timestamp, null, indexed | last activity (page view or the bell's once-a-minute check), written at most once a minute; "online" = within `muallam.online_minutes` (5) |
 | show_online_status | boolean, default true | member can hide their green dot and "Last seen" from others (admins still see it) |
-| theme | varchar(10), default `system` | `ThemePreference` enum: `light`, `dark`, `system` (follows the device); applies to every site page while signed in, not the admin panel |
+| theme | varchar(10), default `system` | `ThemePreference` enum: `light`, `dark`, `system` (follows the device); applies to every site page while signed in, not the admin panel; the browser also keeps the last choice in the plain `muallam_theme` cookie, which guests' pages use (default: the device setting) |
 | remember_token | varchar(100), null | |
 | created_at, updated_at | timestamps | |
 
