@@ -74,7 +74,7 @@ Route::get('/', HomeController::class)->name('home');
 Route::get('search', SearchController::class)->name('search');
 
 Route::get('contact-us', [ContactController::class, 'create'])->name('contact');
-Route::post('contact-us', [ContactController::class, 'store'])->middleware('throttle:5,60')->name('contact.store');
+Route::post('contact-us', [ContactController::class, 'store'])->middleware('throttle:contact-form')->name('contact.store');
 Route::view('privacy-policy', 'pages.privacy')->name('privacy');
 Route::view('terms-and-conditions', 'pages.terms')->name('terms');
 Route::get('sitemap.xml', [SeoController::class, 'sitemap'])->name('sitemap');

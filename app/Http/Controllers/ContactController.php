@@ -20,13 +20,6 @@ class ContactController extends Controller
 
     public function store(ContactRequest $request, Notifier $notifier): RedirectResponse
     {
-        $thanks = 'Thank you, your message has been sent. We will reply to '.$request->validated('email').' as soon as we can.';
-
-        // A filled-in hidden field means a bot: act as if it worked, but keep nothing.
-        if ($request->filled('website')) {
-            return to_route('contact')->with('success', $thanks);
-        }
-
         $message = new ContactMessage($request->safe()->only(['name', 'email', 'subject', 'message']));
         $message->user()->associate($request->user());
         $message->ip_address = $request->ip();
@@ -34,6 +27,6 @@ class ContactController extends Controller
 
         $notifier->contactMessageReceived($message);
 
-        return to_route('contact')->with('success', $thanks);
+        return to_route('contact')->with('success', $request->thankYouMessage());
     }
 }

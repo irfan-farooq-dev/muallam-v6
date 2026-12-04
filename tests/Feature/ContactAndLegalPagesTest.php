@@ -15,7 +15,10 @@ class ContactAndLegalPagesTest extends TestCase
     use RefreshDatabase;
 
     /**
-     * @return array<string, string>
+     * Input a person sends: the form was shown 10 seconds ago and the hidden website_url field is empty.
+     *
+     * @param  array<string, string|int>  $overrides
+     * @return array<string, string|int>
      */
     private function input(array $overrides = []): array
     {
@@ -24,6 +27,8 @@ class ContactAndLegalPagesTest extends TestCase
             'email' => 'sara@example.com',
             'subject' => ContactSubject::Suggestion->value,
             'message' => 'Please add a dark mode to the site.',
+            'website_url' => '',
+            'form_rendered_at' => now()->subSeconds(10)->timestamp,
         ], $overrides);
     }
 
@@ -33,7 +38,9 @@ class ContactAndLegalPagesTest extends TestCase
             ->assertOk()
             ->assertSeeInOrder(['General feedback', 'Suggestion', 'Complaint', 'Marketing', 'Technical issue'])
             ->assertSee(config('muallam.contact_email'))
-            ->assertSee('name="website"', false);
+            ->assertSee('name="website_url"', false)
+            ->assertSee('class="contact-trap" aria-hidden="true"', false)
+            ->assertSee('name="form_rendered_at" value="'.now()->timestamp.'"', false);
     }
 
     public function test_signed_in_member_gets_name_and_email_filled_in(): void
@@ -115,26 +122,93 @@ class ContactAndLegalPagesTest extends TestCase
         $this->assertDatabaseCount('contact_messages', 0);
     }
 
-    public function test_bots_that_fill_the_hidden_field_are_thanked_but_nothing_is_kept(): void
+    /**
+     * @return array<string, array{array<string, string|int|null>}>
+     */
+    public static function botInput(): array
+    {
+        return [
+            'hidden field filled in' => [['website_url' => 'http://spam.example']],
+            'sent 1 second after the form appeared' => [['form_rendered_at' => 'one-second-ago']],
+            'sent the moment the form appeared' => [['form_rendered_at' => 'now']],
+            'no form timestamp' => [['form_rendered_at' => null]],
+            'timestamp is not a number' => [['form_rendered_at' => 'yesterday']],
+        ];
+    }
+
+    /**
+     * @param  array<string, string|int|null>  $overrides
+     */
+    #[DataProvider('botInput')]
+    public function test_bot_submissions_are_thanked_but_nothing_is_kept_or_sent(array $overrides): void
     {
         $admin = User::factory()->admin()->create();
+        $overrides = array_map(fn (string|int|null $value): string|int|null => match ($value) {
+            'one-second-ago' => now()->subSecond()->timestamp,
+            'now' => now()->timestamp,
+            default => $value,
+        }, $overrides);
 
-        $this->post(route('contact.store'), $this->input(['website' => 'http://spam.example']))
+        $this->post(route('contact.store'), array_merge($this->input(), $overrides))
             ->assertRedirect(route('contact'))
-            ->assertSessionHas('success');
+            ->assertSessionHasNoErrors()
+            ->assertSessionHas('success', 'Thank you, your message has been sent. We will reply to sara@example.com as soon as we can.');
 
         $this->assertDatabaseCount('contact_messages', 0);
         $this->assertSame(0, $admin->notifications()->count());
     }
 
-    public function test_sending_is_limited_to_five_messages_an_hour(): void
+    public function test_bots_are_thanked_even_when_their_input_is_invalid(): void
     {
-        foreach (range(1, 5) as $attempt) {
-            $this->post(route('contact.store'), $this->input());
-        }
+        $this->from(route('contact'))->post(route('contact.store'), $this->input(['website_url' => 'http://spam.example', 'email' => 'not-an-email']))
+            ->assertRedirect(route('contact'))
+            ->assertSessionHasNoErrors()
+            ->assertSessionHas('success');
+
+        $this->assertDatabaseCount('contact_messages', 0);
+    }
+
+    public function test_message_sent_exactly_three_seconds_after_the_form_appeared_is_kept(): void
+    {
+        $this->post(route('contact.store'), $this->input(['form_rendered_at' => now()->subSeconds(3)->timestamp]))
+            ->assertRedirect(route('contact'))
+            ->assertSessionHas('success');
+
+        $this->assertDatabaseCount('contact_messages', 1);
+    }
+
+    public function test_sending_is_limited_to_two_messages_a_minute(): void
+    {
+        $this->post(route('contact.store'), $this->input())->assertRedirect(route('contact'));
+        $this->post(route('contact.store'), $this->input())->assertRedirect(route('contact'));
 
         $this->post(route('contact.store'), $this->input())->assertTooManyRequests();
-        $this->assertDatabaseCount('contact_messages', 5);
+        $this->assertDatabaseCount('contact_messages', 2);
+
+        $this->travel(61)->seconds();
+        $this->post(route('contact.store'), $this->input())->assertRedirect(route('contact'));
+        $this->assertDatabaseCount('contact_messages', 3);
+    }
+
+    public function test_sending_is_limited_to_ten_messages_a_day(): void
+    {
+        foreach (range(1, 10) as $attempt) {
+            $this->post(route('contact.store'), $this->input())->assertRedirect(route('contact'));
+            $this->travel(31)->seconds();
+        }
+
+        $this->travel(5)->minutes();
+        $this->post(route('contact.store'), $this->input())->assertTooManyRequests();
+        $this->assertDatabaseCount('contact_messages', 10);
+    }
+
+    public function test_bot_submissions_count_towards_the_limit(): void
+    {
+        $this->post(route('contact.store'), $this->input(['website_url' => 'spam']));
+        $this->post(route('contact.store'), $this->input(['website_url' => 'spam']));
+
+        $this->post(route('contact.store'), $this->input())->assertTooManyRequests();
+        $this->assertDatabaseCount('contact_messages', 0);
     }
 
     public function test_admin_inbox_lists_filters_opens_and_deletes_messages(): void

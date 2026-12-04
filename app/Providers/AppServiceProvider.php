@@ -70,5 +70,11 @@ class AppServiceProvider extends ServiceProvider
         RateLimiter::for('password-reset', fn (Request $request): Limit => Limit::perMinute(5)->by($request->ip()));
 
         RateLimiter::for('login', fn (Request $request): Limit => Limit::perMinute(20)->by($request->ip()));
+
+        // Contact form: 2 messages a minute and 10 a day per IP.
+        RateLimiter::for('contact-form', fn (Request $request): array => [
+            Limit::perMinute(2)->by('minute:'.$request->ip()),
+            Limit::perDay(10)->by('day:'.$request->ip()),
+        ]);
     }
 }

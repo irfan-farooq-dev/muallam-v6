@@ -17,11 +17,12 @@
                             <form method="POST" action="{{ route('contact.store') }}" novalidate>
                                 @csrf
 
-                                {{-- Hidden from people; bots that fill it in are ignored. --}}
+                                {{-- Hidden from people; bots that fill it in, or send the form within 3 seconds, are ignored. --}}
                                 <div class="contact-trap" aria-hidden="true">
-                                    <label for="website">Leave this empty</label>
-                                    <input type="text" id="website" name="website" tabindex="-1" autocomplete="off">
+                                    <label for="website_url">Leave this empty</label>
+                                    <input type="text" id="website_url" name="website_url" tabindex="-1" autocomplete="off" aria-hidden="true">
                                 </div>
+                                <input type="hidden" name="form_rendered_at" value="{{ now()->timestamp }}">
 
                                 <div class="row g-3">
                                     <div class="col-md-6">

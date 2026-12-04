@@ -1617,7 +1617,7 @@ a.post-card-author:focus-visible .post-card-author-name {
 /* Spam trap: kept off-screen rather than display:none, which some bots skip. */
 .contact-trap {
     position: absolute;
-    left: -10000px;
+    left: -9999px;
     width: 1px;
     height: 1px;
     overflow: hidden;
