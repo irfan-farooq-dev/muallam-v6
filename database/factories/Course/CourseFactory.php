@@ -2,6 +2,7 @@
 
 namespace Database\Factories\Course;
 
+use App\Enums\Course\CourseDeliveryMode;
 use App\Enums\Course\CourseStatus;
 use App\Models\Course\Course;
 use App\Models\Course\CourseCategory;
@@ -45,6 +46,21 @@ class CourseFactory extends Factory
     public function enrolling(): static
     {
         return $this->state(fn (): array => ['status' => CourseStatus::Enrolling, 'approved_at' => now()]);
+    }
+
+    /**
+     * Learn-at-your-own-pace: no dates or student limits.
+     */
+    public function selfPaced(): static
+    {
+        return $this->state(fn (): array => [
+            'delivery_mode' => CourseDeliveryMode::SelfPaced,
+            'min_students' => 1,
+            'max_students' => null,
+            'start_date' => null,
+            'end_date' => null,
+            'allows_late_joining' => false,
+        ]);
     }
 
     public function paid(float $amount = 5000, string $currency = 'PKR'): static

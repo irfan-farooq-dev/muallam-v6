@@ -80,7 +80,7 @@
                                         @if ($post->status !== \App\Enums\PostStatus::Draft)
                                             <li>
                                                 <form method="POST" action="{{ route('admin.posts.unpublish', $post) }}"
-                                                      onsubmit="return confirm(@js('Unpublish "'.$post->title.'"? It becomes a draft that only its author can see.'))">
+                                                      data-confirm="{{ 'Unpublish "'.$post->title.'"? It becomes a draft that only its author can see.' }}">
                                                     @csrf
                                                     <button type="submit" class="dropdown-item"><i class="bx bx-hide me-2"></i>Unpublish (to draft)</button>
                                                 </form>
@@ -89,7 +89,7 @@
                                         <li><hr class="dropdown-divider"></li>
                                         <li>
                                             <form method="POST" action="{{ route('admin.posts.destroy', $post) }}"
-                                                  onsubmit="return confirm(@js('Delete "'.$post->title.'" by '.$post->user->name.'? Its comments, likes and images are deleted too. This cannot be undone.'))">
+                                                  data-confirm="{{ 'Delete "'.$post->title.'" by '.$post->user->name.'? Its comments, likes and images are deleted too. This cannot be undone.' }}">
                                                 @csrf
                                                 @method('DELETE')
                                                 <button type="submit" class="dropdown-item text-danger"><i class="bx bx-trash me-2"></i>Delete</button>

@@ -71,13 +71,25 @@
                                             &middot; {{ \Illuminate\Support\Str::lcfirst($course->datesLabel()) }}
                                         @endif
                                     </div>
+                                    @if (($summary = $progress[$enrollment->id] ?? null) && $summary['total'] > 0)
+                                        <div class="d-flex align-items-center gap-2 mt-2 learning-progress">
+                                            <div class="progress flex-grow-1" role="progressbar" aria-label="Progress in {{ $course->title }}" aria-valuenow="{{ $summary['percent'] }}" aria-valuemin="0" aria-valuemax="100" style="height: 6px; max-width: 220px">
+                                                <div class="progress-bar" style="width: {{ $summary['percent'] }}%"></div>
+                                            </div>
+                                            <span class="small text-secondary">{{ $summary['done'] }}/{{ $summary['total'] }} lessons</span>
+                                        </div>
+                                    @endif
                                     @if ($enrollment->note && in_array($enrollment->status, [\App\Enums\Course\EnrollmentStatus::Rejected, \App\Enums\Course\EnrollmentStatus::Cancelled], true))
                                         <div class="small text-secondary mt-1"><i class="bi bi-chat-left-text me-1"></i>{{ $enrollment->note }}</div>
                                     @endif
                                 </div>
                                 <x-course-status-badge :course="$course" />
                                 @if ($enrollment->status === \App\Enums\Course\EnrollmentStatus::Approved)
-                                    <a href="{{ route('classroom.show', $course) }}" class="btn btn-sm btn-accent"><i class="bi bi-door-open me-1"></i>Classroom</a>
+                                    @if ($course->isSelfPaced() && $enrollment->last_lecture_id)
+                                        <a href="{{ route('classroom.show', $course) }}" class="btn btn-sm btn-accent"><i class="bi bi-play-fill me-1"></i>Continue</a>
+                                    @else
+                                        <a href="{{ route('classroom.show', $course) }}" class="btn btn-sm btn-accent"><i class="bi bi-door-open me-1"></i>Classroom</a>
+                                    @endif
                                 @else
                                     <span class="badge bg-label-secondary">{{ $enrollment->status->label() }}</span>
                                 @endif

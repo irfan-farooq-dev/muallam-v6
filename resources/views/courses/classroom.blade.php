@@ -29,6 +29,17 @@
                 {{-- Syllabus: every lecture, the open one highlighted. --}}
                 <aside class="col-lg-4 col-xxl-3">
                     <nav class="card classroom-syllabus" aria-label="Syllabus">
+                        @if ($progressSummary)
+                            <div class="classroom-progress px-3 pt-3 pb-2" data-classroom-progress>
+                                <div class="d-flex justify-content-between small mb-1">
+                                    <span class="fw-semibold">Your progress</span>
+                                    <span class="text-secondary">{{ $progressSummary['done'] }} of {{ $progressSummary['total'] }} lessons</span>
+                                </div>
+                                <div class="progress" role="progressbar" aria-label="Course progress" aria-valuenow="{{ $progressSummary['percent'] }}" aria-valuemin="0" aria-valuemax="100" style="height: 6px">
+                                    <div class="progress-bar" style="width: {{ $progressSummary['percent'] }}%"></div>
+                                </div>
+                            </div>
+                        @endif
                         @forelse ($course->sections as $section)
                             <div class="classroom-section">
                                 <div class="classroom-section-title">{{ $section->title }}</div>
@@ -38,7 +49,19 @@
                                             <a href="{{ route('classroom.show', [$course, $item]) }}"
                                                @class(['classroom-lecture-link', 'active' => $lecture?->is($item)])
                                                @if ($lecture?->is($item)) aria-current="page" @endif>
+                                                @if ($tracksProgress)
+                                                    @if ($completedIds->contains($item->id))
+                                                        <i class="bi bi-check-circle-fill text-success" title="Done"><span class="visually-hidden">Done:</span></i>
+                                                    @else
+                                                        <i class="bi bi-circle text-secondary" aria-hidden="true"></i>
+                                                    @endif
+                                                @elseif ($item->video_url)
+                                                    <i class="bi bi-play-circle text-secondary" aria-hidden="true"></i>
+                                                @endif
                                                 <span class="me-auto">{{ $item->title }}</span>
+                                                @if ($item->duration_minutes)
+                                                    <small class="text-secondary text-nowrap">{{ $item->duration_minutes }} min</small>
+                                                @endif
                                                 @if ($item->scheduled_at)
                                                     <small class="text-secondary text-nowrap"><x-local-time :at="$item->scheduled_at" format="date" /></small>
                                                 @endif
@@ -88,6 +111,14 @@
                                 <div class="small text-secondary mb-1">{{ $lecture->section->title }}</div>
                                 <h2 class="h4 mb-3">{{ $lecture->title }}</h2>
 
+                                @if ($embedUrl = $lecture->videoEmbedUrl())
+                                    <div class="ratio ratio-16x9 mb-4 classroom-video">
+                                        <iframe src="{{ $embedUrl }}" title="{{ $lecture->title }}" loading="lazy"
+                                                allow="accelerometer; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen"
+                                                referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe>
+                                    </div>
+                                @endif
+
                                 @if ($lecture->scheduled_at || $lecture->meeting_url)
                                     <div class="classroom-meeting d-flex flex-wrap align-items-center gap-3 p-3 mb-4">
                                         @if ($lecture->scheduled_at)
@@ -132,10 +163,28 @@
                                     </div>
                                 @endif
 
-                                @if ($lecture->summary === null && $lecture->materials->isEmpty() && ! $lecture->post && ! $lecture->meeting_url && ! $lecture->scheduled_at)
+                                @if ($lecture->summary === null && $lecture->materials->isEmpty() && ! $lecture->post && ! $lecture->meeting_url && ! $lecture->scheduled_at && ! $lecture->video_url)
                                     <p class="text-secondary mb-0">Nothing here yet. The instructor will add the details.</p>
                                 @endif
                             </div>
+                            @if ($tracksProgress)
+                                <div class="card-footer classroom-lecture-footer d-flex flex-wrap align-items-center justify-content-between gap-2 px-4 py-3">
+                                    @if ($completedIds->contains($lecture->id))
+                                        <span class="text-success fw-semibold"><i class="bi bi-check-circle-fill me-1"></i>You've finished this lesson</span>
+                                        <form method="POST" action="{{ route('classroom.lectures.incomplete', [$course, $lecture]) }}">
+                                            @csrf
+                                            @method('DELETE')
+                                            <button type="submit" class="btn btn-link btn-sm text-secondary">Mark as not done</button>
+                                        </form>
+                                    @else
+                                        <span class="text-secondary small">Finished this lesson? Mark it done to track your progress.</span>
+                                        <form method="POST" action="{{ route('classroom.lectures.complete', [$course, $lecture]) }}">
+                                            @csrf
+                                            <button type="submit" class="btn btn-accent"><i class="bi bi-check2-circle me-1"></i>Mark as done{{ $next ? ' and continue' : '' }}</button>
+                                        </form>
+                                    @endif
+                                </div>
+                            @endif
                         </article>
 
                         <div class="d-flex justify-content-between gap-2 mt-3">
@@ -152,7 +201,7 @@
 
                     @can('leave', $course)
                         <form method="POST" action="{{ route('courses.leave', $course) }}" class="text-end mt-4"
-                              onsubmit="return confirm('Leave this course? You will lose access to the classroom.')">
+                              data-confirm="Leave this course? You will lose access to the classroom.">
                             @csrf
                             @method('DELETE')
                             <button type="submit" class="btn btn-link btn-sm text-danger"><i class="bi bi-box-arrow-right me-1"></i>Leave the course</button>

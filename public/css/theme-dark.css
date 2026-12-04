@@ -445,3 +445,27 @@
 [data-bs-theme="dark"] .form-control::placeholder {
     color: #7071a4;
 }
+
+[data-bs-theme="dark"] .course-type-option {
+    border-color: #444564;
+}
+
+[data-bs-theme="dark"] .course-type-option.is-selected {
+    border-color: #6ea8fe;
+    background-color: rgba(110, 168, 254, 0.1);
+}
+
+
+/* SweetAlert2 dialogs (public/js/dialogs.js) in the dark palette. */
+[data-bs-theme="dark"] .swal2-container {
+    --swal2-background: #2b2c40;
+    --swal2-color: #cbcbe2;
+    --swal2-backdrop: rgba(10, 10, 20, 0.6);
+    --swal2-input-background: #232333;
+    --swal2-input-border: 1px solid #444564;
+    --swal2-footer-border-color: #444564;
+}
+
+[data-bs-theme="dark"] .swal2-title {
+    color: #e4e4f3;
+}

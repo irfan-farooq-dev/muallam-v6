@@ -28,7 +28,7 @@ window.copyText = async function (text) {
     field.remove();
 
     if (!worked) {
-        window.prompt('Copy this:', text);
+        window.showCopyDialog ? window.showCopyDialog(text) : window.prompt('Copy this:', text);
     }
 
     return worked;

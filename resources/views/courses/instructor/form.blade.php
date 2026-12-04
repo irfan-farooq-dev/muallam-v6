@@ -67,6 +67,8 @@
               preview: @js($course->thumbnailUrl()),
               removeThumbnail: false,
               isInviteOnly: @js((bool) old('is_invite_only', $course->join_code !== null)),
+              deliveryMode: @js(old('delivery_mode', $course->delivery_mode?->value ?? \App\Enums\Course\CourseDeliveryMode::InstructorLed->value)),
+              get isSelfPaced() { return this.deliveryMode === @js(\App\Enums\Course\CourseDeliveryMode::SelfPaced->value); },
               chooseThumbnail(event) {
                   const file = event.target.files[0];
                   if (file) { this.preview = URL.createObjectURL(file); this.removeThumbnail = false; }
@@ -76,6 +78,26 @@
         @if ($course->exists)
             @method('PUT')
         @endif
+
+        <div class="card mb-4" id="course-type">
+            <div class="card-header"><h3 class="card-title mb-0">How it's taught</h3></div>
+            <div class="card-body">
+                <div class="row g-3" role="radiogroup" aria-label="Course type">
+                    @foreach (\App\Enums\Course\CourseDeliveryMode::cases() as $mode)
+                        <div class="col-md-6">
+                            <label class="course-type-option h-100" :class="{ 'is-selected': deliveryMode === @js($mode->value) }">
+                                <input type="radio" name="delivery_mode" value="{{ $mode->value }}" class="form-check-input me-2" x-model="deliveryMode">
+                                <span>
+                                    <span class="fw-semibold d-block"><i class="bi {{ $mode->icon() }} me-1"></i>{{ $mode->label() }}</span>
+                                    <span class="small text-secondary">{{ $mode->description() }}</span>
+                                </span>
+                            </label>
+                        </div>
+                    @endforeach
+                </div>
+                <div class="field-error">{{ $errors->first('delivery_mode') }}</div>
+            </div>
+        </div>
 
         <div class="card mb-4">
             <div class="card-header"><h3 class="card-title mb-0">Course details</h3></div>
@@ -236,7 +258,7 @@
                         <div class="field-error">{{ $errors->first('payment_instructions') }}</div>
                     </div>
 
-                    <div class="col-sm-6 col-lg-4">
+                    <div class="col-sm-6 col-lg-4" x-show="!isSelfPaced">
                         <label for="min_students" class="form-label fw-semibold">Minimum students</label>
                         <input type="number" id="min_students" name="min_students" min="1" max="{{ \App\Http\Requests\Course\SaveCourseRequest::STUDENTS_MAX }}"
                                value="{{ old('min_students', $course->min_students ?? 1) }}" @class(['form-control', 'is-invalid' => $errors->has('min_students')])>
@@ -244,7 +266,7 @@
                         <div class="field-error">{{ $errors->first('min_students') }}</div>
                     </div>
 
-                    <div class="col-sm-6 col-lg-4">
+                    <div class="col-sm-6 col-lg-4" x-show="!isSelfPaced">
                         <label for="max_students" class="form-label fw-semibold">Maximum students <span class="text-secondary fw-normal">(optional)</span></label>
                         <input type="number" id="max_students" name="max_students" min="1" max="{{ \App\Http\Requests\Course\SaveCourseRequest::STUDENTS_MAX }}"
                                value="{{ old('max_students', $course->max_students) }}" @class(['form-control', 'is-invalid' => $errors->has('max_students')])
@@ -256,10 +278,13 @@
         </div>
 
         <div class="card mb-4" id="dates-and-joining">
-            <div class="card-header"><h3 class="card-title mb-0">Dates and joining</h3></div>
+            <div class="card-header"><h3 class="card-title mb-0" x-text="isSelfPaced ? 'Joining' : 'Dates and joining'">Dates and joining</h3></div>
             <div class="card-body">
                 <div class="row g-3">
-                    <div class="col-sm-6 col-lg-4">
+                    <div class="col-12" x-show="isSelfPaced" x-cloak>
+                        <p class="option-help mb-0">Self-paced courses have no dates: once approved they stay open, and each student starts whenever they enrol.</p>
+                    </div>
+                    <div class="col-sm-6 col-lg-4" x-show="!isSelfPaced">
                         <label for="start_date" class="form-label fw-semibold">Start date</label>
                         <input type="date" id="start_date" name="start_date" value="{{ old('start_date', $course->start_date?->toDateString()) }}"
                                @class(['form-control', 'is-invalid' => $errors->has('start_date')])>
@@ -267,7 +292,7 @@
                         <div class="field-error">{{ $errors->first('start_date') }}</div>
                     </div>
 
-                    <div class="col-sm-6 col-lg-4">
+                    <div class="col-sm-6 col-lg-4" x-show="!isSelfPaced">
                         <label for="end_date" class="form-label fw-semibold">End date <span class="text-secondary fw-normal">(optional)</span></label>
                         <input type="date" id="end_date" name="end_date" value="{{ old('end_date', $course->end_date?->toDateString()) }}"
                                @class(['form-control', 'is-invalid' => $errors->has('end_date')])>
@@ -275,7 +300,7 @@
                         <div class="field-error">{{ $errors->first('end_date') }}</div>
                     </div>
 
-                    <div class="col-12">
+                    <div class="col-12" x-show="!isSelfPaced">
                         <div class="form-check form-switch">
                             <input class="form-check-input" type="checkbox" role="switch" id="allows_late_joining" name="allows_late_joining" value="1"
                                    @checked(old('allows_late_joining', $course->allows_late_joining))>
@@ -320,7 +345,7 @@
     @if ($course->exists)
         @can('delete', $course)
             <form method="POST" action="{{ route('instructor.courses.destroy', $course) }}" class="mt-4 text-end"
-                  onsubmit="return confirm('Delete this course? This cannot be undone.')">
+                  data-confirm="Delete this course? This cannot be undone.">
                 @csrf
                 @method('DELETE')
                 <button type="submit" class="btn btn-link text-danger"><i class="bi bi-trash me-1"></i>Delete course</button>

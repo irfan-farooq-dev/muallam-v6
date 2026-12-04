@@ -76,7 +76,7 @@
                             <tr x-show="deleting" x-cloak class="table-danger">
                                 <td colspan="5">
                                     <form method="POST" action="{{ route('admin.categories.destroy', $category) }}" class="d-flex flex-wrap align-items-center gap-2"
-                                          onsubmit="return confirm(@js('Delete the category "'.$category->name.'"?'))">
+                                          data-confirm="{{ 'Delete the category "'.$category->name.'"?' }}">
                                         @csrf
                                         @method('DELETE')
                                         @if ($category->posts_count > 0)

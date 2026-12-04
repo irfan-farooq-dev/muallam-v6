@@ -321,7 +321,7 @@
 
         @if ($post->exists)
             <form method="POST" action="{{ route('posts.destroy', $post) }}" class="mt-4 text-end"
-                  onsubmit="return confirm('Delete this post? This cannot be undone.')">
+                  data-confirm="Delete this post? This cannot be undone.">
                 @csrf
                 @method('DELETE')
                 <button type="submit" class="btn btn-link text-danger"><i class="bi bi-trash me-1"></i>Delete post</button>

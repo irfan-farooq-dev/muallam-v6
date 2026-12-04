@@ -35,7 +35,7 @@
                     @endcan
                     @can('delete', $comment)
                         <form method="POST" action="{{ route('comments.destroy', $comment) }}" class="d-inline"
-                              onsubmit="return confirm('Delete this comment? This cannot be undone.')">
+                              data-confirm="Delete this comment? This cannot be undone.">
                             @csrf
                             @method('DELETE')
                             <button type="submit" class="btn btn-link btn-sm p-0 text-danger">Delete</button>

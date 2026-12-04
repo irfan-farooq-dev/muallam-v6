@@ -44,7 +44,7 @@
                                     </form>
                                     <a href="{{ route('admin.course-categories.edit', $suggestion) }}" class="btn btn-sm btn-outline-primary" title="Edit before approving"><i class="bx bx-edit-alt"></i></a>
                                     <form method="POST" action="{{ route('admin.course-categories.destroy', $suggestion) }}" class="d-inline"
-                                          onsubmit="return confirm(@js('Reject the suggestion "'.$suggestion->name.'"?'))">
+                                          data-confirm="{{ 'Reject the suggestion "'.$suggestion->name.'"?' }}">
                                         @csrf
                                         @method('DELETE')
                                         <button type="submit" class="btn btn-sm btn-outline-danger"><i class="bx bx-x me-1"></i>Reject</button>
@@ -103,7 +103,7 @@
                                 <a href="{{ route('admin.course-categories.edit', $category) }}" class="btn btn-sm btn-outline-primary"><i class="bx bx-edit-alt me-1"></i>Edit</a>
                                 @if ($category->courses_count === 0)
                                     <form method="POST" action="{{ route('admin.course-categories.destroy', $category) }}" class="d-inline"
-                                          onsubmit="return confirm(@js('Delete the course category "'.$category->name.'"?'))">
+                                          data-confirm="{{ 'Delete the course category "'.$category->name.'"?' }}">
                                         @csrf
                                         @method('DELETE')
                                         <button type="submit" class="btn btn-sm btn-outline-danger" aria-label="Delete {{ $category->name }}"><i class="bx bx-trash"></i></button>

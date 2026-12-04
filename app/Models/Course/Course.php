@@ -2,6 +2,7 @@
 
 namespace App\Models\Course;
 
+use App\Enums\Course\CourseDeliveryMode;
 use App\Enums\Course\CourseStatus;
 use App\Enums\Course\EnrollmentStatus;
 use App\Models\User;
@@ -22,7 +23,7 @@ use Illuminate\Support\Str;
  * A course taught by one member (the instructor). See docs/courses-module.md.
  */
 #[Fillable([
-    'course_category_id', 'code', 'title', 'slug', 'summary', 'description', 'thumbnail',
+    'course_category_id', 'delivery_mode', 'code', 'title', 'slug', 'summary', 'description', 'thumbnail',
     'is_free', 'fee_amount', 'currency', 'payment_instructions', 'min_students', 'max_students', 'start_date',
     'end_date', 'allows_late_joining', 'join_code',
 ])]
@@ -32,12 +33,20 @@ class Course extends Model
     use HasFactory;
 
     /**
+     * @var array<string, mixed>
+     */
+    protected $attributes = [
+        'delivery_mode' => 'instructor_led',
+    ];
+
+    /**
      * @return array<string, string>
      */
     protected function casts(): array
     {
         return [
             'status' => CourseStatus::class,
+            'delivery_mode' => CourseDeliveryMode::class,
             'is_free' => 'boolean',
             'is_featured' => 'boolean',
             'fee_amount' => 'decimal:2',
@@ -150,8 +159,20 @@ class Course extends Model
      */
     public function acceptsEnrollments(): bool
     {
+        if ($this->isSelfPaced()) {
+            return in_array($this->status, [CourseStatus::Enrolling, CourseStatus::InProgress], true);
+        }
+
         return $this->status === CourseStatus::Enrolling
             || ($this->status === CourseStatus::InProgress && $this->allows_late_joining);
+    }
+
+    /**
+     * Always open: each student starts any time and moves through the lessons at their own speed.
+     */
+    public function isSelfPaced(): bool
+    {
+        return $this->delivery_mode === CourseDeliveryMode::SelfPaced;
     }
 
     /**
@@ -183,11 +204,12 @@ class Course extends Model
     }
 
     /**
-     * "8 Sep 2026 – 15 Jan 2027", "Starts 8 Sep 2026", "Ends 15 Jan 2027" or null.
+     * "Self-paced", "8 Sep 2026 – 15 Jan 2027", "Starts 8 Sep 2026", "Ends 15 Jan 2027" or null.
      */
     public function datesLabel(): ?string
     {
         return match (true) {
+            $this->isSelfPaced() => 'Self-paced',
             $this->start_date !== null && $this->end_date !== null => $this->start_date->format('j M Y').' – '.$this->end_date->format('j M Y'),
             $this->start_date !== null => 'Starts '.$this->start_date->format('j M Y'),
             $this->end_date !== null => 'Ends '.$this->end_date->format('j M Y'),

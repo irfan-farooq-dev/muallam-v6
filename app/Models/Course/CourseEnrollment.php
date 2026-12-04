@@ -10,6 +10,7 @@ use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /**
  * A student's place in a course. One per student per course.
@@ -30,7 +31,28 @@ class CourseEnrollment extends Model
             'status' => EnrollmentStatus::class,
             'fee_paid' => 'decimal:2',
             'approved_at' => 'datetime',
+            'last_studied_at' => 'datetime',
         ];
+    }
+
+    /**
+     * Lessons this student marked as done.
+     *
+     * @return HasMany<LectureProgress, $this>
+     */
+    public function progress(): HasMany
+    {
+        return $this->hasMany(LectureProgress::class);
+    }
+
+    /**
+     * The lesson the student opened last, for "Continue where you left off".
+     *
+     * @return BelongsTo<CourseLecture, $this>
+     */
+    public function lastLecture(): BelongsTo
+    {
+        return $this->belongsTo(CourseLecture::class, 'last_lecture_id');
     }
 
     /**

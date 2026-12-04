@@ -273,6 +273,7 @@ Seeded (`CourseCategorySeeder`, run by `site:deploy`, creates only missing ones,
 | id | bigint PK | |
 | instructor_id | FK users, cascade on delete | |
 | course_category_id | FK course_categories, null, null on delete | |
+| delivery_mode | varchar(20), default `instructor_led` | `CourseDeliveryMode`: instructor_led, self_paced. Self-paced courses have no dates, no student minimum or maximum and no late joining (the form request clears them); they take students while enrolling or in progress, and "completed" means closed to new students |
 | code | varchar(30), null | e.g. `CS-101` |
 | title | varchar(200) | |
 | slug | varchar(220), unique | |
@@ -320,8 +321,10 @@ Index: `(course_id, sort_order)`.
 | post_id | FK posts, null, null on delete | the instructor's own post (checked in the form request); approved students may read it even if private/restricted |
 | title | varchar(255) | |
 | summary | text, null | |
-| meeting_url | varchar(500), null | Zoom / Meet / YouTube |
-| scheduled_at | timestamp, null | UTC, shown in each reader's time zone |
+| video_url | varchar(500), null | lesson video: a YouTube link (unlisted works), played through youtube-nocookie.com |
+| duration_minutes | smallint unsigned, null | length shown in the syllabus; summed on the course page |
+| meeting_url | varchar(500), null | Zoom / Meet / YouTube; not used by self-paced courses |
+| scheduled_at | timestamp, null | UTC, shown in each reader's time zone; not used by self-paced courses |
 | is_free_preview | boolean, default false | |
 | sort_order | int unsigned, default 0 | |
 | created_at, updated_at | timestamps | |
@@ -359,9 +362,25 @@ Index: `(course_section_id, sort_order)`.
 | note | text, null | e.g. reason for rejection |
 | approved_at | timestamp, null | |
 | approved_by | FK users, null, null on delete | instructor or admin |
+| last_lecture_id | FK course_lectures, null, null on delete | the lesson the student opened last ("Continue") |
+| last_studied_at | timestamp, null | when they last opened a lesson |
 | created_at, updated_at | timestamps | |
 
 Unique `(course_id, user_id)`; index `(user_id, status)`.
+
+### lecture_progress
+
+One row per lesson a student marked as done. Deleting a lecture or an enrolment deletes its rows, so progress always counts the current syllabus.
+
+| Column | Type | Notes |
+|---|---|---|
+| id | bigint PK | |
+| course_enrollment_id | FK course_enrollments, cascade on delete | |
+| course_lecture_id | FK course_lectures, cascade on delete | |
+| completed_at | timestamp | |
+| created_at, updated_at | timestamps | |
+
+Unique `(course_enrollment_id, course_lecture_id)`.
 
 ### course_activities
 
@@ -435,6 +454,7 @@ users 1─* courses (instructor) *─1 course_categories
 courses 1─* course_sections 1─* course_lectures 1─* lecture_materials
 course_lectures *─1 posts (optional)
 courses 1─* course_enrollments *─1 users (student)
+course_enrollments 1─* lecture_progress *─1 course_lectures
 courses 1─* course_activities 1─* activity_submissions *─1 users (student)
 course_activities *─1 course_sections, posts (optional)
 ```

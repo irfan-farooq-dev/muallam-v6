@@ -18,7 +18,7 @@ class CourseReadiness
             $course->course_category_id === null || ! $course->category?->is_active ? 'Choose a category.' : null,
             blank($course->summary) ? 'Write a short summary (shown on the course card).' : null,
             blank($course->description) ? 'Describe the course: what students will learn and who it is for.' : null,
-            $course->start_date === null ? 'Set a start date.' : null,
+            $course->start_date === null && ! $course->isSelfPaced() ? 'Set a start date.' : null,
             ! $course->is_free && blank($course->payment_instructions) ? 'Explain how students pay (payment instructions).' : null,
         ]));
     }

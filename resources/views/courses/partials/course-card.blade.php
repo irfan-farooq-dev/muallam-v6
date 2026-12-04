@@ -27,7 +27,7 @@
         <span>{{ $course->instructor->name }}</span>
         @if ($course->datesLabel())
             <span>&middot;</span>
-            <span title="Course dates">{{ $course->datesLabel() }}</span>
+            <span title="{{ $course->isSelfPaced() ? 'Learn at your own pace' : 'Course dates' }}">@if ($course->isSelfPaced())<i class="bi bi-play-btn me-1"></i>@endif{{ $course->datesLabel() }}</span>
         @endif
         <span class="ms-auto course-price">{{ $course->priceLabel() }}</span>
     </div>

@@ -53,7 +53,7 @@
                     @endforeach
                     <button type="button" class="btn btn-sm btn-outline-accent" @click="editing = !editing" aria-label="Edit section {{ $section->title }}"><i class="bi bi-pencil"></i></button>
                     <form method="POST" action="{{ route('instructor.courses.sections.destroy', [$course, $section]) }}" class="d-inline"
-                          onsubmit="return confirm(@js('Delete the section "'.$section->title.'" with its '.$section->lectures->count().' lectures and their files?'))">
+                          data-confirm="{{ 'Delete the section "'.$section->title.'" with its '.$section->lectures->count().' lectures and their files?' }}">
                         @csrf
                         @method('DELETE')
                         <button type="submit" class="btn btn-sm btn-outline-danger" aria-label="Delete section {{ $section->title }}"><i class="bi bi-trash"></i></button>
@@ -125,7 +125,7 @@
                                     @endforeach
                                     <button type="button" class="btn btn-sm btn-outline-accent" @click="editing = !editing" aria-label="Edit lecture {{ $lecture->title }}"><i class="bi bi-pencil"></i></button>
                                     <form method="POST" action="{{ route('instructor.courses.lectures.destroy', [$course, $lecture]) }}" class="d-inline"
-                                          onsubmit="return confirm(@js('Delete the lecture "'.$lecture->title.'" and its files?'))">
+                                          data-confirm="{{ 'Delete the lecture "'.$lecture->title.'" and its files?' }}">
                                         @csrf
                                         @method('DELETE')
                                         <button type="submit" class="btn btn-sm btn-outline-danger" aria-label="Delete lecture {{ $lecture->title }}"><i class="bi bi-trash"></i></button>
@@ -161,7 +161,7 @@
                                             @endif
                                             @if ($canEdit)
                                                 <form method="POST" action="{{ route('instructor.courses.materials.destroy', [$course, $lecture, $material]) }}" class="ms-auto"
-                                                      onsubmit="return confirm(@js('Remove "'.$material->title.'"?'))">
+                                                      data-confirm="{{ 'Remove "'.$material->title.'"?' }}">
                                                     @csrf
                                                     @method('DELETE')
                                                     <button type="submit" class="btn btn-sm btn-link text-danger p-0" aria-label="Remove {{ $material->title }}"><i class="bi bi-x-lg"></i></button>

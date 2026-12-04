@@ -57,12 +57,15 @@
                 <div class="card-body small">
                     <div class="d-flex justify-content-between py-1"><span>Instructor</span><strong>{{ $course->instructor->name }}</strong></div>
                     <div class="d-flex justify-content-between py-1"><span>Price</span><strong>{{ $course->priceLabel() }}</strong></div>
-                    <div class="d-flex justify-content-between py-1"><span>Starts</span><strong>{{ $course->start_date?->format('j M Y') ?? 'Not set' }}</strong></div>
+                    <div class="d-flex justify-content-between py-1"><span>Format</span><strong>{{ $course->delivery_mode->label() }}</strong></div>
+                    @unless ($course->isSelfPaced())
+                        <div class="d-flex justify-content-between py-1"><span>Starts</span><strong>{{ $course->start_date?->format('j M Y') ?? 'Not set' }}</strong></div>
+                    @endunless
                     @if ($course->end_date)
                         <div class="d-flex justify-content-between py-1"><span>Ends</span><strong>{{ $course->end_date->format('j M Y') }}</strong></div>
                     @endif
                     <div class="d-flex justify-content-between py-1"><span>Joining</span><strong>{{ $course->isInviteOnly() ? 'Invite only (join code)' : 'Open' }}{{ $course->allows_late_joining ? ', also after the start' : '' }}</strong></div>
-                    <div class="d-flex justify-content-between py-1"><span>Students</span><strong>{{ $course->students_count }} (min {{ $course->min_students }}{{ $course->max_students ? ', max '.$course->max_students : '' }})</strong></div>
+                    <div class="d-flex justify-content-between py-1"><span>Students</span><strong>{{ $course->students_count }}@unless ($course->isSelfPaced()) (min {{ $course->min_students }}{{ $course->max_students ? ', max '.$course->max_students : '' }})@endunless</strong></div>
                     <div class="d-flex justify-content-between py-1"><span>Created</span><strong><x-local-time :at="$course->created_at" format="date" /></strong></div>
                     @if ($course->approved_at)
                         <div class="d-flex justify-content-between py-1"><span>Approved</span><strong><x-local-time :at="$course->approved_at" format="date" />{{ $course->approvedBy ? ' by '.$course->approvedBy->name : '' }}</strong></div>
@@ -121,7 +124,7 @@
                         </form>
                     @endif
                     <form method="POST" action="{{ route('admin.courses.archive', $course) }}" class="d-grid"
-                          @if ($status !== \App\Enums\Course\CourseStatus::Archived) onsubmit="return confirm('Archive this course? It will be hidden from the site and frozen for its instructor.')" @endif>
+                          @if ($status !== \App\Enums\Course\CourseStatus::Archived) data-confirm="Archive this course? It will be hidden from the site and frozen for its instructor." @endif>
                         @csrf
                         <input type="hidden" name="archived" value="{{ $status === \App\Enums\Course\CourseStatus::Archived ? 0 : 1 }}">
                         <button type="submit" class="btn btn-outline-secondary">

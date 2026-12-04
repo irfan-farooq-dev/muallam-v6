@@ -9,6 +9,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Course\Course;
 use App\Models\Course\CourseEnrollment;
 use App\Services\Course\CourseFiles;
+use App\Services\Course\CourseProgress;
 use App\Services\Notifier;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -24,18 +25,20 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
  */
 class InstructorStudentsController extends Controller
 {
-    public function __construct(private Notifier $notifier) {}
+    public function __construct(private Notifier $notifier, private CourseProgress $progress) {}
 
     public function index(Course $course): View
     {
         Gate::authorize('manage', $course);
 
         $enrollments = $course->enrollments()->with('user:id,name,slug,email,avatar')->latest()->get();
+        $approved = $enrollments->where('status', EnrollmentStatus::Approved)->sortBy(fn (CourseEnrollment $enrollment) => $enrollment->user->name)->values();
 
         return view('courses.instructor.students', [
             'course' => $course,
             'pending' => $enrollments->where('status', EnrollmentStatus::Pending)->values(),
-            'approved' => $enrollments->where('status', EnrollmentStatus::Approved)->sortBy(fn (CourseEnrollment $enrollment) => $enrollment->user->name)->values(),
+            'approved' => $approved,
+            'progress' => $this->progress->forEnrollments($approved),
             'others' => $enrollments->whereNotIn('status', [EnrollmentStatus::Pending, EnrollmentStatus::Approved])->values(),
             'approvedCount' => $course->approvedStudentsCount(),
         ]);
@@ -97,7 +100,7 @@ class InstructorStudentsController extends Controller
     public function start(Course $course): RedirectResponse
     {
         Gate::authorize('update', $course);
-        abort_unless($course->status === CourseStatus::Enrolling, 409);
+        abort_unless($course->status === CourseStatus::Enrolling && ! $course->isSelfPaced(), 409);
 
         if (! $course->canStartClasses()) {
             return back()->with('error', "Classes can start once {$course->min_students} students are enrolled ({$course->approvedStudentsCount()} so far). You can move the start date or lower the minimum in Details, or cancel the course.");
@@ -112,11 +115,14 @@ class InstructorStudentsController extends Controller
     public function complete(Course $course): RedirectResponse
     {
         Gate::authorize('update', $course);
-        abort_unless($course->status === CourseStatus::InProgress, 409);
+        // A self-paced course never "starts", so it can be closed straight from enrolling.
+        abort_unless($course->status === CourseStatus::InProgress || ($course->isSelfPaced() && $course->status === CourseStatus::Enrolling), 409);
 
         $course->forceFill(['status' => CourseStatus::Completed])->save();
 
-        return back()->with('success', 'The course is marked as completed. Students keep their access to the classroom.');
+        return back()->with('success', $course->isSelfPaced()
+            ? 'The course is closed to new students. Enrolled students keep their access to the classroom.'
+            : 'The course is marked as completed. Students keep their access to the classroom.');
     }
 
     /**

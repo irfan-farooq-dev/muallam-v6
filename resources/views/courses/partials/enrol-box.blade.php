@@ -1,4 +1,4 @@
-{{-- The enrol button and its states on the course page. Expects $course, $enrollment (the viewer's, or null), $canManage. --}}
+{{-- The enrol button and its states on the course page. Expects $course, $enrollment (the viewer's, or null), $canManage, and optionally $progressSummary. --}}
 @php
     $status = $enrollment?->status;
     $user = auth()->user();
@@ -13,7 +13,19 @@
         <a href="{{ route('instructor.courses.edit', $course) }}" class="btn btn-outline-secondary w-100 mt-2"><i class="bi bi-pencil me-1"></i>Edit course</a>
     @elseif ($status === \App\Enums\Course\EnrollmentStatus::Approved)
         <div class="small text-success fw-semibold mb-2"><i class="bi bi-check-circle me-1"></i>You're enrolled</div>
-        <a href="{{ route('classroom.show', $course) }}" class="btn btn-accent w-100"><i class="bi bi-door-open me-1"></i>Go to the classroom</a>
+        @if (($progressSummary ?? null) && $progressSummary['total'] > 0)
+            <div class="d-flex justify-content-between small text-secondary mb-1">
+                <span>Your progress</span><span>{{ $progressSummary['percent'] }}%</span>
+            </div>
+            <div class="progress mb-3" role="progressbar" aria-label="Course progress" aria-valuenow="{{ $progressSummary['percent'] }}" aria-valuemin="0" aria-valuemax="100" style="height: 6px">
+                <div class="progress-bar" style="width: {{ $progressSummary['percent'] }}%"></div>
+            </div>
+        @endif
+        @if ($course->isSelfPaced() && $enrollment->last_lecture_id)
+            <a href="{{ route('classroom.show', $course) }}" class="btn btn-accent w-100"><i class="bi bi-play-fill me-1"></i>Continue learning</a>
+        @else
+            <a href="{{ route('classroom.show', $course) }}" class="btn btn-accent w-100"><i class="bi bi-door-open me-1"></i>{{ $course->isSelfPaced() ? 'Start learning' : 'Go to the classroom' }}</a>
+        @endif
     @elseif ($status === \App\Enums\Course\EnrollmentStatus::Pending)
         <div class="alert alert-info small mb-2"><i class="bi bi-hourglass-split me-1"></i>Your request was sent. The instructor will approve it after checking your payment.</div>
         @if ($course->payment_instructions)
@@ -22,7 +34,7 @@
                 {!! nl2br(e($course->payment_instructions)) !!}
             </div>
         @endif
-        <form method="POST" action="{{ route('courses.leave', $course) }}" onsubmit="return confirm('Withdraw your request?')">
+        <form method="POST" action="{{ route('courses.leave', $course) }}" data-confirm="Withdraw your request?">
             @csrf
             @method('DELETE')
             <button type="submit" class="btn btn-link btn-sm text-secondary px-0">Withdraw my request</button>
@@ -37,7 +49,7 @@
         @if ($status === \App\Enums\Course\EnrollmentStatus::Rejected && $enrollment->note)
             <div class="alert alert-warning small mb-2">Your last request was not accepted: {{ $enrollment->note }}</div>
         @endif
-        @if ($course->status === \App\Enums\Course\CourseStatus::InProgress)
+        @if ($course->status === \App\Enums\Course\CourseStatus::InProgress && ! $course->isSelfPaced())
             <div class="small text-secondary mb-2"><i class="bi bi-info-circle me-1"></i>Classes have already started; you can still join and catch up.</div>
         @endif
         @if ($course->is_free)

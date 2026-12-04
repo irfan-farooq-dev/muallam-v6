@@ -74,7 +74,7 @@
                             field.remove();
 
                             if (!worked) {
-                                window.prompt('Copy this link:', url);
+                                window.showCopyDialog ? window.showCopyDialog(url, 'Copy this link') : window.prompt('Copy this link:', url);
                                 return;
                             }
                         }

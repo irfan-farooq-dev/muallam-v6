@@ -8,18 +8,21 @@ use App\Models\Course\CourseActivity;
 use App\Models\Course\CourseEnrollment;
 use App\Models\Course\LectureMaterial;
 use App\Models\User;
+use App\Services\Pdf\PdfStamper;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
 /**
- * Course files on the private "local" disk (storage/app/private): lecture materials now, activity attachments,
- * payment proofs and submissions later. They are never public; MaterialDownloadController streams them after a
+ * Course files on the private "local" disk (storage/app/private): lecture materials, activity attachments,
+ * payment proofs and submissions. PDFs from instructors are stamped with the site's watermark (PdfStamper). They are never public; MaterialDownloadController streams them after a
  * permission check. The database deletes rows by cascade, so callers collect file paths first and delete them here.
  */
 class CourseFiles
 {
     public const DISK = 'local';
+
+    public function __construct(private readonly PdfStamper $stamper) {}
 
     /**
      * @return array{file_path: string, original_name: string, mime_type: string|null, file_size: int}
@@ -28,12 +31,13 @@ class CourseFiles
     {
         $extension = Str::lower($file->getClientOriginalExtension() ?: $file->guessExtension() ?: 'bin');
         $path = $file->storeAs("courses/{$course->getKey()}/materials", Str::uuid().'.'.$extension, self::DISK);
+        $isStamped = $this->stampIfPdf($path, $extension);
 
         return [
             'file_path' => $path,
             'original_name' => Str::limit($this->safeName($file->getClientOriginalName()), 250, ''),
             'mime_type' => $file->getClientMimeType(),
-            'file_size' => (int) $file->getSize(),
+            'file_size' => $isStamped ? (int) Storage::disk(self::DISK)->size($path) : (int) $file->getSize(),
         ];
     }
 
@@ -44,8 +48,12 @@ class CourseFiles
      */
     public function storeActivityAttachment(Course $course, UploadedFile $file): array
     {
+        $extension = $this->extension($file);
+        $path = $file->storeAs("courses/{$course->getKey()}/activities", Str::uuid().'.'.$extension, self::DISK);
+        $this->stampIfPdf($path, $extension);
+
         return [
-            'attachment_path' => $file->storeAs("courses/{$course->getKey()}/activities", Str::uuid().'.'.$this->extension($file), self::DISK),
+            'attachment_path' => $path,
             'attachment_name' => Str::limit($this->safeName($file->getClientOriginalName()), 250, ''),
         ];
     }
@@ -62,6 +70,14 @@ class CourseFiles
             'original_name' => Str::limit($this->safeName($file->getClientOriginalName()), 250, ''),
             'mime_type' => $file->getClientMimeType(),
         ];
+    }
+
+    /**
+     * Instructors' PDFs (lesson notes, worksheets) get the site's watermark and footer; students' files are left alone.
+     */
+    private function stampIfPdf(string $path, string $extension): bool
+    {
+        return $extension === 'pdf' && $this->stamper->stamp(Storage::disk(self::DISK)->path($path));
     }
 
     private function extension(UploadedFile $file): string

@@ -2,10 +2,12 @@
 
 namespace App\Http\Controllers\Course;
 
+use App\Enums\Course\CourseDeliveryMode;
 use App\Enums\Course\EnrollmentStatus;
 use App\Http\Controllers\Controller;
 use App\Models\Course\Course;
 use App\Models\Course\CourseCategory;
+use App\Services\Course\CourseProgress;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -23,6 +25,7 @@ class CourseCatalogController extends Controller
         $categories = CourseCategory::active()->orderBy('sort_order')->orderBy('name')->get(['id', 'name', 'slug']);
         $category = $categories->firstWhere('slug', (string) $request->query('category'));
         $price = in_array($request->query('price'), ['free', 'paid'], true) ? (string) $request->query('price') : '';
+        $format = CourseDeliveryMode::tryFrom((string) $request->query('format'));
         $search = trim((string) $request->query('q'));
 
         $courses = Course::listed()
@@ -32,6 +35,7 @@ class CourseCatalogController extends Controller
             ->when($category, fn (Builder $query) => $query->whereBelongsTo($category, 'category'))
             ->when($price === 'free', fn (Builder $query) => $query->where('is_free', true))
             ->when($price === 'paid', fn (Builder $query) => $query->where('is_free', false))
+            ->when($format, fn (Builder $query) => $query->where('delivery_mode', $format->value))
             ->when($search !== '', function (Builder $query) use ($search): void {
                 $like = '%'.addcslashes($search, '%_\\').'%';
                 $query->where(fn (Builder $match) => $match->where('title', 'like', $like)
@@ -49,20 +53,23 @@ class CourseCatalogController extends Controller
         return view('courses.index', [
             'courses' => $courses,
             'categories' => $categories,
-            'filters' => ['category' => $category?->slug ?? '', 'price' => $price, 'q' => $search],
+            'filters' => ['category' => $category?->slug ?? '', 'price' => $price, 'format' => $format->value ?? '', 'q' => $search],
         ]);
     }
 
-    public function show(Request $request, Course $course): View
+    public function show(Request $request, Course $course, CourseProgress $progress): View
     {
         // Not listed (draft, waiting, cancelled, archived): "not found" for everyone but its instructor and admins.
         abort_unless(Gate::allows('view', $course), 404);
+
+        $enrollment = $request->user() ? $course->enrollments()->whereBelongsTo($request->user())->first() : null;
 
         return view('courses.show', [
             'course' => $course->load(['instructor', 'category', 'sections.lectures.materials', 'sections.lectures.post:id,title,slug,status']),
             'studentsCount' => $course->enrollments()->where('status', EnrollmentStatus::Approved)->count(),
             'canManage' => $request->user()?->can('manage', $course) ?? false,
-            'enrollment' => $request->user() ? $course->enrollments()->whereBelongsTo($request->user())->first() : null,
+            'enrollment' => $enrollment,
+            'progressSummary' => $enrollment?->status === EnrollmentStatus::Approved ? $progress->summary($enrollment) : null,
         ]);
     }
 }

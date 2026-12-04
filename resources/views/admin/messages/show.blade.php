@@ -41,7 +41,7 @@
                     <button type="submit" class="btn btn-outline-secondary"><i class="bx bx-envelope me-1"></i>Mark as unread</button>
                 </form>
                 <form method="POST" action="{{ route('admin.messages.destroy', $message) }}" class="ms-auto"
-                      onsubmit="return confirm('Delete this message? This cannot be undone.')">
+                      data-confirm="Delete this message? This cannot be undone.">
                     @csrf
                     @method('DELETE')
                     <button type="submit" class="btn btn-outline-danger"><i class="bx bx-trash me-1"></i>Delete</button>

@@ -27,18 +27,24 @@
                     <option value="free" @selected($filters['price'] === 'free')>Free only</option>
                     <option value="paid" @selected($filters['price'] === 'paid')>Paid only</option>
                 </select>
+                <select name="format" class="form-select w-auto" aria-label="Format" onchange="this.form.submit()">
+                    <option value="" @selected($filters['format'] === '')>Any format</option>
+                    @foreach (\App\Enums\Course\CourseDeliveryMode::cases() as $mode)
+                        <option value="{{ $mode->value }}" @selected($filters['format'] === $mode->value)>{{ $mode->label() }}</option>
+                    @endforeach
+                </select>
                 <button type="submit" class="btn btn-accent"><i class="bi bi-search"></i><span class="visually-hidden">Search</span></button>
             </form>
 
             @if ($categories->isNotEmpty())
                 <ul class="nav nav-pills post-filters mb-4" aria-label="Course categories">
                     <li class="nav-item">
-                        <a href="{{ route('courses.index', array_filter(['price' => $filters['price'] ?: null, 'q' => $filters['q'] ?: null])) }}"
+                        <a href="{{ route('courses.index', array_filter(['price' => $filters['price'] ?: null, 'format' => $filters['format'] ?: null, 'q' => $filters['q'] ?: null])) }}"
                            @class(['nav-link', 'active' => $filters['category'] === ''])>All</a>
                     </li>
                     @foreach ($categories as $category)
                         <li class="nav-item">
-                            <a href="{{ route('courses.index', array_filter(['category' => $category->slug, 'price' => $filters['price'] ?: null, 'q' => $filters['q'] ?: null])) }}"
+                            <a href="{{ route('courses.index', array_filter(['category' => $category->slug, 'price' => $filters['price'] ?: null, 'format' => $filters['format'] ?: null, 'q' => $filters['q'] ?: null])) }}"
                                @class(['nav-link', 'active' => $filters['category'] === $category->slug])>{{ $category->name }}</a>
                         </li>
                     @endforeach

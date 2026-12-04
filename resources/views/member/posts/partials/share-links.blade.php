@@ -43,7 +43,7 @@
                                 <i class="bi bi-whatsapp"></i>
                             </a>
                             <button type="button" class="btn btn-sm btn-outline-accent" @click="extending = !extending">Expiry</button>
-                            <form method="POST" action="{{ route('posts.share-links.destroy', [$post, $link]) }}" onsubmit="return confirm('Turn this link off? Anyone who has it can no longer open the post.')">
+                            <form method="POST" action="{{ route('posts.share-links.destroy', [$post, $link]) }}" data-confirm="Turn this link off? Anyone who has it can no longer open the post.">
                                 @csrf
                                 @method('DELETE')
                                 <button type="submit" class="btn btn-sm btn-outline-danger" aria-label="Turn off {{ $link->label() }}"><i class="bi bi-trash"></i></button>

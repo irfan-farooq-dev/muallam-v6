@@ -46,7 +46,7 @@
         <div x-show="selected.length" x-cloak>
             <form id="bulk-form" method="POST" action="{{ route('admin.comments.bulk') }}"
                   class="card-body border-bottom d-flex flex-wrap align-items-center gap-2 py-2"
-                  onsubmit="return event.submitter?.value !== 'delete' || confirm('Delete the selected comments? This cannot be undone.')">
+                  data-confirm="Delete the selected comments? This cannot be undone." data-confirm-when="delete">
                 @csrf
                 <span class="small me-2"><strong x-text="selected.length"></strong> selected</span>
                 <button type="submit" name="action" value="hide" class="btn btn-sm btn-outline-warning"><i class="bx bx-hide me-1"></i>Hide</button>
@@ -114,7 +114,7 @@
                                         @endif
                                     </form>
                                     <form method="POST" action="{{ route('admin.comments.destroy', $comment) }}" class="d-inline"
-                                          onsubmit="return confirm(@js('Delete this comment by '.$comment->user->name.'? This cannot be undone.'))">
+                                          data-confirm="{{ 'Delete this comment by '.$comment->user->name.'? This cannot be undone.' }}">
                                         @csrf
                                         @method('DELETE')
                                         <button type="submit" class="btn btn-sm btn-outline-danger" aria-label="Delete comment {{ $comment->id }}"><i class="bx bx-trash"></i></button>

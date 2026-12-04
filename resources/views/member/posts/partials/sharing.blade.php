@@ -43,7 +43,7 @@
                                         <button type="submit" class="btn btn-link btn-sm p-0 me-2">Resend</button>
                                     </form>
                                     <form method="POST" action="{{ route('posts.shares.destroy', [$post, $share]) }}" class="d-inline"
-                                          onsubmit="return confirm(@js('Revoke access for '.$share->email.'?'))">
+                                          data-confirm="{{ 'Revoke access for '.$share->email.'?' }}">
                                         @csrf
                                         @method('DELETE')
                                         <button type="submit" class="btn btn-link btn-sm p-0 text-danger">Revoke</button>

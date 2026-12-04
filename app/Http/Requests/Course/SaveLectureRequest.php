@@ -5,6 +5,7 @@ namespace App\Http\Requests\Course;
 use App\Enums\PostStatus;
 use App\Http\Requests\Posts\SavePostRequest;
 use App\Models\Course\Course;
+use App\Support\YouTube;
 use Closure;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
@@ -14,7 +15,8 @@ use Illuminate\Validation\Rule;
 
 /**
  * Adding or editing a lecture: title, summary, an optional linked post (the course instructor's own, not a draft),
- * a meeting link and time (typed in the instructor's own time zone), and whether it is a free preview.
+ * a YouTube lesson video and its length, a meeting link and time (typed in the instructor's own time zone; not used by
+ * self-paced courses), and whether it is a free preview.
  */
 class SaveLectureRequest extends FormRequest
 {
@@ -27,12 +29,18 @@ class SaveLectureRequest extends FormRequest
 
     protected function prepareForValidation(): void
     {
+        /** @var Course $course */
+        $course = $this->route('course');
+        $isSelfPaced = $course->isSelfPaced();
+
         $this->merge([
             'title' => Str::squish((string) $this->input('title')),
             'summary' => trim((string) $this->input('summary')) ?: null,
             'post_id' => $this->input('post_id') ?: null,
-            'meeting_url' => trim((string) $this->input('meeting_url')) ?: null,
-            'scheduled_at' => $this->input('scheduled_at') ?: null,
+            'video_url' => trim((string) $this->input('video_url')) ?: null,
+            'duration_minutes' => $this->input('duration_minutes') ?: null,
+            'meeting_url' => $isSelfPaced ? null : (trim((string) $this->input('meeting_url')) ?: null),
+            'scheduled_at' => $isSelfPaced ? null : ($this->input('scheduled_at') ?: null),
             'is_free_preview' => $this->boolean('is_free_preview'),
         ]);
     }
@@ -51,6 +59,12 @@ class SaveLectureRequest extends FormRequest
             'post_id' => ['nullable', 'integer', Rule::exists('posts', 'id')->where(
                 fn ($query) => $query->where('user_id', $course->instructor_id)->where('status', '!=', PostStatus::Draft->value),
             )],
+            'video_url' => ['nullable', 'string', 'max:500', function (string $attribute, mixed $value, Closure $fail): void {
+                if (YouTube::videoId(is_string($value) ? $value : null) === null) {
+                    $fail('Paste a YouTube video link (unlisted videos work).');
+                }
+            }],
+            'duration_minutes' => ['nullable', 'integer', 'min:1', 'max:1440'],
             'meeting_url' => ['nullable', 'string', 'max:500', 'url:https,http'],
             'scheduled_at' => ['nullable', 'date', function (string $attribute, mixed $value, Closure $fail): void {
                 if ($this->scheduledAt() === null) {
@@ -98,7 +112,7 @@ class SaveLectureRequest extends FormRequest
     public function lectureAttributes(): array
     {
         return [
-            ...$this->safe()->only(['title', 'summary', 'post_id', 'meeting_url', 'is_free_preview']),
+            ...$this->safe()->only(['title', 'summary', 'video_url', 'duration_minutes', 'post_id', 'meeting_url', 'is_free_preview']),
             'scheduled_at' => $this->scheduledAt(),
         ];
     }

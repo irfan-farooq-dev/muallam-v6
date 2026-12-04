@@ -48,7 +48,9 @@
                                 <td class="text-nowrap">{{ $course->priceLabel() }}</td>
                                 <td class="text-end">{{ number_format($course->students_count) }}{{ $course->max_students ? ' / '.$course->max_students : '' }}</td>
                                 <td class="text-nowrap small">
-                                    @if ($course->start_date)
+                                    @if ($course->isSelfPaced())
+                                        <i class="bi bi-play-btn me-1"></i>Self-paced
+                                    @elseif ($course->start_date)
                                         {{ $course->start_date->format('j M Y') }}
                                         @if ($course->end_date)
                                             <div class="text-secondary">to {{ $course->end_date->format('j M Y') }}</div>
@@ -67,7 +69,7 @@
                                     <a href="{{ route('instructor.courses.syllabus', $course) }}" class="btn btn-sm btn-outline-accent" aria-label="Syllabus of {{ $course->title }}" title="Syllabus"><i class="bi bi-list-ol"></i></a>
                                     @can('delete', $course)
                                         <form method="POST" action="{{ route('instructor.courses.destroy', $course) }}" class="d-inline"
-                                              onsubmit="return confirm(@js('Delete the course "'.$course->title.'"? This cannot be undone.'))">
+                                              data-confirm="{{ 'Delete the course "'.$course->title.'"? This cannot be undone.' }}">
                                             @csrf
                                             @method('DELETE')
                                             <button type="submit" class="btn btn-sm btn-outline-danger" aria-label="Delete {{ $course->title }}"><i class="bi bi-trash"></i></button>

@@ -2,6 +2,8 @@
 
 Status: **phases 1–5 built** (tables, models, categories; instructor studio, category suggestions, admin review, public course list and pages; syllabus builder with sections, lectures, private materials and links, meeting links, linked posts and free previews; enrolment with manual approval for paid courses, start/complete/cancel, My learning, classroom, linked private posts for approved students; activities, hand-ins, late work, grading, redo requests, gradebook). Paid courses carry payment instructions (signed-in members only). Open: online payments; study.muallam.com, 29 Nov 2026. Currency: one per course for now (the open question below). Listed courses can still be edited by their instructor without a new review. Ongoing classes taught elsewhere (4 Dec 2026): start date up to a year back, optional end date, late joining after classes start, and invite-only courses with a join code and join link.
 
+Self-paced courses (phase A, 4 Dec 2026): courses are instructor-led or self-paced. Lessons can have a YouTube video (unlisted) and a length; students mark lessons as done, see their progress and continue where they left off; instructors see each student's progress. PDFs instructors upload (lesson materials, activity attachments) get a faint horizontal watermark and a "Downloaded from muallam.com" footer on every page (FPDF/FPDI, `App\Services\Pdf\PdfStamper`); PDFs the free parser can't read are kept unchanged. Browser `confirm()` dialogs are replaced by SweetAlert2 (`data-confirm` on forms, `public/js/dialogs.js`).
+
 Muallam gets a small multi-instructor LMS next to the blog: any member can draft a course, an admin approves it, students enrol, and instructors teach through sections, lectures, materials, linked posts, activities and grading. It shares logins, the admin panel and the database with the blog, and stays separable: course code lives in `Course` namespaces, and its only links to the blog are `users` and nullable `post_id` columns.
 
 ## Decisions (agreed with the owner)
@@ -54,4 +56,10 @@ Each phase: branch from `Dev`, tests, a dev zip, owner checks dev.muallam.com, t
 3. **Syllabus**: sections and lectures (reorder), private materials and links, meeting links, linked posts, free preview lectures.
 4. **Enrolment and classroom**: enrol (free: approved at once; paid: pending), instructor approves or rejects, minimum-students handling (move the date or cancel, with notifications), "My learning", the classroom view, linked private/restricted posts readable by approved students.
 5. **Activities and grading**: activities with due dates, submissions (text or private file), late handling, grading with marks and feedback, gradebook.
-6. **Later**: online payments, per-currency prices, `study.muallam.com` (needs separate session cookie names for dev and live first, because `SESSION_DOMAIN=.muallam.com` would also cover dev.muallam.com).
+6. **Self-paced courses** (agreed 4 Dec 2026), in this order:
+   - A. Self-paced type, lesson videos and progress, PDF watermark, SweetAlert2 dialogs. **Built.**
+   - B. Online payments (Stripe) and promo codes for paid courses.
+   - C. Quizzes per section and a final quiz, required or optional, with a pass mark (default 60%, set per course); instructor-led courses can use them too.
+   - D. Completion and certificates (FPDF, a public check page `/certificates/{code}`).
+   - E. Course updates: "Last updated" and what's-new notes.
+7. **Later**: per-currency prices, `study.muallam.com` (needs separate session cookie names for dev and live first, because `SESSION_DOMAIN=.muallam.com` would also cover dev.muallam.com).

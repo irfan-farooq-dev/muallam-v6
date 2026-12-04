@@ -24,6 +24,7 @@ use App\Http\Controllers\Course\InstructorActivityController;
 use App\Http\Controllers\Course\InstructorCourseController;
 use App\Http\Controllers\Course\InstructorStudentsController;
 use App\Http\Controllers\Course\InstructorSyllabusController;
+use App\Http\Controllers\Course\LectureProgressController;
 use App\Http\Controllers\Course\MaterialDownloadController;
 use App\Http\Controllers\Course\StudentActivityController;
 use App\Http\Controllers\DashboardController;
@@ -138,6 +139,10 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::post('courses/{course}/classroom/activities/{activity}/submission', 'submit')->middleware('throttle:20,1')->name('classroom.activities.submit');
         Route::get('courses/{course}/classroom/activities/{activity}/attachment', 'attachment')->name('classroom.activities.attachment');
         Route::get('courses/{course}/classroom/activities/{activity}/submissions/{submission}/file', 'submissionFile')->name('classroom.activities.submission-file');
+    });
+    Route::scopeBindings()->controller(LectureProgressController::class)->group(function () {
+        Route::post('courses/{course}/classroom/{lecture}/complete', 'store')->middleware('throttle:60,1')->name('classroom.lectures.complete');
+        Route::delete('courses/{course}/classroom/{lecture}/complete', 'destroy')->middleware('throttle:60,1')->name('classroom.lectures.incomplete');
     });
     Route::get('courses/{course}/classroom/{lecture?}', [ClassroomController::class, 'show'])->scopeBindings()->name('classroom.show');
 

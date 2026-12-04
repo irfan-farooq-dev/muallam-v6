@@ -86,7 +86,7 @@
                                     @if ($canEdit)
                                         <a href="{{ route('instructor.courses.activities.edit', [$course, $activity]) }}" class="btn btn-sm btn-outline-accent" aria-label="Edit {{ $activity->title }}"><i class="bi bi-pencil"></i></a>
                                         <form method="POST" action="{{ route('instructor.courses.activities.destroy', [$course, $activity]) }}" class="d-inline"
-                                              onsubmit="return confirm(@js('Delete "'.$activity->title.'" and everything students handed in for it?'))">
+                                              data-confirm="{{ 'Delete "'.$activity->title.'" and everything students handed in for it?' }}">
                                             @csrf
                                             @method('DELETE')
                                             <button type="submit" class="btn btn-sm btn-outline-danger" aria-label="Delete {{ $activity->title }}"><i class="bi bi-trash"></i></button>

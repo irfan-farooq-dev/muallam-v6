@@ -10,6 +10,7 @@ use App\Models\Course\Course;
 use App\Models\Course\CourseActivity;
 use App\Models\Course\CourseEnrollment;
 use App\Models\Course\CourseLecture;
+use App\Services\Course\CourseProgress;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\View\View;
@@ -21,7 +22,7 @@ class ClassroomController extends Controller
 {
     private const UPCOMING_CLASSES = 6;
 
-    public function index(Request $request): View
+    public function index(Request $request, CourseProgress $progress): View
     {
         $enrollments = $request->user()->courseEnrollments()
             ->with(['course.instructor:id,name,slug,avatar', 'course.category:id,name,slug'])
@@ -31,11 +32,14 @@ class ClassroomController extends Controller
         $current = $enrollments->filter(fn (CourseEnrollment $enrollment): bool => $enrollment->status === EnrollmentStatus::Approved
             && in_array($enrollment->course->status, [CourseStatus::Enrolling, CourseStatus::InProgress], true))->values();
 
+        $finished = $enrollments->filter(fn (CourseEnrollment $enrollment): bool => $enrollment->status === EnrollmentStatus::Approved
+            && $enrollment->course->status === CourseStatus::Completed)->values();
+
         return view('courses.learning', [
             'current' => $current,
+            'progress' => $progress->forEnrollments($current->concat($finished)),
             'pending' => $enrollments->where('status', EnrollmentStatus::Pending)->values(),
-            'finished' => $enrollments->filter(fn (CourseEnrollment $enrollment): bool => $enrollment->status === EnrollmentStatus::Approved
-                && $enrollment->course->status === CourseStatus::Completed)->values(),
+            'finished' => $finished,
             'past' => $enrollments->whereIn('status', [EnrollmentStatus::Rejected, EnrollmentStatus::Dropped, EnrollmentStatus::Cancelled])->values(),
             'upcoming' => CourseLecture::query()
                 ->with('section.course:id,title,slug')
@@ -61,16 +65,27 @@ class ClassroomController extends Controller
     /**
      * The classroom: the syllabus on the side and one lecture open (the next scheduled one, else the first).
      */
-    public function show(Request $request, Course $course, ?CourseLecture $lecture = null): View
+    public function show(Request $request, Course $course, CourseProgress $progress, ?CourseLecture $lecture = null): View
     {
         Gate::authorize('accessClassroom', $course);
 
         $course->load(['instructor', 'sections.lectures.materials', 'sections.lectures.post']);
         $lectures = $course->sections->flatMap->lectures->values();
+        $enrollment = $course->enrollments()->whereBelongsTo($request->user())->first();
+        $tracksProgress = $enrollment?->status === EnrollmentStatus::Approved;
+
+        if ($lecture === null && $tracksProgress && $course->isSelfPaced()) {
+            $lecture = $progress->resumeLecture($enrollment, $lectures);
+        }
+
         $lecture ??= $lectures->first(fn (CourseLecture $item): bool => $item->scheduled_at?->isFuture() ?? false) ?? $lectures->first();
 
         if ($lecture !== null) {
             $lecture = $lectures->firstWhere('id', $lecture->getKey());
+        }
+
+        if ($lecture !== null && $tracksProgress) {
+            $progress->recordVisit($enrollment, $lecture);
         }
 
         $position = $lecture ? $lectures->search(fn (CourseLecture $item): bool => $item->is($lecture)) : false;
@@ -81,7 +96,10 @@ class ClassroomController extends Controller
             'previous' => $position !== false && $position > 0 ? $lectures[$position - 1] : null,
             'next' => $position !== false ? $lectures->get($position + 1) : null,
             'canManage' => $request->user()->can('manage', $course),
-            'enrollment' => $course->enrollments()->whereBelongsTo($request->user())->first(),
+            'enrollment' => $enrollment,
+            'tracksProgress' => $tracksProgress,
+            'completedIds' => $tracksProgress ? $progress->completedLectureIds($enrollment) : collect(),
+            'progressSummary' => $tracksProgress ? $progress->summary($enrollment) : null,
             'activities' => $course->activities()
                 ->when(! $request->user()->can('manage', $course), fn ($query) => $query->where('is_published', true))
                 ->get(),

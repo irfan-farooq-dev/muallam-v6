@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Course;
 
+use App\Enums\Course\CourseDeliveryMode;
 use App\Models\Course\Course;
 use App\Models\Course\CourseCategory;
 use Illuminate\Contracts\Validation\ValidationRule;
@@ -46,6 +47,8 @@ class SaveCourseRequest extends FormRequest
     protected function prepareForValidation(): void
     {
         $isFree = $this->boolean('is_free');
+        // Self-paced courses have no dates, no class to fill and nothing to join late.
+        $isSelfPaced = $this->input('delivery_mode') === CourseDeliveryMode::SelfPaced->value;
 
         $this->merge([
             'title' => Str::squish((string) $this->input('title')),
@@ -58,10 +61,12 @@ class SaveCourseRequest extends FormRequest
             'currency' => Str::upper((string) $this->input('currency')) ?: 'PKR',
             // Only paid courses keep payment instructions.
             'payment_instructions' => $isFree ? null : (trim((string) $this->input('payment_instructions')) ?: null),
-            'max_students' => $this->input('max_students') ?: null,
-            'start_date' => $this->input('start_date') ?: null,
-            'end_date' => $this->input('end_date') ?: null,
-            'allows_late_joining' => $this->boolean('allows_late_joining'),
+            'delivery_mode' => $this->input('delivery_mode') ?: CourseDeliveryMode::InstructorLed->value,
+            'min_students' => $isSelfPaced ? 1 : $this->input('min_students'),
+            'max_students' => $isSelfPaced ? null : ($this->input('max_students') ?: null),
+            'start_date' => $isSelfPaced ? null : ($this->input('start_date') ?: null),
+            'end_date' => $isSelfPaced ? null : ($this->input('end_date') ?: null),
+            'allows_late_joining' => ! $isSelfPaced && $this->boolean('allows_late_joining'),
             'is_invite_only' => $this->boolean('is_invite_only'),
             // Letters and digits only, upper case; an empty code on an invite-only course is generated when saving.
             'join_code' => $this->boolean('is_invite_only')
@@ -82,6 +87,7 @@ class SaveCourseRequest extends FormRequest
             'title' => ['required', 'string', 'min:'.self::TITLE_MIN, 'max:'.self::TITLE_MAX],
             'code' => ['nullable', 'string', 'max:30', 'regex:/^[A-Z0-9][A-Z0-9 ._-]*$/'],
             // An inactive category is only allowed if the course already uses it (an admin hid it later).
+            'delivery_mode' => ['required', Rule::enum(CourseDeliveryMode::class)],
             'course_category_id' => ['nullable', 'integer', Rule::exists('course_categories', 'id')->where(
                 fn ($query) => $query->where('is_active', true)->orWhere('id', $course instanceof Course ? $course->course_category_id : 0),
             )],

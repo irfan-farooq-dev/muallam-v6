@@ -67,6 +67,8 @@
     <script src="{{ asset('frontend/js/main.js') }}"></script>
     <script src="@versionedAsset('js/local-time.js')"></script>
     <script src="@versionedAsset('js/copy-text.js')"></script>
+    <script src="{{ asset('vendor/sweetalert2/sweetalert2.all.min.js') }}"></script>
+    <script src="@versionedAsset('js/dialogs.js')"></script>
     <script>
         // "?" help tips (x-help-tip) and the page-loading bar shown while a form is being sent.
         document.querySelectorAll('[data-bs-toggle="tooltip"]').forEach((element) => bootstrap.Tooltip.getOrCreateInstance(element));

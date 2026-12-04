@@ -10,5 +10,8 @@
         \App\Enums\Course\CourseStatus::Cancelled => 'danger',
         \App\Enums\Course\CourseStatus::Archived => 'secondary',
     };
+    // A self-paced course has no start: while it takes students it is simply open.
+    $isOpenSelfPaced = $course->isSelfPaced() && in_array($course->status, [\App\Enums\Course\CourseStatus::Enrolling, \App\Enums\Course\CourseStatus::InProgress], true);
+    $tone = $isOpenSelfPaced ? 'success' : $tone;
 @endphp
-<span {{ $attributes->class(['badge', "bg-label-{$tone}", 'course-status-badge']) }} data-course-status="{{ $course->status->value }}">{{ $course->status->label() }}</span>
+<span {{ $attributes->class(['badge', "bg-label-{$tone}", 'course-status-badge']) }} data-course-status="{{ $course->status->value }}">{{ $isOpenSelfPaced ? 'Open' : $course->status->label() }}</span>

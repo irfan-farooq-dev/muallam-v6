@@ -25,8 +25,18 @@
                     <div class="d-flex align-items-center gap-2 mb-1">
                         <x-course-status-badge :course="$course" />
                         <span class="fw-semibold">{{ $approvedCount }} {{ \Illuminate\Support\Str::plural('student', $approvedCount) }} enrolled</span>
-                        <span class="text-secondary small">(classes start with {{ $course->min_students }}{{ $course->max_students ? ', at most '.$course->max_students : '' }})</span>
+                        @unless ($course->isSelfPaced())
+                            <span class="text-secondary small">(classes start with {{ $course->min_students }}{{ $course->max_students ? ', at most '.$course->max_students : '' }})</span>
+                        @endunless
                     </div>
+                    @if ($course->isSelfPaced())
+                        <div class="small text-secondary">
+                            Self-paced: students join while the course is open and learn at their own pace.
+                            @if ($status === \App\Enums\Course\CourseStatus::Completed)
+                                It is closed to new students; enrolled students keep their access.
+                            @endif
+                        </div>
+                    @else
                     <div class="small text-secondary">
                         {{ $startPassed ? 'Started' : 'Starts' }} {{ $course->start_date?->format('j M Y') ?? '(no date set)' }}{{ $course->end_date ? ', ends '.$course->end_date->format('j M Y') : '' }}.
                         @if ($course->allows_late_joining)
@@ -39,9 +49,17 @@
                             {{ $course->min_students - $approvedCount }} more needed before classes can start.
                         @endif
                     </div>
+                    @endif
                 </div>
 
-                @if ($canChange)
+                @if ($canChange && $course->isSelfPaced())
+                    @if (in_array($status, [\App\Enums\Course\CourseStatus::Enrolling, \App\Enums\Course\CourseStatus::InProgress], true))
+                        <form method="POST" action="{{ route('instructor.courses.complete', $course) }}" data-confirm="Close the course to new students? Enrolled students keep their access.">
+                            @csrf
+                            <button type="submit" class="btn btn-outline-accent"><i class="bi bi-door-closed me-1"></i>Close to new students</button>
+                        </form>
+                    @endif
+                @elseif ($canChange)
                     @if ($status === \App\Enums\Course\CourseStatus::Enrolling)
                         <form method="POST" action="{{ route('instructor.courses.start', $course) }}">
                             @csrf
@@ -51,7 +69,7 @@
                             </button>
                         </form>
                     @elseif ($status === \App\Enums\Course\CourseStatus::InProgress)
-                        <form method="POST" action="{{ route('instructor.courses.complete', $course) }}" onsubmit="return confirm('Mark the course as completed?')">
+                        <form method="POST" action="{{ route('instructor.courses.complete', $course) }}" data-confirm="Mark the course as completed?">
                             @csrf
                             <button type="submit" class="btn btn-outline-accent"><i class="bi bi-flag me-1"></i>Mark as completed</button>
                         </form>
@@ -65,7 +83,7 @@
                         <i class="bi bi-x-circle me-1"></i>Cancel the course
                     </button>
                     <form method="POST" action="{{ route('instructor.courses.cancel', $course) }}" class="border border-danger-subtle rounded p-3 bg-light" x-show="cancelling" x-cloak
-                          onsubmit="return confirm('Cancel this course for everyone? This cannot be undone.')">
+                          data-confirm="Cancel this course for everyone? This cannot be undone.">
                         @csrf
                         <label for="reason" class="form-label small fw-semibold">Why is it cancelled? Every enrolled student and pending request gets this message.</label>
                         <textarea id="reason" name="reason" rows="3" maxlength="1000" @class(['form-control', 'is-invalid' => $errors->has('reason')])
@@ -174,6 +192,7 @@
                             <th>Student</th>
                             <th>Email</th>
                             <th>Enrolled</th>
+                            <th>Progress</th>
                             @unless ($course->is_free)
                                 <th class="text-end">Paid</th>
                             @endunless
@@ -185,6 +204,22 @@
                                 <td><div class="d-flex align-items-center gap-2"><x-user-avatar :user="$enrollment->user" :size="28" />{{ $enrollment->user->name }}</div></td>
                                 <td class="small">{{ $enrollment->user->email }}</td>
                                 <td class="small">@if ($enrollment->approved_at)<x-local-time :at="$enrollment->approved_at" format="date" />@endif</td>
+                                <td class="small" style="min-width: 140px">
+                                    @php($summary = $progress[$enrollment->id] ?? null)
+                                    @if ($summary && $summary['total'] > 0)
+                                        <div class="d-flex align-items-center gap-2">
+                                            <div class="progress flex-grow-1" role="progressbar" aria-label="Progress of {{ $enrollment->user->name }}" aria-valuenow="{{ $summary['percent'] }}" aria-valuemin="0" aria-valuemax="100" style="height: 6px">
+                                                <div class="progress-bar" style="width: {{ $summary['percent'] }}%"></div>
+                                            </div>
+                                            <span class="text-secondary text-nowrap">{{ $summary['done'] }}/{{ $summary['total'] }}</span>
+                                        </div>
+                                        @if ($enrollment->last_studied_at)
+                                            <div class="text-secondary">Last active <x-local-time :at="$enrollment->last_studied_at" relative /></div>
+                                        @endif
+                                    @else
+                                        <span class="text-secondary">—</span>
+                                    @endif
+                                </td>
                                 @unless ($course->is_free)
                                     <td class="text-end small">{{ $enrollment->currency }} {{ number_format((float) $enrollment->fee_paid, 2) }}</td>
                                 @endunless

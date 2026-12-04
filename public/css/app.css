@@ -1791,3 +1791,34 @@ a.post-card-author:focus-visible .post-card-author-name {
 .join-code-input::placeholder {
     text-transform: none;
 }
+
+/* Course type choice (instructor-led / self-paced) on the course form. */
+.course-type-option {
+    display: flex;
+    align-items: flex-start;
+    padding: 0.875rem 1rem;
+    border: 1px solid #d9dee3;
+    border-radius: 0.5rem;
+    cursor: pointer;
+    transition: border-color 0.15s, background-color 0.15s;
+}
+
+.course-type-option.is-selected {
+    border-color: #0d6efd;
+    background-color: rgba(13, 110, 253, 0.06);
+}
+
+.course-type-option .form-check-input {
+    flex-shrink: 0;
+    margin-top: 0.2rem;
+}
+
+
+.classroom-lecture-footer {
+    background: transparent;
+}
+
+.classroom-video iframe {
+    border: 0;
+    border-radius: 8px;
+}

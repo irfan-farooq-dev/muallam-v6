@@ -81,9 +81,21 @@
                                                         @if ($lecture->is_free_preview)
                                                             <span class="badge bg-label-success ms-1">Free preview</span>
                                                         @endif
+                                                        @if ($lecture->duration_minutes)
+                                                            <span class="text-secondary ms-1">&middot; {{ $lecture->duration_minutes }} min</span>
+                                                        @endif
 
                                                         @if ($canOpen)
                                                             <div class="lecture-details mt-2 mb-1 ps-1" x-show="open" x-cloak>
+                                                                @if ($embedUrl = $lecture->videoEmbedUrl())
+                                                                    <template x-if="open">
+                                                                        <div class="ratio ratio-16x9 mb-2 classroom-video">
+                                                                            <iframe src="{{ $embedUrl }}" title="{{ $lecture->title }}"
+                                                                                    allow="accelerometer; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen"
+                                                                                    referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe>
+                                                                        </div>
+                                                                    </template>
+                                                                @endif
                                                                 @if ($lecture->summary)
                                                                     <p class="text-secondary mb-2">{!! nl2br(e($lecture->summary)) !!}</p>
                                                                 @endif
@@ -141,14 +153,26 @@
                         <div class="card-body">
                             <div class="course-price fs-3 mb-3">{{ $course->priceLabel() }}</div>
                             <ul class="list-unstyled course-facts small mb-3">
+                                @if ($course->isSelfPaced())
+                                    @php($lessonCount = $course->sections->sum(fn ($section) => $section->lectures->count()))
+                                    @php($videoMinutes = $course->sections->sum(fn ($section) => $section->lectures->sum('duration_minutes')))
+                                    <li class="d-flex justify-content-between py-2"><span class="text-secondary">Format</span><strong><i class="bi bi-play-btn me-1"></i>Self-paced</strong></li>
+                                    <li class="d-flex justify-content-between py-2"><span class="text-secondary">Lessons</span><strong>{{ $lessonCount }}</strong></li>
+                                    @if ($videoMinutes > 0)
+                                        <li class="d-flex justify-content-between py-2"><span class="text-secondary">Video</span><strong>{{ $videoMinutes >= 60 ? intdiv($videoMinutes, 60).' h '.($videoMinutes % 60 ? ($videoMinutes % 60).' min' : '') : $videoMinutes.' min' }}</strong></li>
+                                    @endif
+                                @else
                                 <li class="d-flex justify-content-between py-2"><span class="text-secondary">{{ $course->start_date?->isPast() ? 'Started' : 'Starts' }}</span><strong>{{ $course->start_date?->format('j M Y') ?? 'To be announced' }}</strong></li>
+                                @endif
                                 @if ($course->end_date)
                                     <li class="d-flex justify-content-between py-2"><span class="text-secondary">{{ $course->end_date->isPast() ? 'Ended' : 'Ends' }}</span><strong>{{ $course->end_date->format('j M Y') }}</strong></li>
                                 @endif
                                 <li class="d-flex justify-content-between py-2"><span class="text-secondary">Category</span><strong>{{ $course->category?->name ?? '—' }}</strong></li>
                                 <li class="d-flex justify-content-between py-2"><span class="text-secondary">Students</span>
                                     <strong>{{ number_format($studentsCount) }}{{ $course->max_students ? ' of '.$course->max_students : '' }}</strong></li>
+                                @unless ($course->isSelfPaced())
                                 <li class="d-flex justify-content-between py-2"><span class="text-secondary">Classes start with</span><strong>{{ $course->min_students }} {{ \Illuminate\Support\Str::plural('student', $course->min_students) }}</strong></li>
+                                @endunless
                             </ul>
                             @include('courses.partials.enrol-box')
                         </div>
