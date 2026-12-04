@@ -37,6 +37,22 @@ class CoursePolicy
     }
 
     /**
+     * The main details of an approved course (Course::LOCKED_DETAILS): only admins change them directly.
+     */
+    public function editLockedDetails(User $user, Course $course): bool
+    {
+        return $this->update($user, $course) && (! $course->hasLockedDetails() || $user->isAdmin());
+    }
+
+    /**
+     * The instructor of an approved course asks an admin to change its main details.
+     */
+    public function requestChanges(User $user, Course $course): bool
+    {
+        return $course->isTaughtBy($user) && $course->hasLockedDetails() && $course->status !== CourseStatus::Archived;
+    }
+
+    /**
      * Only the instructor sends their own draft for review.
      */
     public function submit(User $user, Course $course): bool

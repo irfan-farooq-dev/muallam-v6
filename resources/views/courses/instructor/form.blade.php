@@ -17,6 +17,8 @@
         $isDraft = ! $course->exists || $status === \App\Enums\Course\CourseStatus::Draft;
         $isAdminEdit = $course->exists && ! $course->isTaughtBy(auth()->user());
         $suggestErrors = $errors->suggestCategory;
+        // Approved: the main details change only through a request an admin approves.
+        $detailsLocked = $course->exists && $course->hasLockedDetails() && auth()->user()->cannot('editLockedDetails', $course);
     @endphp
 
     @if ($course->exists)
@@ -45,6 +47,22 @@
             <div class="alert alert-success"><i class="bi bi-patch-check me-1"></i>Approved and listed on the <a href="{{ route('courses.index') }}">courses page</a>. Changes you save appear straight away.</div>
         @elseif ($status === \App\Enums\Course\CourseStatus::Archived)
             <div class="alert alert-secondary"><i class="bi bi-archive me-1"></i>An admin archived this course. It is hidden from the site and can't be edited.</div>
+        @endif
+
+        @if ($detailsLocked)
+            @php($pendingChange = $course->pendingChangeRequest())
+            <div class="alert alert-light border d-flex flex-wrap align-items-center gap-3" data-details-locked>
+                <div class="me-auto">
+                    <div class="fw-semibold"><i class="bi bi-lock me-1"></i>The main details are locked since the course was approved</div>
+                    <div class="small text-secondary">Format, title, code, category, summary, description, cover image and price change only with an admin's approval. Dates, student limits, joining, quizzes and certificates below you can still change.</div>
+                    @if ($pendingChange)
+                        <div class="small text-warning-emphasis mt-1"><i class="bi bi-hourglass-split me-1"></i>Your change request is waiting for an admin.</div>
+                    @endif
+                </div>
+                @can('requestChanges', $course)
+                    <a href="{{ route('instructor.courses.changes', $course) }}" class="btn btn-sm btn-outline-accent"><i class="bi bi-pencil-square me-1"></i>{{ $pendingChange ? 'See your request' : 'Request a change' }}</a>
+                @endcan
+            </div>
         @endif
 
         @if ($missing !== [])
@@ -81,7 +99,7 @@
 
         <div class="card mb-4" id="course-type">
             <div class="card-header"><h3 class="card-title mb-0">How it's taught</h3></div>
-            <div class="card-body">
+            <fieldset class="card-body" @disabled($detailsLocked)>
                 <div class="row g-3" role="radiogroup" aria-label="Course type">
                     @foreach (\App\Enums\Course\CourseDeliveryMode::cases() as $mode)
                         <div class="col-md-6">
@@ -96,12 +114,12 @@
                     @endforeach
                 </div>
                 <div class="field-error">{{ $errors->first('delivery_mode') }}</div>
-            </div>
+            </fieldset>
         </div>
 
         <div class="card mb-4">
             <div class="card-header"><h3 class="card-title mb-0">Course details</h3></div>
-            <div class="card-body">
+            <fieldset class="card-body" @disabled($detailsLocked)>
                 <div class="row g-3">
                     <div class="col-md-9">
                         <label for="title" class="form-label fw-semibold">Title</label>
@@ -219,22 +237,22 @@
                         <div class="field-error">{{ $errors->first('thumbnail') }}</div>
                     </div>
                 </div>
-            </div>
+            </fieldset>
         </div>
 
         <div class="card mb-4">
             <div class="card-header"><h3 class="card-title mb-0">Fee and students</h3></div>
             <div class="card-body">
                 <div class="row g-3">
-                    <div class="col-12">
+                    <fieldset class="col-12" @disabled($detailsLocked)>
                         <div class="form-check form-switch">
                             <input class="form-check-input" type="checkbox" role="switch" id="is_free" name="is_free" value="1" x-model="isFree">
                             <label class="form-check-label" for="is_free">Free course</label>
                         </div>
                         <p class="option-help mb-0">Online payments come in a later update. For a paid course, students pay you as you explain below, and their enrolments wait for you to approve them.</p>
-                    </div>
+                    </fieldset>
 
-                    <div class="col-sm-6 col-lg-4" x-show="!isFree" x-cloak>
+                    <fieldset class="col-sm-6 col-lg-4" x-show="!isFree" x-cloak @disabled($detailsLocked)>
                         <label for="fee_amount" class="form-label fw-semibold">Fee per student</label>
                         <div class="input-group">
                             <select name="currency" class="form-select course-currency" aria-label="Currency">
@@ -247,7 +265,7 @@
                                    @class(['form-control', 'is-invalid' => $errors->has('fee_amount')])>
                         </div>
                         <div class="field-error">{{ $errors->first('fee_amount') ?: $errors->first('currency') }}</div>
-                    </div>
+                    </fieldset>
 
                     <div class="col-12" x-show="!isFree" x-cloak>
                         @if (app(\App\Services\Payments\StripeCheckout::class)->isConfigured())

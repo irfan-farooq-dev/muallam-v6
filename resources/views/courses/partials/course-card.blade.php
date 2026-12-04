@@ -20,6 +20,9 @@
             @if ($course->summary)
                 <p class="text-secondary mb-0">{{ \Illuminate\Support\Str::limit($course->summary, 140) }}</p>
             @endif
+            @if ($course->rating_count > 0)
+                <x-star-rating :value="$course->rating_average" :count="$course->rating_count" class="small mt-2" />
+            @endif
         </div>
     </a>
     <div class="post-card-author d-flex flex-wrap align-items-center gap-2 small text-secondary">

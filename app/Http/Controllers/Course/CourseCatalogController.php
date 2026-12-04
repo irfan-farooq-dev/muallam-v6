@@ -9,6 +9,7 @@ use App\Models\Course\Course;
 use App\Models\Course\CourseCategory;
 use App\Services\Course\CoursePricing;
 use App\Services\Course\CourseProgress;
+use App\Services\Course\CourseRatings;
 use App\Services\Payments\StripeCheckout;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
@@ -23,6 +24,8 @@ class CourseCatalogController extends Controller
     private const PER_PAGE = 12;
 
     private const UPDATES_SHOWN = 5;
+
+    private const REVIEWS_PER_PAGE = 10;
 
     public function index(Request $request): View
     {
@@ -61,7 +64,7 @@ class CourseCatalogController extends Controller
         ]);
     }
 
-    public function show(Request $request, Course $course, CourseProgress $progress, CoursePricing $pricing, StripeCheckout $stripe): View
+    public function show(Request $request, Course $course, CourseProgress $progress, CoursePricing $pricing, StripeCheckout $stripe, CourseRatings $ratings): View
     {
         // Not listed (draft, waiting, cancelled, archived): "not found" for everyone but its instructor and admins.
         abort_unless(Gate::allows('view', $course), 404);
@@ -78,6 +81,15 @@ class CourseCatalogController extends Controller
             'quote' => $pricing->quote($course, (string) $request->old('promo_code', $request->query('promo', ''))),
             'cardPayments' => $stripe->isConfigured(),
             'updates' => $course->updates()->limit(self::UPDATES_SHOWN)->get(),
+            'reviews' => $course->reviews()
+                ->with('user:id,name,slug,avatar')
+                ->when(! $request->user()?->isAdmin(), fn ($query) => $query->visible())
+                ->latest()
+                ->paginate(self::REVIEWS_PER_PAGE, pageName: 'reviews')
+                ->withQueryString()
+                ->fragment('reviews'),
+            'myReview' => $request->user() ? $course->reviews()->whereBelongsTo($request->user())->first() : null,
+            'canReview' => $ratings->canReview($request->user(), $course),
         ]);
     }
 }

@@ -292,6 +292,8 @@ Seeded (`CourseCategorySeeder`, run by `site:deploy`, creates only missing ones,
 | join_code | varchar(12), null | set = invite only: left out of the public course list (page still opens, noindex), and enrolling needs this code (4–12 upper-case letters/digits); the join link `/courses/{slug}?code=…` fills it in |
 | pass_mark | tinyint unsigned, default 60 | percent needed to pass this course's quizzes (1–100) |
 | gives_certificates | boolean, default true | students who finish get a certificate |
+| rating_average | decimal(3,2), null | average of visible reviews; null = none |
+| rating_count | int unsigned, default 0 | visible reviews |
 | status | varchar(20), default `draft` | `CourseStatus`: draft, pending_review, enrolling, in_progress, completed, cancelled, archived |
 | is_featured | boolean, default false | set by admins |
 | review_note | text, null | admin's reason when sending a course back |
@@ -536,6 +538,71 @@ One per finished enrolment (when the course gives certificates). Names and title
 
 Index: `(course_id, created_at)`.
 
+### course_change_requests
+
+Once a course is approved, its instructor can't change the main details (format, title, code, category, summary, description, cover image, price) on their own; they ask, and an admin applies or turns the request down (Admin > Course changes). One pending request per course; asking again replaces it.
+
+| Column | Type | Notes |
+|---|---|---|
+| id | bigint PK | |
+| course_id | FK courses, cascade on delete | |
+| user_id | FK users, null, null on delete | the instructor who asked |
+| changes | json | only the changed fields with their new values; `thumbnail` = path of the new image, stored when asked (deleted if turned down or withdrawn) |
+| previous | json | the same fields' values when asked |
+| reason | text | why the change is needed |
+| status | varchar(20), default `pending` | `ChangeRequestStatus`: pending, approved, rejected, withdrawn |
+| review_note | text, null | the admin's note (required when turning down) |
+| reviewed_by | FK users, null, null on delete | |
+| reviewed_at | timestamp, null | |
+| created_at, updated_at | timestamps | |
+
+Indexes: `(status, created_at)`, `(course_id, status)`.
+
+### course_reviews
+
+| Column | Type | Notes |
+|---|---|---|
+| id | bigint PK | |
+| course_id | FK courses, cascade on delete | |
+| user_id | FK users, cascade on delete | the student |
+| rating | tinyint unsigned | 1–5 |
+| body | text, null | |
+| instructor_reply | text, null | one public reply |
+| replied_at | timestamp, null | |
+| is_hidden | boolean, default false | hidden by an admin; not counted in the course's rating |
+| created_at, updated_at | timestamps | |
+
+Unique `(course_id, user_id)`; index `(course_id, is_hidden, created_at)`. Approved students review once they've started (self-paced: a lesson done or finished; instructor-led: classes started).
+
+### course_questions
+
+The course's Q&A in the classroom; everyone in the course reads and replies.
+
+| Column | Type | Notes |
+|---|---|---|
+| id | bigint PK | |
+| course_id | FK courses, cascade on delete | |
+| user_id | FK users, cascade on delete | who asked |
+| course_lecture_id | FK course_lectures, null, null on delete | the lesson it is about |
+| title | varchar(200) | |
+| body | text | |
+| replies_count | int unsigned, default 0 | |
+| answered_at | timestamp, null | first reply by the instructor or an admin; cleared if those replies are deleted |
+| last_activity_at | timestamp, null | asked or last replied; list order |
+| created_at, updated_at | timestamps | |
+
+Index `(course_id, last_activity_at)`.
+
+### course_question_replies
+
+| Column | Type | Notes |
+|---|---|---|
+| id | bigint PK | |
+| course_question_id | FK course_questions, cascade on delete | |
+| user_id | FK users, cascade on delete | |
+| body | text | |
+| created_at, updated_at | timestamps | |
+
 ### course_activities
 
 | Column | Type | Notes |
@@ -611,6 +678,10 @@ courses 1─* course_enrollments *─1 users (student)
 course_enrollments 1─* lecture_progress *─1 course_lectures
 courses 1─* course_promo_codes
 courses 1─* course_updates *─1 users (author)
+courses 1─* course_change_requests *─1 users (instructor, reviewer)
+courses 1─* course_reviews *─1 users (student)
+courses 1─* course_questions 1─* course_question_replies *─1 users
+course_questions *─1 course_lectures (optional)
 courses 1─* course_payments *─1 users (student, instructor)
 courses 1─* course_quizzes 1─* quiz_questions 1─* quiz_options
 course_quizzes *─1 course_sections (null = final quiz)

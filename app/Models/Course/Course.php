@@ -2,6 +2,7 @@
 
 namespace App\Models\Course;
 
+use App\Enums\Course\ChangeRequestStatus;
 use App\Enums\Course\CourseDeliveryMode;
 use App\Enums\Course\CourseStatus;
 use App\Enums\Course\EnrollmentStatus;
@@ -29,6 +30,14 @@ use Illuminate\Support\Str;
 ])]
 class Course extends Model
 {
+    /**
+     * Main details an instructor can't change on their own once an admin approved the course; they ask for changes
+     * instead (`CourseChangeRequest`). Everything else (dates, limits, syllabus, quizzes, ...) stays editable.
+     */
+    public const LOCKED_DETAILS = [
+        'delivery_mode', 'title', 'code', 'course_category_id', 'summary', 'description', 'thumbnail', 'is_free', 'fee_amount', 'currency',
+    ];
+
     /** @use HasFactory<CourseFactory> */
     use HasFactory;
 
@@ -59,6 +68,8 @@ class Course extends Model
             'allows_late_joining' => 'boolean',
             'pass_mark' => 'integer',
             'gives_certificates' => 'boolean',
+            'rating_average' => 'decimal:2',
+            'rating_count' => 'integer',
             'approved_at' => 'datetime',
             'content_updated_at' => 'datetime',
         ];
@@ -143,6 +154,24 @@ class Course extends Model
     public function payments(): HasMany
     {
         return $this->hasMany(CoursePayment::class);
+    }
+
+    /**
+     * The course's Q&A.
+     *
+     * @return HasMany<CourseQuestion, $this>
+     */
+    public function questions(): HasMany
+    {
+        return $this->hasMany(CourseQuestion::class);
+    }
+
+    /**
+     * @return HasMany<CourseReview, $this>
+     */
+    public function reviews(): HasMany
+    {
+        return $this->hasMany(CourseReview::class);
     }
 
     /**
@@ -309,6 +338,27 @@ class Course extends Model
     public function thumbnailUrl(): ?string
     {
         return $this->thumbnail ? Storage::disk('public')->url($this->thumbnail) : null;
+    }
+
+    /**
+     * Approved courses keep their main details (see LOCKED_DETAILS) until an admin approves a change.
+     */
+    public function hasLockedDetails(): bool
+    {
+        return $this->approved_at !== null && ! in_array($this->status, [CourseStatus::Draft, CourseStatus::PendingReview], true);
+    }
+
+    /**
+     * @return HasMany<CourseChangeRequest, $this>
+     */
+    public function changeRequests(): HasMany
+    {
+        return $this->hasMany(CourseChangeRequest::class)->latest()->latest('id');
+    }
+
+    public function pendingChangeRequest(): ?CourseChangeRequest
+    {
+        return $this->changeRequests()->where('status', ChangeRequestStatus::Pending)->first();
     }
 
     public function isTaughtBy(?User $user): bool

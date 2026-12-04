@@ -12,6 +12,13 @@
         $canApprove = in_array($status, [\App\Enums\Course\CourseStatus::PendingReview, \App\Enums\Course\CourseStatus::Draft], true);
     @endphp
 
+    @if ($pendingChange)
+        <div class="alert alert-warning d-flex flex-wrap align-items-center justify-content-between gap-2" data-pending-change>
+            <span><i class="bx bx-edit-alt me-1"></i>The instructor asked to change this course's details.</span>
+            <a href="{{ route('admin.course-changes.index') }}" class="btn btn-sm btn-warning">Review the request</a>
+        </div>
+    @endif
+
     <div class="row g-4">
         <div class="col-lg-8">
             <div class="card mb-4">

@@ -57,6 +57,7 @@ class CourseController extends Controller
             'course' => $course->load(['instructor', 'category', 'approvedBy:id,name'])
                 ->loadCount(['enrollments as students_count' => fn ($query) => $query->where('status', EnrollmentStatus::Approved)]),
             'missing' => $readiness->missing($course),
+            'pendingChange' => $course->pendingChangeRequest(),
         ]);
     }
 

@@ -1,4 +1,4 @@
-{{-- Tabs of an existing course in the studio: Details | Syllabus. --}}
+{{-- Tabs of an existing course in the studio. --}}
 <ul class="nav nav-pills post-filters mb-4" aria-label="Course sections">
     <li class="nav-item">
         <a href="{{ route('instructor.courses.edit', $course) }}" @class(['nav-link', 'active' => request()->routeIs('instructor.courses.edit')])>
@@ -20,6 +20,17 @@
             <i class="bi bi-patch-question me-1"></i>Quizzes
         </a>
     </li>
+    @if ($course->isListed())
+        @php($unansweredQuestions = $course->questions()->whereNull('answered_at')->count())
+        <li class="nav-item">
+            <a href="{{ route('classroom.questions.index', $course) }}" class="nav-link">
+                <i class="bi bi-chat-square-text me-1"></i>Q&amp;A
+                @if ($unansweredQuestions > 0)
+                    <span class="badge bg-warning text-dark ms-1" title="Unanswered questions">{{ $unansweredQuestions }}</span>
+                @endif
+            </a>
+        </li>
+    @endif
     <li class="nav-item">
         <a href="{{ route('instructor.courses.updates.index', $course) }}" @class(['nav-link', 'active' => request()->routeIs('instructor.courses.updates.*')])>
             <i class="bi bi-megaphone me-1"></i>Updates

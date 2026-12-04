@@ -38,6 +38,13 @@ enum NotificationKind: string
     case ShareLinkExtensionRequested = 'share_link_extension_requested';
     case CertificateIssued = 'certificate_issued';
     case CourseUpdatePosted = 'course_update_posted';
+    case CourseChangeRequested = 'course_change_requested';
+    case CourseChangeApproved = 'course_change_approved';
+    case CourseChangeRejected = 'course_change_rejected';
+    case CourseReviewed = 'course_reviewed';
+    case ReviewReplied = 'review_replied';
+    case QuestionAsked = 'question_asked';
+    case QuestionAnswered = 'question_answered';
 
     /**
      * Bootstrap Icons name (public site); the admin panel maps it to Boxicons.
@@ -72,6 +79,13 @@ enum NotificationKind: string
             self::ShareLinkExtensionRequested => 'bi-hourglass-split',
             self::CertificateIssued => 'bi-patch-check-fill',
             self::CourseUpdatePosted => 'bi-megaphone',
+            self::CourseChangeRequested => 'bi-pencil-square',
+            self::CourseChangeApproved => 'bi-check2-circle',
+            self::CourseChangeRejected => 'bi-x-octagon',
+            self::CourseReviewed => 'bi-star',
+            self::ReviewReplied => 'bi-reply',
+            self::QuestionAsked => 'bi-question-circle',
+            self::QuestionAnswered => 'bi-chat-left-text',
         };
     }
 
@@ -105,6 +119,13 @@ enum NotificationKind: string
             self::ShareLinkExtensionRequested => 'bx-time-five',
             self::CertificateIssued => 'bx-certification',
             self::CourseUpdatePosted => 'bx-bell',
+            self::CourseChangeRequested => 'bx-edit-alt',
+            self::CourseChangeApproved => 'bx-check-circle',
+            self::CourseChangeRejected => 'bx-x-circle',
+            self::CourseReviewed => 'bx-star',
+            self::ReviewReplied => 'bx-reply',
+            self::QuestionAsked => 'bx-help-circle',
+            self::QuestionAnswered => 'bx-message-detail',
         };
     }
 }

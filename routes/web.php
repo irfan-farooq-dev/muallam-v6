@@ -4,6 +4,7 @@ use App\Http\Controllers\Admin\CategoryController as AdminCategoryController;
 use App\Http\Controllers\Admin\CommentController as AdminCommentController;
 use App\Http\Controllers\Admin\ContactMessageController as AdminContactMessageController;
 use App\Http\Controllers\Admin\CourseCategoryController as AdminCourseCategoryController;
+use App\Http\Controllers\Admin\CourseChangeRequestController as AdminCourseChangeRequestController;
 use App\Http\Controllers\Admin\CourseController as AdminCourseController;
 use App\Http\Controllers\Admin\DashboardController as AdminDashboardController;
 use App\Http\Controllers\Admin\PaymentController as AdminPaymentController;
@@ -22,8 +23,11 @@ use App\Http\Controllers\Course\CertificateController;
 use App\Http\Controllers\Course\ClassroomController;
 use App\Http\Controllers\Course\CourseCatalogController;
 use App\Http\Controllers\Course\CourseCheckoutController;
+use App\Http\Controllers\Course\CourseQuestionController;
+use App\Http\Controllers\Course\CourseReviewController;
 use App\Http\Controllers\Course\EnrollmentController;
 use App\Http\Controllers\Course\InstructorActivityController;
+use App\Http\Controllers\Course\InstructorCourseChangeController;
 use App\Http\Controllers\Course\InstructorCourseController;
 use App\Http\Controllers\Course\InstructorCourseUpdateController;
 use App\Http\Controllers\Course\InstructorPromoCodeController;
@@ -148,6 +152,14 @@ Route::middleware('auth')->group(function () {
 });
 
 Route::middleware(['auth', 'verified'])->group(function () {
+    // Course reviews: students rate, the instructor replies, admins hide.
+    Route::scopeBindings()->controller(CourseReviewController::class)->group(function () {
+        Route::post('courses/{course}/reviews', 'store')->middleware('throttle:10,1')->name('courses.reviews.store');
+        Route::delete('courses/{course}/review', 'destroy')->name('courses.reviews.destroy');
+        Route::post('courses/{course}/reviews/{review}/reply', 'reply')->name('courses.reviews.reply');
+        Route::post('courses/{course}/reviews/{review}/hide', 'hide')->name('courses.reviews.hide');
+    });
+
     // Students: joining courses, "My learning" and the classroom.
     Route::post('courses/{course}/enroll', [EnrollmentController::class, 'store'])->middleware('throttle:10,1')->name('courses.enroll');
     Route::delete('courses/{course}/enrollment', [EnrollmentController::class, 'destroy'])->name('courses.leave');
@@ -172,6 +184,14 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::post('courses/{course}/classroom/{lecture}/complete', 'store')->middleware('throttle:60,1')->name('classroom.lectures.complete');
         Route::delete('courses/{course}/classroom/{lecture}/complete', 'destroy')->middleware('throttle:60,1')->name('classroom.lectures.incomplete');
     });
+    Route::scopeBindings()->controller(CourseQuestionController::class)->group(function () {
+        Route::get('courses/{course}/classroom/questions', 'index')->name('classroom.questions.index');
+        Route::post('courses/{course}/classroom/questions', 'store')->middleware('throttle:10,1')->name('classroom.questions.store');
+        Route::get('courses/{course}/classroom/questions/{question}', 'show')->name('classroom.questions.show');
+        Route::delete('courses/{course}/classroom/questions/{question}', 'destroy')->name('classroom.questions.destroy');
+        Route::post('courses/{course}/classroom/questions/{question}/replies', 'reply')->middleware('throttle:20,1')->name('classroom.questions.reply');
+        Route::delete('courses/{course}/classroom/questions/{question}/replies/{reply}', 'destroyReply')->name('classroom.questions.replies.destroy');
+    });
     Route::get('courses/{course}/classroom/{lecture?}', [ClassroomController::class, 'show'])->scopeBindings()->name('classroom.show');
 
     // Instructor studio: a member's own courses (member area > Teaching).
@@ -195,6 +215,11 @@ Route::middleware(['auth', 'verified'])->group(function () {
             Route::post('courses/{course}/lectures/{lecture}/move', 'moveLecture')->name('courses.lectures.move');
             Route::post('courses/{course}/lectures/{lecture}/materials', 'storeMaterial')->name('courses.materials.store');
             Route::delete('courses/{course}/lectures/{lecture}/materials/{material}', 'destroyMaterial')->name('courses.materials.destroy');
+        });
+        Route::controller(InstructorCourseChangeController::class)->group(function () {
+            Route::get('courses/{course}/changes', 'show')->name('courses.changes');
+            Route::post('courses/{course}/changes', 'store')->middleware('throttle:10,1')->name('courses.changes.store');
+            Route::delete('courses/{course}/changes', 'destroy')->name('courses.changes.destroy');
         });
         Route::scopeBindings()->controller(InstructorCourseUpdateController::class)->group(function () {
             Route::get('courses/{course}/updates', 'index')->name('courses.updates.index');
@@ -305,6 +330,9 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'verified', 'admin']
     Route::post('courses/{course}/send-back', [AdminCourseController::class, 'sendBack'])->name('courses.send-back');
     Route::post('courses/{course}/feature', [AdminCourseController::class, 'feature'])->name('courses.feature');
     Route::post('courses/{course}/archive', [AdminCourseController::class, 'archive'])->name('courses.archive');
+    Route::get('course-changes', [AdminCourseChangeRequestController::class, 'index'])->name('course-changes.index');
+    Route::post('course-changes/{changeRequest}/approve', [AdminCourseChangeRequestController::class, 'approve'])->name('course-changes.approve');
+    Route::post('course-changes/{changeRequest}/reject', [AdminCourseChangeRequestController::class, 'reject'])->name('course-changes.reject');
     Route::get('payments', [AdminPaymentController::class, 'index'])->name('payments.index');
     Route::post('payments/payouts/{instructor}', [AdminPaymentController::class, 'payout'])->name('payments.payout');
     Route::resource('course-categories', AdminCourseCategoryController::class)->except(['show'])->parameters(['course-categories' => 'courseCategory']);

@@ -46,6 +46,8 @@ class SaveCourseRequest extends FormRequest
 
     protected function prepareForValidation(): void
     {
+        $this->keepLockedDetails();
+
         $isFree = $this->boolean('is_free');
         // Self-paced courses have no dates, no class to fill and nothing to join late.
         $isSelfPaced = $this->input('delivery_mode') === CourseDeliveryMode::SelfPaced->value;
@@ -86,23 +88,8 @@ class SaveCourseRequest extends FormRequest
         $course = $this->route('course');
 
         return [
-            'title' => ['required', 'string', 'min:'.self::TITLE_MIN, 'max:'.self::TITLE_MAX],
-            'code' => ['nullable', 'string', 'max:30', 'regex:/^[A-Z0-9][A-Z0-9 ._-]*$/'],
-            // An inactive category is only allowed if the course already uses it (an admin hid it later).
-            'delivery_mode' => ['required', Rule::enum(CourseDeliveryMode::class)],
-            'course_category_id' => ['nullable', 'integer', Rule::exists('course_categories', 'id')->where(
-                fn ($query) => $query->where('is_active', true)->orWhere('id', $course instanceof Course ? $course->course_category_id : 0),
-            )],
-            'summary' => ['nullable', 'string', 'max:'.self::SUMMARY_MAX],
-            'description' => ['nullable', 'string', 'max:'.self::DESCRIPTION_MAX],
-            'thumbnail' => [
-                'nullable', 'file', 'image', 'mimes:jpg,jpeg,png,webp', 'max:'.self::THUMBNAIL_MAX_KILOBYTES,
-                'dimensions:min_width=400,min_height=225,max_width=8000,max_height=8000',
-            ],
+            ...self::detailRules($course instanceof Course ? $course : null, $this->boolean('is_free')),
             'remove_thumbnail' => ['boolean'],
-            'is_free' => ['boolean'],
-            'fee_amount' => [Rule::requiredIf(! $this->boolean('is_free')), 'nullable', 'numeric', 'min:0', 'max:'.self::FEE_MAX],
-            'currency' => ['required', Rule::in(config('muallam.course_currencies'))],
             'payment_instructions' => ['nullable', 'string', 'max:'.self::PAYMENT_INSTRUCTIONS_MAX],
             'min_students' => ['required', 'integer', 'min:1', 'max:'.self::STUDENTS_MAX],
             'max_students' => ['nullable', 'integer', 'gte:min_students', 'max:'.self::STUDENTS_MAX],
@@ -114,6 +101,60 @@ class SaveCourseRequest extends FormRequest
             'is_invite_only' => ['boolean'],
             'join_code' => ['nullable', 'string', 'regex:/^[A-Z0-9]{'.self::JOIN_CODE_MIN.','.self::JOIN_CODE_MAX.'}$/'],
         ];
+    }
+
+    /**
+     * Rules for the main details (also used when asking to change them on an approved course).
+     *
+     * @return array<string, ValidationRule|array<mixed>|string>
+     */
+    public static function detailRules(?Course $course, bool $isFree): array
+    {
+        return [
+            'title' => ['required', 'string', 'min:'.self::TITLE_MIN, 'max:'.self::TITLE_MAX],
+            'code' => ['nullable', 'string', 'max:30', 'regex:/^[A-Z0-9][A-Z0-9 ._-]*$/'],
+            'delivery_mode' => ['required', Rule::enum(CourseDeliveryMode::class)],
+            // An inactive category is only allowed if the course already uses it (an admin hid it later).
+            'course_category_id' => ['nullable', 'integer', Rule::exists('course_categories', 'id')->where(
+                fn ($query) => $query->where('is_active', true)->orWhere('id', $course?->course_category_id ?? 0),
+            )],
+            'summary' => ['nullable', 'string', 'max:'.self::SUMMARY_MAX],
+            'description' => ['nullable', 'string', 'max:'.self::DESCRIPTION_MAX],
+            'thumbnail' => [
+                'nullable', 'file', 'image', 'mimes:jpg,jpeg,png,webp', 'max:'.self::THUMBNAIL_MAX_KILOBYTES,
+                'dimensions:min_width=400,min_height=225,max_width=8000,max_height=8000',
+            ],
+            'is_free' => ['boolean'],
+            'fee_amount' => [Rule::requiredIf(! $isFree), 'nullable', 'numeric', 'min:0', 'max:'.self::FEE_MAX],
+            'currency' => ['required', Rule::in(config('muallam.course_currencies'))],
+        ];
+    }
+
+    /**
+     * On an approved course the instructor can't change the main details here (they ask an admin instead), so the
+     * course's current values are used whatever the form sent. Admins may still change them.
+     */
+    private function keepLockedDetails(): void
+    {
+        $course = $this->route('course');
+
+        if (! $course instanceof Course || ! $course->hasLockedDetails() || $this->user()?->can('editLockedDetails', $course)) {
+            return;
+        }
+
+        $this->files->remove('thumbnail');
+        $this->merge([
+            'delivery_mode' => $course->delivery_mode->value,
+            'title' => $course->title,
+            'code' => $course->code,
+            'course_category_id' => $course->course_category_id,
+            'summary' => $course->summary,
+            'description' => $course->description,
+            'is_free' => $course->is_free ? '1' : '0',
+            'fee_amount' => $course->is_free ? null : $course->fee_amount,
+            'currency' => $course->currency ?? 'PKR',
+            'remove_thumbnail' => '0',
+        ]);
     }
 
     /**

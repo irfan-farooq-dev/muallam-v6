@@ -42,6 +42,9 @@
                     @if ($course->summary)
                         <p class="lead text-secondary">{{ $course->summary }}</p>
                     @endif
+                    @if ($course->rating_count > 0)
+                        <a href="#reviews" class="d-inline-block mb-2 text-reset text-decoration-none"><x-star-rating :value="$course->rating_average" :count="$course->rating_count" /></a>
+                    @endif
 
                     @if ($course->thumbnailUrl())
                         <img src="{{ $course->thumbnailUrl() }}" alt="" class="course-hero-cover my-3">
@@ -151,6 +154,8 @@
                             <a href="{{ route('users.posts', $course->instructor->slug) }}" class="small">Posts by {{ $course->instructor->name }}</a>
                         </div>
                     </div>
+
+                    @include('courses.partials.reviews')
                 </div>
 
                 <aside class="col-lg-4 col-xxl-3 page-sidebar">

@@ -17,12 +17,13 @@
                         with {{ $course->instructor->name }}
                     </div>
                 </div>
-                @if ($canManage)
-                    <div class="d-flex gap-2">
+                <div class="d-flex flex-wrap gap-2">
+                    <a href="{{ route('classroom.questions.index', $course) }}" class="btn btn-sm btn-outline-accent" data-classroom-qa><i class="bi bi-chat-square-text me-1"></i>Q&amp;A</a>
+                    @if ($canManage)
                         <a href="{{ route('instructor.courses.syllabus', $course) }}" class="btn btn-sm btn-outline-accent"><i class="bi bi-list-ol me-1"></i>Edit syllabus</a>
                         <a href="{{ route('instructor.courses.students', $course) }}" class="btn btn-sm btn-outline-accent"><i class="bi bi-people me-1"></i>Students</a>
-                    </div>
-                @endif
+                    @endif
+                </div>
             </div>
 
             <div class="row g-4">
@@ -127,8 +128,15 @@
                     @else
                         <article class="card classroom-lecture">
                             <div class="card-body p-4">
-                                <div class="small text-secondary mb-1">{{ $lecture->section->title }}</div>
-                                <h2 class="h4 mb-3">{{ $lecture->title }}</h2>
+                                <div class="d-flex flex-wrap align-items-start gap-2">
+                                    <div class="me-auto">
+                                        <div class="small text-secondary mb-1">{{ $lecture->section->title }}</div>
+                                        <h2 class="h4 mb-3">{{ $lecture->title }}</h2>
+                                    </div>
+                                    @unless ($canManage)
+                                        <a href="{{ route('classroom.questions.index', [$course, 'lecture' => $lecture->id]) }}#ask" class="btn btn-sm btn-link text-secondary"><i class="bi bi-question-circle me-1"></i>Ask about this lesson</a>
+                                    @endunless
+                                </div>
 
                                 @if ($embedUrl = $lecture->videoEmbedUrl())
                                     <div class="ratio ratio-16x9 mb-4 classroom-video">

@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Enums\Course\ChangeRequestStatus;
 use App\Enums\Course\EnrollmentStatus;
 use App\Enums\Course\SubmissionStatus;
 use App\Enums\NotificationKind;
@@ -13,7 +14,11 @@ use App\Models\Course\Course;
 use App\Models\Course\CourseActivity;
 use App\Models\Course\CourseCategory;
 use App\Models\Course\CourseCertificate;
+use App\Models\Course\CourseChangeRequest;
 use App\Models\Course\CourseEnrollment;
+use App\Models\Course\CourseQuestion;
+use App\Models\Course\CourseQuestionReply;
+use App\Models\Course\CourseReview;
 use App\Models\Post;
 use App\Models\PostShareLink;
 use App\Models\User;
@@ -461,6 +466,116 @@ class Notifier
             "Your certificate for “{$certificate->course_title}” is ready",
             url: $this->path('certificates.show', $certificate),
             extra: ['course_id' => $certificate->course_id, 'certificate_id' => $certificate->getKey()],
+        ));
+    }
+
+    /**
+     * An instructor asked to change the main details of their approved course: the admins hear.
+     */
+    public function courseChangeRequested(CourseChangeRequest $changeRequest): void
+    {
+        $changeRequest->loadMissing(['course', 'user']);
+        $course = $changeRequest->course;
+
+        foreach ($this->admins([$changeRequest->user_id]) as $admin) {
+            $admin->notify(new SiteNotification(
+                NotificationKind::CourseChangeRequested,
+                ($changeRequest->user?->name ?? 'An instructor')." asked to change the details of “{$course->title}”",
+                Str::limit($changeRequest->reason, self::EXCERPT_LENGTH),
+                $this->path('admin.course-changes.index'),
+                ['course_id' => $course->getKey(), 'change_request_id' => $changeRequest->getKey()],
+            ));
+        }
+    }
+
+    /**
+     * An admin applied or turned down a change request: the instructor hears.
+     */
+    public function courseChangeDecided(CourseChangeRequest $changeRequest): void
+    {
+        $changeRequest->loadMissing(['course', 'user']);
+        $isApproved = $changeRequest->status === ChangeRequestStatus::Approved;
+
+        $changeRequest->user?->notify(new SiteNotification(
+            $isApproved ? NotificationKind::CourseChangeApproved : NotificationKind::CourseChangeRejected,
+            $isApproved
+                ? "Your changes to “{$changeRequest->course->title}” were approved"
+                : "Your changes to “{$changeRequest->course->title}” were not approved",
+            $changeRequest->review_note ? Str::limit($changeRequest->review_note, self::EXCERPT_LENGTH) : null,
+            $this->path('instructor.courses.changes', $changeRequest->course),
+            ['course_id' => $changeRequest->course_id, 'change_request_id' => $changeRequest->getKey()],
+        ));
+    }
+
+    /**
+     * A student rated the course: the instructor hears (only for new reviews, not edits).
+     */
+    public function courseReviewed(CourseReview $review): void
+    {
+        $review->loadMissing(['user', 'course.instructor']);
+        $course = $review->course;
+
+        $course->instructor?->notify(new SiteNotification(
+            NotificationKind::CourseReviewed,
+            "{$review->user->name} rated “{$course->title}” {$review->rating} out of 5",
+            $review->body ? Str::limit($review->body, self::EXCERPT_LENGTH) : null,
+            $this->path('courses.show', $course).'#reviews',
+            ['course_id' => $course->getKey(), 'review_id' => $review->getKey()],
+        ));
+    }
+
+    public function reviewReplied(CourseReview $review): void
+    {
+        $review->loadMissing(['user', 'course']);
+
+        $review->user?->notify(new SiteNotification(
+            NotificationKind::ReviewReplied,
+            "The instructor replied to your review of “{$review->course->title}”",
+            Str::limit((string) $review->instructor_reply, self::EXCERPT_LENGTH),
+            $this->path('courses.show', $review->course).'#reviews',
+            ['course_id' => $review->course_id, 'review_id' => $review->getKey()],
+        ));
+    }
+
+    /**
+     * A student asked a question in the course's Q&A: the instructor hears.
+     */
+    public function questionAsked(CourseQuestion $question): void
+    {
+        $question->loadMissing(['user', 'course.instructor']);
+        $course = $question->course;
+
+        if ($course->instructor === null || $course->instructor->is($question->user)) {
+            return;
+        }
+
+        $course->instructor->notify(new SiteNotification(
+            NotificationKind::QuestionAsked,
+            "{$question->user->name} asked a question in “{$course->title}”: {$question->title}",
+            Str::limit($question->body, self::EXCERPT_LENGTH),
+            $this->path('classroom.questions.show', [$course, $question]),
+            ['course_id' => $course->getKey(), 'question_id' => $question->getKey()],
+        ));
+    }
+
+    /**
+     * Someone replied to a question: the student who asked hears (unless they replied themselves).
+     */
+    public function questionAnswered(CourseQuestionReply $reply): void
+    {
+        $reply->loadMissing(['user', 'question.user', 'question.course']);
+        $question = $reply->question;
+
+        if ($question->user === null || $question->user->is($reply->user)) {
+            return;
+        }
+
+        $question->user->notify(new SiteNotification(
+            NotificationKind::QuestionAnswered,
+            "{$reply->user->name} replied to your question “{$question->title}”",
+            Str::limit($reply->body, self::EXCERPT_LENGTH),
+            $this->path('classroom.questions.show', [$question->course, $question]).'#reply-'.$reply->getKey(),
+            ['course_id' => $question->course_id, 'question_id' => $question->getKey()],
         ));
     }
 
