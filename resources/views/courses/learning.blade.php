@@ -83,7 +83,14 @@
                                         <div class="small text-secondary mt-1"><i class="bi bi-chat-left-text me-1"></i>{{ $enrollment->note }}</div>
                                     @endif
                                 </div>
-                                <x-course-status-badge :course="$course" />
+                                @if ($enrollment->isCompleted())
+                                    <span class="badge bg-label-success"><i class="bi bi-trophy me-1"></i>Finished</span>
+                                @else
+                                    <x-course-status-badge :course="$course" />
+                                @endif
+                                @if ($enrollment->certificate && ! $enrollment->certificate->isRevoked())
+                                    <a href="{{ route('certificates.show', $enrollment->certificate->code) }}" class="btn btn-sm btn-outline-accent"><i class="bi bi-patch-check me-1"></i>Certificate</a>
+                                @endif
                                 @if ($enrollment->status === \App\Enums\Course\EnrollmentStatus::Approved)
                                     @if ($course->isSelfPaced() && $enrollment->last_lecture_id)
                                         <a href="{{ route('classroom.show', $course) }}" class="btn btn-sm btn-accent"><i class="bi bi-play-fill me-1"></i>Continue</a>

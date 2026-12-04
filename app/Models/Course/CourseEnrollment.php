@@ -11,6 +11,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 /**
  * A student's place in a course. One per student per course.
@@ -30,8 +31,10 @@ class CourseEnrollment extends Model
         return [
             'status' => EnrollmentStatus::class,
             'fee_paid' => 'decimal:2',
+            'amount_due' => 'decimal:2',
             'approved_at' => 'datetime',
             'last_studied_at' => 'datetime',
+            'completed_at' => 'datetime',
         ];
     }
 
@@ -43,6 +46,37 @@ class CourseEnrollment extends Model
     public function progress(): HasMany
     {
         return $this->hasMany(LectureProgress::class);
+    }
+
+    /**
+     * @return HasMany<QuizAttempt, $this>
+     */
+    public function quizAttempts(): HasMany
+    {
+        return $this->hasMany(QuizAttempt::class);
+    }
+
+    /**
+     * @return HasOne<CourseCertificate, $this>
+     */
+    public function certificate(): HasOne
+    {
+        return $this->hasOne(CourseCertificate::class);
+    }
+
+    public function isCompleted(): bool
+    {
+        return $this->completed_at !== null;
+    }
+
+    /**
+     * The promo code a manual (bank transfer) request used.
+     *
+     * @return BelongsTo<CoursePromoCode, $this>
+     */
+    public function promoCode(): BelongsTo
+    {
+        return $this->belongsTo(CoursePromoCode::class, 'course_promo_code_id');
     }
 
     /**

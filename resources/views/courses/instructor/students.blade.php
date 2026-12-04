@@ -69,7 +69,7 @@
                             </button>
                         </form>
                     @elseif ($status === \App\Enums\Course\CourseStatus::InProgress)
-                        <form method="POST" action="{{ route('instructor.courses.complete', $course) }}" data-confirm="Mark the course as completed?">
+                        <form method="POST" action="{{ route('instructor.courses.complete', $course) }}" data-confirm="Mark the course as completed?{{ $course->gives_certificates ? ' Students who passed the required quizzes get their certificates.' : '' }}">
                             @csrf
                             <button type="submit" class="btn btn-outline-accent"><i class="bi bi-flag me-1"></i>Mark as completed</button>
                         </form>
@@ -193,6 +193,7 @@
                             <th>Email</th>
                             <th>Enrolled</th>
                             <th>Progress</th>
+                            <th>Finished</th>
                             @unless ($course->is_free)
                                 <th class="text-end">Paid</th>
                             @endunless
@@ -218,6 +219,43 @@
                                         @endif
                                     @else
                                         <span class="text-secondary">—</span>
+                                    @endif
+                                </td>
+                                <td class="small" style="min-width: 190px" data-completion="{{ $enrollment->id }}">
+                                    @php($needs = $requirements[$enrollment->id] ?? null)
+                                    @php($certificate = $enrollment->certificate)
+                                    @if ($enrollment->completed_at)
+                                        <div class="text-success"><i class="bi bi-trophy-fill me-1"></i><x-local-time :at="$enrollment->completed_at" format="date" /></div>
+                                        @if ($certificate && ! $certificate->isRevoked())
+                                            <a href="{{ route('certificates.show', $certificate->code) }}" class="d-block">Certificate {{ $certificate->code }}</a>
+                                        @endif
+                                    @else
+                                        @if ($certificate?->isRevoked())
+                                            <div class="text-danger">Certificate withdrawn</div>
+                                        @endif
+                                        @if ($needs && $needs['quizzes_required'])
+                                            <div class="text-secondary">{{ $needs['quizzes_passed'] }}/{{ $needs['quizzes_required'] }} required quizzes passed</div>
+                                        @endif
+                                    @endif
+                                    @if ($canChange)
+                                        @if ($enrollment->completed_at)
+                                            <div x-data="{ open: false }">
+                                                <button type="button" class="btn btn-link btn-sm text-danger p-0" @click="open = !open">Withdraw</button>
+                                                <form method="POST" action="{{ route('instructor.courses.students.withdraw', [$course, $enrollment]) }}" class="mt-1" x-show="open" x-cloak
+                                                      data-confirm="Take back {{ $enrollment->user->name }}'s completion? Their certificate will show as no longer valid.">
+                                                    @csrf
+                                                    @method('DELETE')
+                                                    <input type="text" name="reason" maxlength="500" class="form-control form-control-sm mb-1" placeholder="Reason (optional, shown on the check page)" aria-label="Reason for withdrawing">
+                                                    <button type="submit" class="btn btn-sm btn-outline-danger">Withdraw</button>
+                                                </form>
+                                            </div>
+                                        @else
+                                            <form method="POST" action="{{ route('instructor.courses.students.complete', [$course, $enrollment]) }}"
+                                                  data-confirm="Mark {{ $enrollment->user->name }} as having finished the course?{{ $course->gives_certificates ? ' They get a certificate.' : '' }}" data-confirm-tone="primary">
+                                                @csrf
+                                                <button type="submit" class="btn btn-link btn-sm p-0">{{ $course->gives_certificates ? ($certificate ? 'Issue the certificate again' : 'Mark as finished and issue a certificate') : 'Mark as finished' }}</button>
+                                            </form>
+                                        @endif
                                     @endif
                                 </td>
                                 @unless ($course->is_free)

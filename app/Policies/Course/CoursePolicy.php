@@ -70,6 +70,19 @@ class CoursePolicy
     }
 
     /**
+     * Paying by card (or with a promo code that makes it free): like joining, but a student whose manual request is
+     * still waiting may pay by card instead.
+     */
+    public function payByCard(User $user, Course $course): bool
+    {
+        return ! $course->is_free
+            && $course->acceptsEnrollments()
+            && ! $course->isTaughtBy($user)
+            && ! $course->isEnrolledBy($user)
+            && ! $course->isFull();
+    }
+
+    /**
      * Leaving a course (or withdrawing a request) while it isn't finished.
      */
     public function leave(User $user, Course $course): bool

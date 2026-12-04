@@ -6,6 +6,7 @@ use App\Http\Controllers\Admin\ContactMessageController as AdminContactMessageCo
 use App\Http\Controllers\Admin\CourseCategoryController as AdminCourseCategoryController;
 use App\Http\Controllers\Admin\CourseController as AdminCourseController;
 use App\Http\Controllers\Admin\DashboardController as AdminDashboardController;
+use App\Http\Controllers\Admin\PaymentController as AdminPaymentController;
 use App\Http\Controllers\Admin\PostController as AdminPostController;
 use App\Http\Controllers\Admin\PostViewController as AdminPostViewController;
 use App\Http\Controllers\Admin\UserController as AdminUserController;
@@ -17,16 +18,23 @@ use App\Http\Controllers\Auth\PasswordResetLinkController;
 use App\Http\Controllers\Auth\RegisterController;
 use App\Http\Controllers\CategoryController;
 use App\Http\Controllers\ContactController;
+use App\Http\Controllers\Course\CertificateController;
 use App\Http\Controllers\Course\ClassroomController;
 use App\Http\Controllers\Course\CourseCatalogController;
+use App\Http\Controllers\Course\CourseCheckoutController;
 use App\Http\Controllers\Course\EnrollmentController;
 use App\Http\Controllers\Course\InstructorActivityController;
 use App\Http\Controllers\Course\InstructorCourseController;
+use App\Http\Controllers\Course\InstructorCourseUpdateController;
+use App\Http\Controllers\Course\InstructorPromoCodeController;
+use App\Http\Controllers\Course\InstructorQuizController;
+use App\Http\Controllers\Course\InstructorQuizQuestionController;
 use App\Http\Controllers\Course\InstructorStudentsController;
 use App\Http\Controllers\Course\InstructorSyllabusController;
 use App\Http\Controllers\Course\LectureProgressController;
 use App\Http\Controllers\Course\MaterialDownloadController;
 use App\Http\Controllers\Course\StudentActivityController;
+use App\Http\Controllers\Course\StudentQuizController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\HomeController;
 use App\Http\Controllers\NotificationController;
@@ -50,6 +58,7 @@ use App\Http\Controllers\Profile\SlugController;
 use App\Http\Controllers\Profile\ThemeController;
 use App\Http\Controllers\SearchController;
 use App\Http\Controllers\SeoController;
+use App\Http\Controllers\StripeWebhookController;
 use App\Http\Controllers\UserBioController;
 use App\Http\Middleware\DecodeEncodedFormFields;
 use App\Models\Category;
@@ -69,6 +78,15 @@ Route::get('robots.txt', [SeoController::class, 'robots'])->name('robots');
 Route::get('categories', [CategoryController::class, 'index'])->name('categories.index');
 Route::get('courses', [CourseCatalogController::class, 'index'])->name('courses.index');
 Route::get('courses/{course}', [CourseCatalogController::class, 'show'])->name('courses.show');
+Route::get('courses/{course}/promo', [CourseCheckoutController::class, 'quote'])->middleware('throttle:30,1')->name('courses.promo');
+
+// Anyone can check a course certificate by its code, and download it.
+Route::get('certificates', [CertificateController::class, 'lookup'])->middleware('throttle:30,1')->name('certificates.lookup');
+Route::get('certificates/{code}', [CertificateController::class, 'show'])->middleware('throttle:60,1')->name('certificates.show');
+Route::get('certificates/{code}/pdf', [CertificateController::class, 'download'])->middleware('throttle:30,1')->name('certificates.download');
+
+// Stripe's calls about card payments (signature checked in the controller; no CSRF token).
+Route::post('stripe/webhook', StripeWebhookController::class)->name('stripe.webhook');
 Route::get('courses/{course}/lectures/{lecture}/materials/{material}', MaterialDownloadController::class)
     ->scopeBindings()->middleware('throttle:60,1')->name('courses.materials.download');
 Route::get('category/{category}', [CategoryController::class, 'show'])->name('categories.show')
@@ -133,12 +151,22 @@ Route::middleware(['auth', 'verified'])->group(function () {
     // Students: joining courses, "My learning" and the classroom.
     Route::post('courses/{course}/enroll', [EnrollmentController::class, 'store'])->middleware('throttle:10,1')->name('courses.enroll');
     Route::delete('courses/{course}/enrollment', [EnrollmentController::class, 'destroy'])->name('courses.leave');
+    Route::controller(CourseCheckoutController::class)->group(function () {
+        Route::post('courses/{course}/checkout', 'checkout')->middleware('throttle:10,1')->name('courses.checkout');
+        Route::get('courses/{course}/checkout/success', 'success')->name('courses.checkout.success');
+        Route::get('courses/{course}/checkout/cancel', 'cancel')->name('courses.checkout.cancel');
+    });
     Route::get('my/learning', [ClassroomController::class, 'index'])->name('learning.index');
     Route::scopeBindings()->controller(StudentActivityController::class)->group(function () {
         Route::get('courses/{course}/classroom/activities/{activity}', 'show')->name('classroom.activities.show');
         Route::post('courses/{course}/classroom/activities/{activity}/submission', 'submit')->middleware('throttle:20,1')->name('classroom.activities.submit');
         Route::get('courses/{course}/classroom/activities/{activity}/attachment', 'attachment')->name('classroom.activities.attachment');
         Route::get('courses/{course}/classroom/activities/{activity}/submissions/{submission}/file', 'submissionFile')->name('classroom.activities.submission-file');
+    });
+    Route::scopeBindings()->controller(StudentQuizController::class)->group(function () {
+        Route::get('courses/{course}/classroom/quizzes/{quiz}', 'show')->name('classroom.quizzes.show');
+        Route::post('courses/{course}/classroom/quizzes/{quiz}/start', 'start')->middleware('throttle:20,1')->name('classroom.quizzes.start');
+        Route::post('courses/{course}/classroom/quizzes/{quiz}/attempts/{attempt}', 'submit')->middleware('throttle:20,1')->name('classroom.quizzes.submit');
     });
     Route::scopeBindings()->controller(LectureProgressController::class)->group(function () {
         Route::post('courses/{course}/classroom/{lecture}/complete', 'store')->middleware('throttle:60,1')->name('classroom.lectures.complete');
@@ -168,14 +196,43 @@ Route::middleware(['auth', 'verified'])->group(function () {
             Route::post('courses/{course}/lectures/{lecture}/materials', 'storeMaterial')->name('courses.materials.store');
             Route::delete('courses/{course}/lectures/{lecture}/materials/{material}', 'destroyMaterial')->name('courses.materials.destroy');
         });
+        Route::scopeBindings()->controller(InstructorCourseUpdateController::class)->group(function () {
+            Route::get('courses/{course}/updates', 'index')->name('courses.updates.index');
+            Route::post('courses/{course}/updates', 'store')->middleware('throttle:20,1')->name('courses.updates.store');
+            Route::put('courses/{course}/updates/{update}', 'update')->name('courses.updates.update');
+            Route::delete('courses/{course}/updates/{update}', 'destroy')->name('courses.updates.destroy');
+        });
         Route::scopeBindings()->controller(InstructorStudentsController::class)->group(function () {
             Route::get('courses/{course}/students', 'index')->name('courses.students');
             Route::post('courses/{course}/students/{enrollment}/approve', 'approve')->name('courses.students.approve');
             Route::post('courses/{course}/students/{enrollment}/reject', 'reject')->name('courses.students.reject');
             Route::get('courses/{course}/students/{enrollment}/receipt', 'proof')->name('courses.students.proof');
+            Route::post('courses/{course}/students/{enrollment}/completion', 'markCompleted')->name('courses.students.complete');
+            Route::delete('courses/{course}/students/{enrollment}/completion', 'withdrawCompletion')->name('courses.students.withdraw');
             Route::post('courses/{course}/start', 'start')->name('courses.start');
             Route::post('courses/{course}/complete', 'complete')->name('courses.complete');
             Route::post('courses/{course}/cancel', 'cancel')->name('courses.cancel');
+        });
+        Route::scopeBindings()->controller(InstructorQuizController::class)->group(function () {
+            Route::get('courses/{course}/quizzes', 'index')->name('courses.quizzes.index');
+            Route::get('courses/{course}/quizzes/create', 'create')->name('courses.quizzes.create');
+            Route::post('courses/{course}/quizzes', 'store')->name('courses.quizzes.store');
+            Route::get('courses/{course}/quizzes/{quiz}/edit', 'edit')->name('courses.quizzes.edit');
+            Route::put('courses/{course}/quizzes/{quiz}', 'update')->name('courses.quizzes.update');
+            Route::delete('courses/{course}/quizzes/{quiz}', 'destroy')->name('courses.quizzes.destroy');
+            Route::get('courses/{course}/quizzes/{quiz}/results', 'results')->name('courses.quizzes.results');
+        });
+        Route::scopeBindings()->controller(InstructorQuizQuestionController::class)->group(function () {
+            Route::post('courses/{course}/quizzes/{quiz}/questions', 'store')->name('courses.quizzes.questions.store');
+            Route::put('courses/{course}/quizzes/{quiz}/questions/{question}', 'update')->name('courses.quizzes.questions.update');
+            Route::delete('courses/{course}/quizzes/{quiz}/questions/{question}', 'destroy')->name('courses.quizzes.questions.destroy');
+            Route::post('courses/{course}/quizzes/{quiz}/questions/{question}/move', 'move')->name('courses.quizzes.questions.move');
+        });
+        Route::scopeBindings()->controller(InstructorPromoCodeController::class)->group(function () {
+            Route::get('courses/{course}/promo-codes', 'index')->name('courses.promo-codes.index');
+            Route::post('courses/{course}/promo-codes', 'store')->name('courses.promo-codes.store');
+            Route::post('courses/{course}/promo-codes/{promoCode}/toggle', 'toggle')->name('courses.promo-codes.toggle');
+            Route::delete('courses/{course}/promo-codes/{promoCode}', 'destroy')->name('courses.promo-codes.destroy');
         });
         Route::scopeBindings()->controller(InstructorActivityController::class)->group(function () {
             Route::get('courses/{course}/activities', 'index')->name('courses.activities.index');
@@ -248,6 +305,8 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'verified', 'admin']
     Route::post('courses/{course}/send-back', [AdminCourseController::class, 'sendBack'])->name('courses.send-back');
     Route::post('courses/{course}/feature', [AdminCourseController::class, 'feature'])->name('courses.feature');
     Route::post('courses/{course}/archive', [AdminCourseController::class, 'archive'])->name('courses.archive');
+    Route::get('payments', [AdminPaymentController::class, 'index'])->name('payments.index');
+    Route::post('payments/payouts/{instructor}', [AdminPaymentController::class, 'payout'])->name('payments.payout');
     Route::resource('course-categories', AdminCourseCategoryController::class)->except(['show'])->parameters(['course-categories' => 'courseCategory']);
     Route::post('course-categories/{courseCategory}/approve', [AdminCourseCategoryController::class, 'approve'])->name('course-categories.approve');
     Route::post('course-categories/{courseCategory}/move', [AdminCourseCategoryController::class, 'move'])->name('course-categories.move');

@@ -7,7 +7,9 @@ use App\Enums\Course\EnrollmentStatus;
 use App\Http\Controllers\Controller;
 use App\Models\Course\Course;
 use App\Models\Course\CourseCategory;
+use App\Services\Course\CoursePricing;
 use App\Services\Course\CourseProgress;
+use App\Services\Payments\StripeCheckout;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -19,6 +21,8 @@ use Illuminate\View\View;
 class CourseCatalogController extends Controller
 {
     private const PER_PAGE = 12;
+
+    private const UPDATES_SHOWN = 5;
 
     public function index(Request $request): View
     {
@@ -57,7 +61,7 @@ class CourseCatalogController extends Controller
         ]);
     }
 
-    public function show(Request $request, Course $course, CourseProgress $progress): View
+    public function show(Request $request, Course $course, CourseProgress $progress, CoursePricing $pricing, StripeCheckout $stripe): View
     {
         // Not listed (draft, waiting, cancelled, archived): "not found" for everyone but its instructor and admins.
         abort_unless(Gate::allows('view', $course), 404);
@@ -70,6 +74,10 @@ class CourseCatalogController extends Controller
             'canManage' => $request->user()?->can('manage', $course) ?? false,
             'enrollment' => $enrollment,
             'progressSummary' => $enrollment?->status === EnrollmentStatus::Approved ? $progress->summary($enrollment) : null,
+            // The price with a promo code from the link (?promo=CODE) or a sale running now.
+            'quote' => $pricing->quote($course, (string) $request->old('promo_code', $request->query('promo', ''))),
+            'cardPayments' => $stripe->isConfigured(),
+            'updates' => $course->updates()->limit(self::UPDATES_SHOWN)->get(),
         ]);
     }
 }

@@ -53,7 +53,7 @@
                     @endforeach
                     <button type="button" class="btn btn-sm btn-outline-accent" @click="editing = !editing" aria-label="Edit section {{ $section->title }}"><i class="bi bi-pencil"></i></button>
                     <form method="POST" action="{{ route('instructor.courses.sections.destroy', [$course, $section]) }}" class="d-inline"
-                          data-confirm="{{ 'Delete the section "'.$section->title.'" with its '.$section->lectures->count().' lectures and their files?' }}">
+                          data-confirm="{{ 'Delete the section "'.$section->title.'" with its '.$section->lectures->count().' lectures, their files and quizzes?' }}">
                         @csrf
                         @method('DELETE')
                         <button type="submit" class="btn btn-sm btn-outline-danger" aria-label="Delete section {{ $section->title }}"><i class="bi bi-trash"></i></button>

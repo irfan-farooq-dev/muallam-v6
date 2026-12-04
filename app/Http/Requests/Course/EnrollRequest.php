@@ -45,6 +45,7 @@ class EnrollRequest extends FormRequest
                 },
             ],
             'payment_reference' => ['nullable', 'string', 'max:255'],
+            'promo_code' => ['nullable', 'string', 'max:30'],
             'payment_proof' => ['nullable', 'file', 'mimes:jpg,jpeg,png,webp,pdf', 'max:'.self::PROOF_MAX_KILOBYTES],
         ];
     }

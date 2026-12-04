@@ -290,11 +290,14 @@ Seeded (`CourseCategorySeeder`, run by `site:deploy`, creates only missing ones,
 | end_date | date, null | shown with the start date; not before it |
 | allows_late_joining | boolean, default false | students may still enrol once classes have started (`in_progress`) |
 | join_code | varchar(12), null | set = invite only: left out of the public course list (page still opens, noindex), and enrolling needs this code (4–12 upper-case letters/digits); the join link `/courses/{slug}?code=…` fills it in |
+| pass_mark | tinyint unsigned, default 60 | percent needed to pass this course's quizzes (1–100) |
+| gives_certificates | boolean, default true | students who finish get a certificate |
 | status | varchar(20), default `draft` | `CourseStatus`: draft, pending_review, enrolling, in_progress, completed, cancelled, archived |
 | is_featured | boolean, default false | set by admins |
 | review_note | text, null | admin's reason when sending a course back |
 | approved_at | timestamp, null | |
 | approved_by | FK users, null, null on delete | |
+| content_updated_at | timestamp, null | set when sections, lessons, materials, quizzes, questions or activities are added, changed or removed; shown as "Last updated" on self-paced course pages |
 | created_at, updated_at | timestamps | |
 
 Index: `(status, start_date)`. Listed publicly: status in enrolling, in_progress, completed, and no `join_code`.
@@ -357,13 +360,16 @@ Index: `(course_section_id, sort_order)`.
 | status | varchar(20), default `pending` | `EnrollmentStatus`: pending, approved, rejected, dropped, cancelled |
 | fee_paid | decimal(10,2), default 0 | |
 | currency | char(3), null | |
-| payment_reference | varchar(255), null | entered by hand until payments exist |
+| course_promo_code_id | FK course_promo_codes, null, null on delete | promo code used on a manual request (or a card payment) |
+| amount_due | decimal(10,2), null | what a manual request was asked to pay after the promo code; approval copies it into `fee_paid` |
+| payment_reference | varchar(255), null | entered by hand for manual payments; "Paid by card" for Stripe |
 | payment_proof_path | varchar(500), null | private disk; hidden from JSON |
 | note | text, null | e.g. reason for rejection |
 | approved_at | timestamp, null | |
 | approved_by | FK users, null, null on delete | instructor or admin |
 | last_lecture_id | FK course_lectures, null, null on delete | the lesson the student opened last ("Continue") |
 | last_studied_at | timestamp, null | when they last opened a lesson |
+| completed_at | timestamp, null | when the student finished: self-paced, every lesson done and required quizzes passed; instructor-led, required quizzes passed when the instructor marks the course completed; or set by the instructor |
 | created_at, updated_at | timestamps | |
 
 Unique `(course_id, user_id)`; index `(user_id, status)`.
@@ -381,6 +387,154 @@ One row per lesson a student marked as done. Deleting a lecture or an enrolment 
 | created_at, updated_at | timestamps | |
 
 Unique `(course_enrollment_id, course_lecture_id)`.
+
+### course_promo_codes
+
+Discount codes an instructor makes for a paid course. Matched in upper case; shared as `/courses/{slug}?promo=CODE`.
+
+| Column | Type | Notes |
+|---|---|---|
+| id | bigint PK | |
+| course_id | FK courses, cascade on delete | |
+| code | varchar(30) | upper-case letters, digits, - and _ |
+| discount_type | varchar(10), default `percent` | `PromoDiscountType`: percent, amount |
+| discount_value | decimal(10,2) | percent (up to 100; 100 = free) or an amount in the course currency (up to the fee) |
+| max_uses | int unsigned, null | null = no limit |
+| used_count | int unsigned, default 0 | counted when a card payment is confirmed or a manual request is approved |
+| is_public | boolean, default false | a sale: applied for every visitor without typing the code |
+| is_active | boolean, default true | switched off by the instructor (used codes can't be deleted) |
+| starts_at, expires_at | timestamp, null | UTC |
+| created_at, updated_at | timestamps | |
+
+Unique `(course_id, code)`.
+
+### course_payments
+
+Card payments through Stripe Checkout, paid into Muallam's account; instructors' shares are paid out by hand (Admin > Payments). Rows keep copies of the title and amounts, so they survive deleted courses or members.
+
+| Column | Type | Notes |
+|---|---|---|
+| id | bigint PK | |
+| course_id | FK courses, null, null on delete | |
+| user_id | FK users, null, null on delete | the student |
+| instructor_id | FK users, null, null on delete | who is owed the share |
+| course_enrollment_id | FK course_enrollments, null, null on delete | set when paid |
+| course_promo_code_id | FK course_promo_codes, null, null on delete | |
+| course_title | varchar(200) | copy at payment time |
+| promo_code | varchar(30), null | copy |
+| provider | varchar(20), default `stripe` | |
+| provider_session_id | varchar(255), null, unique | Stripe Checkout Session id |
+| provider_payment_id | varchar(255), null | Stripe PaymentIntent id |
+| status | varchar(20), default `pending` | `PaymentStatus`: pending, paid, failed, expired, refunded |
+| currency | char(3) | |
+| list_amount, discount_amount, amount | decimal(10,2) | fee, promo discount, charged |
+| commission_percent | decimal(5,2) | `MUALLAM_COURSE_COMMISSION_PERCENT` at the time |
+| platform_fee, instructor_amount | decimal(10,2) | Muallam's commission and the instructor's share of `amount` |
+| paid_at | timestamp, null | |
+| paid_out_at | timestamp, null | when an admin recorded paying the instructor |
+| created_at, updated_at | timestamps | |
+
+Indexes: `(status, paid_at)`, `(instructor_id, status)`.
+
+### course_quizzes
+
+Quizzes in a section, or the course's one final quiz (`course_section_id` null). Students see published ones only.
+
+| Column | Type | Notes |
+|---|---|---|
+| id | bigint PK | |
+| course_id | FK courses, cascade on delete | |
+| course_section_id | FK course_sections, null, cascade on delete | null = the final quiz (one per course, checked in PHP) |
+| title | varchar(255) | |
+| description | text, null | |
+| is_required | boolean, default true | required quizzes count towards completion (phase D) |
+| is_published | boolean, default false | needs at least one question; deleting the last question unpublishes |
+| time_limit_minutes | smallint unsigned, null | null = no limit; checked on the server with 2 minutes' grace |
+| max_attempts | tinyint unsigned, null | null = unlimited |
+| shuffle_questions | boolean, default false | fixed order per attempt |
+| sort_order | int unsigned, default 0 | |
+| created_at, updated_at | timestamps | |
+
+Index: `(course_id, sort_order)`.
+
+### quiz_questions
+
+| Column | Type | Notes |
+|---|---|---|
+| id | bigint PK | |
+| course_quiz_id | FK course_quizzes, cascade on delete | |
+| type | varchar(20), default `single` | `QuestionType`: single (one right answer), multiple (tick all that apply) |
+| prompt | text | |
+| explanation | text, null | shown after submitting |
+| points | tinyint unsigned, default 1 | all or nothing: full points only for exactly the right options |
+| sort_order | int unsigned, default 0 | |
+| created_at, updated_at | timestamps | |
+
+Index: `(course_quiz_id, sort_order)`.
+
+### quiz_options
+
+| Column | Type | Notes |
+|---|---|---|
+| id | bigint PK | |
+| quiz_question_id | FK quiz_questions, cascade on delete | |
+| text | varchar(500) | |
+| is_correct | boolean, default false | hidden from JSON; never sent to the page before submitting |
+| sort_order | int unsigned, default 0 | |
+| created_at, updated_at | timestamps | |
+
+### quiz_attempts
+
+| Column | Type | Notes |
+|---|---|---|
+| id | bigint PK | |
+| course_quiz_id | FK course_quizzes, cascade on delete | |
+| course_enrollment_id | FK course_enrollments, cascade on delete | |
+| answers | json, null | `{question_id: [option_id, ...]}` |
+| score, max_score | decimal(7,2), null | set on submit |
+| percent | tinyint unsigned, null | |
+| passed | boolean, null | |
+| pass_mark | tinyint unsigned, null | copy of the course's pass mark at submit time |
+| started_at | timestamp | |
+| submitted_at | timestamp, null | null = in progress |
+| created_at, updated_at | timestamps | |
+
+Index: `(course_quiz_id, course_enrollment_id)`.
+
+### course_certificates
+
+One per finished enrolment (when the course gives certificates). Names and title are copied at issue time, so the public check page `/certificates/{code}` keeps working after renames or deletions. The PDF is drawn on request (FPDF), not stored.
+
+| Column | Type | Notes |
+|---|---|---|
+| id | bigint PK | |
+| code | varchar(20), unique | e.g. `K7QM-4XPA-R2TB` (no 0/O, 1/I/L); printed on the certificate |
+| course_enrollment_id | FK course_enrollments, null, unique, null on delete | |
+| course_id | FK courses, null, null on delete | |
+| user_id | FK users, null, null on delete | the student |
+| student_name, course_title | varchar(255) | copies |
+| instructor_name | varchar(255), null | copy |
+| delivery_mode | varchar(20) | `CourseDeliveryMode` copy |
+| issued_at | timestamp | |
+| issued_by | FK users, null, null on delete | null = issued automatically |
+| revoked_at | timestamp, null | withdrawn by the instructor; the check page says it is no longer valid and the PDF is gone; issuing again clears it (same code) |
+| revoked_reason | varchar(500), null | shown on the check page |
+| created_at, updated_at | timestamps | |
+
+### course_updates
+
+"What's new" notes from the instructor, shown on the course page (latest 5) and in the classroom (latest 3). Posting one can notify the approved students.
+
+| Column | Type | Notes |
+|---|---|---|
+| id | bigint PK | |
+| course_id | FK courses, cascade on delete | |
+| user_id | FK users, null, null on delete | who posted it |
+| title | varchar(150) | |
+| body | text | plain text, line breaks kept |
+| created_at, updated_at | timestamps | |
+
+Index: `(course_id, created_at)`.
 
 ### course_activities
 
@@ -455,6 +609,13 @@ courses 1─* course_sections 1─* course_lectures 1─* lecture_materials
 course_lectures *─1 posts (optional)
 courses 1─* course_enrollments *─1 users (student)
 course_enrollments 1─* lecture_progress *─1 course_lectures
+courses 1─* course_promo_codes
+courses 1─* course_updates *─1 users (author)
+courses 1─* course_payments *─1 users (student, instructor)
+courses 1─* course_quizzes 1─* quiz_questions 1─* quiz_options
+course_quizzes *─1 course_sections (null = final quiz)
+course_quizzes 1─* quiz_attempts *─1 course_enrollments
+course_enrollments 1─1 course_certificates (optional)
 courses 1─* course_activities 1─* activity_submissions *─1 users (student)
 course_activities *─1 course_sections, posts (optional)
 ```

@@ -12,6 +12,9 @@
     };
     // A self-paced course has no start: while it takes students it is simply open.
     $isOpenSelfPaced = $course->isSelfPaced() && in_array($course->status, [\App\Enums\Course\CourseStatus::Enrolling, \App\Enums\Course\CourseStatus::InProgress], true);
-    $tone = $isOpenSelfPaced ? 'success' : $tone;
+    // "Completed" on a self-paced course means its instructor closed it to new students.
+    $isClosedSelfPaced = $course->isSelfPaced() && $course->status === \App\Enums\Course\CourseStatus::Completed;
+    $tone = $isOpenSelfPaced ? 'success' : ($isClosedSelfPaced ? 'secondary' : $tone);
+    $label = $isOpenSelfPaced ? 'Open' : ($isClosedSelfPaced ? 'Closed to new students' : $course->status->label());
 @endphp
-<span {{ $attributes->class(['badge', "bg-label-{$tone}", 'course-status-badge']) }} data-course-status="{{ $course->status->value }}">{{ $isOpenSelfPaced ? 'Open' : $course->status->label() }}</span>
+<span {{ $attributes->class(['badge', "bg-label-{$tone}", 'course-status-badge']) }} data-course-status="{{ $course->status->value }}">{{ $label }}</span>

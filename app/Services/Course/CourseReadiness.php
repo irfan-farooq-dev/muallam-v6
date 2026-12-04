@@ -3,6 +3,7 @@
 namespace App\Services\Course;
 
 use App\Models\Course\Course;
+use App\Services\Payments\StripeCheckout;
 
 /**
  * What a draft still needs before its instructor can send it for review. Saving a draft never requires these.
@@ -19,7 +20,8 @@ class CourseReadiness
             blank($course->summary) ? 'Write a short summary (shown on the course card).' : null,
             blank($course->description) ? 'Describe the course: what students will learn and who it is for.' : null,
             $course->start_date === null && ! $course->isSelfPaced() ? 'Set a start date.' : null,
-            ! $course->is_free && blank($course->payment_instructions) ? 'Explain how students pay (payment instructions).' : null,
+            // With card payments (Stripe) set up, paid courses can be bought without manual payment instructions.
+            ! $course->is_free && blank($course->payment_instructions) && ! app(StripeCheckout::class)->isConfigured() ? 'Explain how students pay (payment instructions).' : null,
         ]));
     }
 

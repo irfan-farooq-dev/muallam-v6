@@ -38,6 +38,7 @@
                                 <div class="progress" role="progressbar" aria-label="Course progress" aria-valuenow="{{ $progressSummary['percent'] }}" aria-valuemin="0" aria-valuemax="100" style="height: 6px">
                                     <div class="progress-bar" style="width: {{ $progressSummary['percent'] }}%"></div>
                                 </div>
+                                @include('courses.partials.classroom-completion')
                             </div>
                         @endif
                         @forelse ($course->sections as $section)
@@ -68,11 +69,21 @@
                                             </a>
                                         </li>
                                     @endforeach
+                                    @foreach ($quizzes->where('course_section_id', $section->id) as $quizItem)
+                                        <li>@include('courses.partials.classroom-quiz-link', ['quizItem' => $quizItem])</li>
+                                    @endforeach
                                 </ol>
                             </div>
                         @empty
                             <div class="p-3 text-secondary small">The instructor hasn't added the syllabus yet.</div>
                         @endforelse
+
+                        @foreach ($quizzes->whereNull('course_section_id') as $quizItem)
+                            <div class="classroom-section" data-classroom-final-quiz>
+                                <div class="classroom-section-title"><i class="bi bi-flag me-1"></i>Final quiz</div>
+                                <ol class="list-unstyled mb-0"><li>@include('courses.partials.classroom-quiz-link', ['quizItem' => $quizItem])</li></ol>
+                            </div>
+                        @endforeach
 
                         @if ($activities->isNotEmpty())
                             <div class="classroom-section" data-classroom-activities>
@@ -97,6 +108,14 @@
                             </div>
                         @endif
                     </nav>
+                    @if ($updates->isNotEmpty())
+                        <div class="card mt-3">
+                            <div class="card-body">
+                                <h2 class="h6 mb-2"><i class="bi bi-megaphone me-1"></i>What's new</h2>
+                                @include('courses.partials.whats-new', ['updates' => $updates])
+                            </div>
+                        </div>
+                    @endif
                 </aside>
 
                 <div class="col-lg-8 col-xxl-9">

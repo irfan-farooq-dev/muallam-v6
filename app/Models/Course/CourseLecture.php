@@ -2,6 +2,7 @@
 
 namespace App\Models\Course;
 
+use App\Models\Course\Concerns\MarksCourseContentUpdated;
 use App\Models\Post;
 use App\Support\YouTube;
 use Database\Factories\Course\CourseLectureFactory;
@@ -20,6 +21,8 @@ class CourseLecture extends Model
 {
     /** @use HasFactory<CourseLectureFactory> */
     use HasFactory;
+
+    use MarksCourseContentUpdated;
 
     /**
      * @return array<string, string>
@@ -64,5 +67,10 @@ class CourseLecture extends Model
     public function materials(): HasMany
     {
         return $this->hasMany(LectureMaterial::class)->orderBy('sort_order')->orderBy('id');
+    }
+
+    protected function contentCourseId(): ?int
+    {
+        return CourseSection::whereKey($this->course_section_id)->value('course_id');
     }
 }

@@ -2,6 +2,7 @@
 
 namespace App\Models\Course;
 
+use App\Models\Course\Concerns\MarksCourseContentUpdated;
 use Database\Factories\Course\CourseSectionFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -17,6 +18,8 @@ class CourseSection extends Model
 {
     /** @use HasFactory<CourseSectionFactory> */
     use HasFactory;
+
+    use MarksCourseContentUpdated;
 
     /**
      * @return array<string, string>
@@ -43,10 +46,23 @@ class CourseSection extends Model
     }
 
     /**
+     * @return HasMany<CourseQuiz, $this>
+     */
+    public function quizzes(): HasMany
+    {
+        return $this->hasMany(CourseQuiz::class)->orderBy('sort_order')->orderBy('id');
+    }
+
+    /**
      * @return HasMany<CourseActivity, $this>
      */
     public function activities(): HasMany
     {
         return $this->hasMany(CourseActivity::class)->orderBy('sort_order')->orderBy('id');
+    }
+
+    protected function contentCourseId(): ?int
+    {
+        return $this->course_id;
     }
 }

@@ -16,6 +16,23 @@
         </a>
     </li>
     <li class="nav-item">
+        <a href="{{ route('instructor.courses.quizzes.index', $course) }}" @class(['nav-link', 'active' => request()->routeIs('instructor.courses.quizzes.*')])>
+            <i class="bi bi-patch-question me-1"></i>Quizzes
+        </a>
+    </li>
+    <li class="nav-item">
+        <a href="{{ route('instructor.courses.updates.index', $course) }}" @class(['nav-link', 'active' => request()->routeIs('instructor.courses.updates.*')])>
+            <i class="bi bi-megaphone me-1"></i>Updates
+        </a>
+    </li>
+    @unless ($course->is_free)
+        <li class="nav-item">
+            <a href="{{ route('instructor.courses.promo-codes.index', $course) }}" @class(['nav-link', 'active' => request()->routeIs('instructor.courses.promo-codes.*')])>
+                <i class="bi bi-tag me-1"></i>Promo codes
+            </a>
+        </li>
+    @endunless
+    <li class="nav-item">
         <a href="{{ route('instructor.courses.students', $course) }}" @class(['nav-link', 'active' => request()->routeIs('instructor.courses.students')])>
             <i class="bi bi-people me-1"></i>Students
         </a>

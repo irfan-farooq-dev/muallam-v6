@@ -250,7 +250,13 @@
                     </div>
 
                     <div class="col-12" x-show="!isFree" x-cloak>
-                        <label for="payment_instructions" class="form-label fw-semibold">How students pay</label>
+                        @if (app(\App\Services\Payments\StripeCheckout::class)->isConfigured())
+                            <div class="alert alert-info small py-2" data-card-payments-note>
+                                <i class="bi bi-credit-card me-1"></i>Students can pay by card: they're enrolled as soon as it's paid, and Muallam pays your share to you.
+                                Add bank or wallet details below only if you also want to take payments yourself (optional).
+                            </div>
+                        @endif
+                        <label for="payment_instructions" class="form-label fw-semibold">How students pay <span class="text-secondary fw-normal">(manual payments)</span></label>
                         <textarea id="payment_instructions" name="payment_instructions" rows="3" maxlength="{{ \App\Http\Requests\Course\SaveCourseRequest::PAYMENT_INSTRUCTIONS_MAX }}"
                                   @class(['form-control', 'is-invalid' => $errors->has('payment_instructions')])
                                   placeholder="e.g. Bank transfer to Meezan Bank, account title ..., IBAN ...; or JazzCash / Easypaisa 03xx-xxxxxxx. Write your name in the transfer note.">{{ old('payment_instructions', $course->payment_instructions) }}</textarea>
@@ -272,6 +278,38 @@
                                value="{{ old('max_students', $course->max_students) }}" @class(['form-control', 'is-invalid' => $errors->has('max_students')])
                                placeholder="No limit">
                         <div class="field-error">{{ $errors->first('max_students') }}</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="card mb-4" id="quizzes">
+            <div class="card-header"><h3 class="card-title mb-0">Quizzes and certificates</h3></div>
+            <div class="card-body">
+                <div class="row g-3 align-items-end">
+                    <div class="col-sm-6 col-lg-4">
+                        <label for="pass_mark" class="form-label fw-semibold">Pass mark</label>
+                        <div class="input-group">
+                            <input type="number" id="pass_mark" name="pass_mark" min="1" max="100" value="{{ old('pass_mark', $course->pass_mark ?? 60) }}"
+                                   @class(['form-control', 'is-invalid' => $errors->has('pass_mark')])>
+                            <span class="input-group-text">%</span>
+                        </div>
+                        <div class="field-error">{{ $errors->first('pass_mark') }}</div>
+                    </div>
+                    <div class="col-sm-6 col-lg-8">
+                        <div class="option-help mb-2">The score students need on each quiz (section quizzes and the final quiz). You add quizzes in the Quizzes tab once the course is saved.</div>
+                    </div>
+                    <div class="col-12">
+                        <div class="form-check form-switch">
+                            <input class="form-check-input" type="checkbox" role="switch" id="gives_certificates" name="gives_certificates" value="1"
+                                   @checked(old('gives_certificates', $course->gives_certificates ?? true))>
+                            <label class="form-check-label" for="gives_certificates">Give certificates</label>
+                        </div>
+                        <p class="option-help mb-0" x-text="isSelfPaced
+                            ? 'Students get a certificate once they have marked every lesson as done and passed the required quizzes.'
+                            : 'When you mark the course as completed, students who passed the required quizzes get a certificate. You can also issue one to any student on the Students page.'">
+                            When you mark the course as completed, students who passed the required quizzes get a certificate. You can also issue one to any student on the Students page.
+                        </p>
                     </div>
                 </div>
             </div>

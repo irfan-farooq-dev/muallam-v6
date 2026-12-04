@@ -28,6 +28,16 @@ return [
         'region' => env('AWS_DEFAULT_REGION', 'us-east-1'),
     ],
 
+    /*
+    | Card payments for paid courses (Stripe Checkout through its REST API; no SDK). Leave the secret empty to turn
+    | card payments off: paid courses then use the manual way (payment instructions and instructor approval).
+    | The webhook (POST /stripe/webhook) needs the signing secret of that endpoint in the Stripe dashboard.
+    */
+    'stripe' => [
+        'secret' => env('STRIPE_SECRET'),
+        'webhook_secret' => env('STRIPE_WEBHOOK_SECRET'),
+    ],
+
     'slack' => [
         'notifications' => [
             'bot_user_oauth_token' => env('SLACK_BOT_USER_OAUTH_TOKEN'),

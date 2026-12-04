@@ -10,7 +10,9 @@ use App\Models\Course\Course;
 use App\Models\Course\CourseActivity;
 use App\Models\Course\CourseEnrollment;
 use App\Models\Course\CourseLecture;
+use App\Services\Course\CourseCompletion;
 use App\Services\Course\CourseProgress;
+use App\Services\Course\QuizAttempts;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\View\View;
@@ -22,18 +24,25 @@ class ClassroomController extends Controller
 {
     private const UPCOMING_CLASSES = 6;
 
+    private const UPDATES_SHOWN = 3;
+
     public function index(Request $request, CourseProgress $progress): View
     {
         $enrollments = $request->user()->courseEnrollments()
-            ->with(['course.instructor:id,name,slug,avatar', 'course.category:id,name,slug'])
+            ->with(['course.instructor:id,name,slug,avatar', 'course.category:id,name,slug', 'certificate'])
             ->latest('updated_at')
             ->get();
 
-        $current = $enrollments->filter(fn (CourseEnrollment $enrollment): bool => $enrollment->status === EnrollmentStatus::Approved
-            && in_array($enrollment->course->status, [CourseStatus::Enrolling, CourseStatus::InProgress], true))->values();
-
+        // Finished: the student completed the course, or an instructor-led course is over. A closed self-paced course
+        // ("completed" status) stays current for its students until they finish it.
         $finished = $enrollments->filter(fn (CourseEnrollment $enrollment): bool => $enrollment->status === EnrollmentStatus::Approved
-            && $enrollment->course->status === CourseStatus::Completed)->values();
+            && ($enrollment->isCompleted() || (! $enrollment->course->isSelfPaced() && $enrollment->course->status === CourseStatus::Completed)))->values();
+
+        $current = $enrollments->filter(fn (CourseEnrollment $enrollment): bool => $enrollment->status === EnrollmentStatus::Approved
+            && ! $finished->contains($enrollment)
+            && ($enrollment->course->isSelfPaced()
+                ? in_array($enrollment->course->status, [CourseStatus::Enrolling, CourseStatus::InProgress, CourseStatus::Completed], true)
+                : in_array($enrollment->course->status, [CourseStatus::Enrolling, CourseStatus::InProgress], true)))->values();
 
         return view('courses.learning', [
             'current' => $current,
@@ -65,7 +74,7 @@ class ClassroomController extends Controller
     /**
      * The classroom: the syllabus on the side and one lecture open (the next scheduled one, else the first).
      */
-    public function show(Request $request, Course $course, CourseProgress $progress, ?CourseLecture $lecture = null): View
+    public function show(Request $request, Course $course, CourseProgress $progress, QuizAttempts $quizAttempts, CourseCompletion $completion, ?CourseLecture $lecture = null): View
     {
         Gate::authorize('accessClassroom', $course);
 
@@ -100,6 +109,13 @@ class ClassroomController extends Controller
             'tracksProgress' => $tracksProgress,
             'completedIds' => $tracksProgress ? $progress->completedLectureIds($enrollment) : collect(),
             'progressSummary' => $tracksProgress ? $progress->summary($enrollment) : null,
+            'completion' => $tracksProgress ? $completion->requirements($enrollment->setRelation('course', $course)) : null,
+            'certificate' => $tracksProgress ? $enrollment->certificate : null,
+            'updates' => $course->updates()->limit(self::UPDATES_SHOWN)->get(),
+            'quizzes' => $course->quizzes()
+                ->when(! $request->user()->can('manage', $course), fn ($query) => $query->where('is_published', true))
+                ->get(),
+            'quizResults' => $tracksProgress ? $quizAttempts->resultsFor($course, $enrollment) : collect(),
             'activities' => $course->activities()
                 ->when(! $request->user()->can('manage', $course), fn ($query) => $query->where('is_published', true))
                 ->get(),

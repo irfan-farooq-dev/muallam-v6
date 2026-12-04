@@ -469,3 +469,7 @@
 [data-bs-theme="dark"] .swal2-title {
     color: #e4e4f3;
 }
+
+[data-bs-theme="dark"] .quiz-answer {
+    border-color: #444564;
+}

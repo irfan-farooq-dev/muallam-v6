@@ -8,6 +8,8 @@ use App\Enums\NotificationKind;
 use App\Http\Controllers\Controller;
 use App\Models\Course\Course;
 use App\Models\Course\CourseEnrollment;
+use App\Models\Course\CoursePromoCode;
+use App\Services\Course\CourseCompletion;
 use App\Services\Course\CourseFiles;
 use App\Services\Course\CourseProgress;
 use App\Services\Notifier;
@@ -16,22 +18,24 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
  * Instructor studio > Students: approving or turning down enrolments, and moving the course through its life
- * (start classes once enough students are in, mark it completed, or cancel it with a reason).
+ * (start classes once enough students are in, mark it completed, or cancel it with a reason), and each student's
+ * completion and certificate.
  */
 class InstructorStudentsController extends Controller
 {
-    public function __construct(private Notifier $notifier, private CourseProgress $progress) {}
+    public function __construct(private Notifier $notifier, private CourseProgress $progress, private CourseCompletion $completion) {}
 
     public function index(Course $course): View
     {
         Gate::authorize('manage', $course);
 
-        $enrollments = $course->enrollments()->with('user:id,name,slug,email,avatar')->latest()->get();
+        $enrollments = $course->enrollments()->with(['user:id,name,slug,email,avatar', 'certificate'])->latest()->get();
         $approved = $enrollments->where('status', EnrollmentStatus::Approved)->sortBy(fn (CourseEnrollment $enrollment) => $enrollment->user->name)->values();
 
         return view('courses.instructor.students', [
@@ -39,6 +43,7 @@ class InstructorStudentsController extends Controller
             'pending' => $enrollments->where('status', EnrollmentStatus::Pending)->values(),
             'approved' => $approved,
             'progress' => $this->progress->forEnrollments($approved),
+            'requirements' => $this->completion->requirementsFor($course, $approved),
             'others' => $enrollments->whereNotIn('status', [EnrollmentStatus::Pending, EnrollmentStatus::Approved])->values(),
             'approvedCount' => $course->approvedStudentsCount(),
         ]);
@@ -54,12 +59,17 @@ class InstructorStudentsController extends Controller
 
         $enrollment->forceFill([
             'status' => EnrollmentStatus::Approved,
-            'fee_paid' => $course->is_free ? 0 : $course->fee_amount,
+            // A promo code on the request lowered what the student was asked to pay.
+            'fee_paid' => $course->is_free ? 0 : ($enrollment->amount_due ?? $course->fee_amount),
             'currency' => $course->is_free ? null : $course->currency,
             'approved_at' => now(),
             'approved_by' => $request->user()->getKey(),
             'note' => null,
         ])->save();
+
+        if ($enrollment->course_promo_code_id !== null) {
+            CoursePromoCode::whereKey($enrollment->course_promo_code_id)->increment('used_count');
+        }
 
         $this->notifier->enrollmentApproved($enrollment);
 
@@ -112,7 +122,7 @@ class InstructorStudentsController extends Controller
         return back()->with('success', 'Classes have started. Your students were notified.');
     }
 
-    public function complete(Course $course): RedirectResponse
+    public function complete(Request $request, Course $course): RedirectResponse
     {
         Gate::authorize('update', $course);
         // A self-paced course never "starts", so it can be closed straight from enrolling.
@@ -120,9 +130,42 @@ class InstructorStudentsController extends Controller
 
         $course->forceFill(['status' => CourseStatus::Completed])->save();
 
-        return back()->with('success', $course->isSelfPaced()
-            ? 'The course is closed to new students. Enrolled students keep their access to the classroom.'
-            : 'The course is marked as completed. Students keep their access to the classroom.');
+        if ($course->isSelfPaced()) {
+            return back()->with('success', 'The course is closed to new students. Enrolled students keep their access to the classroom.');
+        }
+
+        $finished = $this->completion->completeCourse($course, $request->user());
+        $what = $course->gives_certificates ? 'got their certificate' : 'are marked as finished';
+
+        return back()->with('success', "The course is marked as completed. {$finished} ".Str::plural('student', $finished)." {$what}; students keep their access to the classroom.");
+    }
+
+    /**
+     * The instructor marks one student as finished (and issues their certificate), whatever the automatic rules say.
+     */
+    public function markCompleted(Request $request, Course $course, CourseEnrollment $enrollment): RedirectResponse
+    {
+        Gate::authorize('update', $course);
+        abort_unless($enrollment->status === EnrollmentStatus::Approved, 409, 'Only enrolled students can finish the course.');
+
+        $certificate = $this->completion->complete($enrollment->setRelation('course', $course), $request->user());
+
+        return back()->with('success', $certificate
+            ? "{$enrollment->user->name} has finished the course and got their certificate."
+            : "{$enrollment->user->name} is marked as having finished the course.");
+    }
+
+    /**
+     * Takes a student's completion back; their certificate stops being valid.
+     */
+    public function withdrawCompletion(Request $request, Course $course, CourseEnrollment $enrollment): RedirectResponse
+    {
+        Gate::authorize('update', $course);
+        $validated = $request->validate(['reason' => ['nullable', 'string', 'max:500']]);
+
+        $this->completion->withdraw($enrollment, trim((string) ($validated['reason'] ?? '')) ?: null);
+
+        return back()->with('success', "{$enrollment->user->name} is no longer marked as finished; their certificate is withdrawn.");
     }
 
     /**

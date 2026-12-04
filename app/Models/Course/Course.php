@@ -25,7 +25,7 @@ use Illuminate\Support\Str;
 #[Fillable([
     'course_category_id', 'delivery_mode', 'code', 'title', 'slug', 'summary', 'description', 'thumbnail',
     'is_free', 'fee_amount', 'currency', 'payment_instructions', 'min_students', 'max_students', 'start_date',
-    'end_date', 'allows_late_joining', 'join_code',
+    'end_date', 'allows_late_joining', 'join_code', 'pass_mark', 'gives_certificates',
 ])]
 class Course extends Model
 {
@@ -37,6 +37,8 @@ class Course extends Model
      */
     protected $attributes = [
         'delivery_mode' => 'instructor_led',
+        'pass_mark' => 60,
+        'gives_certificates' => true,
     ];
 
     /**
@@ -55,7 +57,10 @@ class Course extends Model
             'start_date' => 'date',
             'end_date' => 'date',
             'allows_late_joining' => 'boolean',
+            'pass_mark' => 'integer',
+            'gives_certificates' => 'boolean',
             'approved_at' => 'datetime',
+            'content_updated_at' => 'datetime',
         ];
     }
 
@@ -112,6 +117,50 @@ class Course extends Model
     public function enrollments(): HasMany
     {
         return $this->hasMany(CourseEnrollment::class);
+    }
+
+    /**
+     * Section quizzes and the final quiz, in order (sections first by their order, the final quiz last).
+     *
+     * @return HasMany<CourseQuiz, $this>
+     */
+    public function quizzes(): HasMany
+    {
+        return $this->hasMany(CourseQuiz::class)->orderBy('sort_order')->orderBy('id');
+    }
+
+    /**
+     * @return HasMany<CoursePromoCode, $this>
+     */
+    public function promoCodes(): HasMany
+    {
+        return $this->hasMany(CoursePromoCode::class);
+    }
+
+    /**
+     * @return HasMany<CoursePayment, $this>
+     */
+    public function payments(): HasMany
+    {
+        return $this->hasMany(CoursePayment::class);
+    }
+
+    /**
+     * "What's new" notes, newest first.
+     *
+     * @return HasMany<CourseUpdate, $this>
+     */
+    public function updates(): HasMany
+    {
+        return $this->hasMany(CourseUpdate::class)->latest()->latest('id');
+    }
+
+    /**
+     * @return HasMany<CourseCertificate, $this>
+     */
+    public function certificates(): HasMany
+    {
+        return $this->hasMany(CourseCertificate::class);
     }
 
     /**

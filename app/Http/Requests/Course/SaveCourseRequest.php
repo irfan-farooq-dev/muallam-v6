@@ -73,6 +73,8 @@ class SaveCourseRequest extends FormRequest
                 ? (Str::upper((string) preg_replace('/[^A-Za-z0-9]/', '', (string) $this->input('join_code'))) ?: null)
                 : null,
             'remove_thumbnail' => $this->boolean('remove_thumbnail'),
+            'pass_mark' => $this->input('pass_mark') ?: 60,
+            'gives_certificates' => $this->boolean('gives_certificates'),
         ]);
     }
 
@@ -107,6 +109,8 @@ class SaveCourseRequest extends FormRequest
             'start_date' => ['nullable', 'date_format:Y-m-d', $this->startDateRule($course)],
             'end_date' => ['nullable', 'date_format:Y-m-d', $this->input('start_date') ? 'after_or_equal:start_date' : 'after_or_equal:today'],
             'allows_late_joining' => ['boolean'],
+            'pass_mark' => ['required', 'integer', 'min:1', 'max:100'],
+            'gives_certificates' => ['boolean'],
             'is_invite_only' => ['boolean'],
             'join_code' => ['nullable', 'string', 'regex:/^[A-Z0-9]{'.self::JOIN_CODE_MIN.','.self::JOIN_CODE_MAX.'}$/'],
         ];
@@ -118,6 +122,8 @@ class SaveCourseRequest extends FormRequest
     public function messages(): array
     {
         return [
+            'pass_mark.min' => 'The pass mark is a percentage from 1 to 100.',
+            'pass_mark.max' => 'The pass mark is a percentage from 1 to 100.',
             'title.min' => 'The title must be at least '.self::TITLE_MIN.' characters long.',
             'code.regex' => 'Use letters, numbers, spaces, dots, dashes or underscores, e.g. CS-101.',
             'course_category_id.exists' => 'Choose one of the listed categories.',

@@ -1822,3 +1822,55 @@ a.post-card-author:focus-visible .post-card-author-name {
     border: 0;
     border-radius: 8px;
 }
+
+/* Quiz builder (instructor) and quiz taking (classroom). */
+.quiz-correct-toggle {
+    width: 34px;
+    flex-shrink: 0;
+}
+
+.quiz-answer {
+    display: flex;
+    gap: 0.6rem;
+    align-items: flex-start;
+    padding: 0.6rem 0.85rem;
+    border: 1px solid #d9dee3;
+    border-radius: 0.5rem;
+    margin-bottom: 0.5rem;
+    cursor: pointer;
+}
+
+.quiz-answer:has(input:checked) {
+    border-color: var(--accent-color);
+    background: rgba(13, 110, 253, 0.06);
+}
+
+.quiz-answer.is-right {
+    border-color: #198754;
+    background: rgba(25, 135, 84, 0.08);
+}
+
+.quiz-answer.is-wrong {
+    border-color: #dc3545;
+    background: rgba(220, 53, 69, 0.08);
+}
+
+.quiz-timer {
+    position: sticky;
+    top: calc(var(--member-header-height, 82px) + 0.5rem);
+    z-index: 5;
+}
+
+/* "What's new" notes on the course page and in the classroom: the newest open, older ones folded. */
+.course-update {
+    border-bottom: 1px solid var(--bs-border-color);
+    padding: 0.6rem 0;
+}
+
+.course-update:last-child {
+    border-bottom: 0;
+}
+
+.course-update summary {
+    cursor: pointer;
+}

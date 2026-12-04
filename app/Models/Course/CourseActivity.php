@@ -2,6 +2,7 @@
 
 namespace App\Models\Course;
 
+use App\Models\Course\Concerns\MarksCourseContentUpdated;
 use App\Models\Post;
 use Database\Factories\Course\CourseActivityFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -23,6 +24,8 @@ class CourseActivity extends Model
 {
     /** @use HasFactory<CourseActivityFactory> */
     use HasFactory;
+
+    use MarksCourseContentUpdated;
 
     /**
      * @return array<string, string>
@@ -74,5 +77,10 @@ class CourseActivity extends Model
     public function isPastDue(): bool
     {
         return $this->due_at !== null && $this->due_at->isPast();
+    }
+
+    protected function contentCourseId(): ?int
+    {
+        return $this->course_id;
     }
 }

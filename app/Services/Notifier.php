@@ -12,6 +12,7 @@ use App\Models\Course\ActivitySubmission;
 use App\Models\Course\Course;
 use App\Models\Course\CourseActivity;
 use App\Models\Course\CourseCategory;
+use App\Models\Course\CourseCertificate;
 use App\Models\Course\CourseEnrollment;
 use App\Models\Post;
 use App\Models\PostShareLink;
@@ -445,6 +446,21 @@ class Notifier
             $submission->feedback ? Str::limit($submission->feedback, self::EXCERPT_LENGTH) : null,
             $this->path('classroom.activities.show', [$activity->course, $activity]),
             ['course_id' => $activity->course_id, 'submission_id' => $submission->getKey()],
+        ));
+    }
+
+    /**
+     * An instructor issued a student's certificate, or marked the course completed and the student had done the work.
+     */
+    public function certificateIssued(CourseCertificate $certificate): void
+    {
+        $certificate->loadMissing('user');
+
+        $certificate->user?->notify(new SiteNotification(
+            NotificationKind::CertificateIssued,
+            "Your certificate for “{$certificate->course_title}” is ready",
+            url: $this->path('certificates.show', $certificate),
+            extra: ['course_id' => $certificate->course_id, 'certificate_id' => $certificate->getKey()],
         ));
     }
 

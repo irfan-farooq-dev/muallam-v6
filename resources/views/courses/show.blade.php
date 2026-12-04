@@ -52,6 +52,11 @@
                         <div class="post-content">{!! nl2br(e($course->description)) !!}</div>
                     @endif
 
+                    @if ($updates->isNotEmpty())
+                        <h2 class="h5 mt-5"><i class="bi bi-megaphone me-1"></i>What's new</h2>
+                        @include('courses.partials.whats-new', ['updates' => $updates])
+                    @endif
+
                     <h2 class="h5 mt-5">Syllabus</h2>
                     @php($isClassMember = $canManage || $course->isEnrolledBy(auth()->user()))
                     @if ($course->sections->isEmpty())
@@ -151,7 +156,20 @@
                 <aside class="col-lg-4 col-xxl-3 page-sidebar">
                     <div class="card sidebar-box course-summary-card">
                         <div class="card-body">
-                            <div class="course-price fs-3 mb-3">{{ $course->priceLabel() }}</div>
+                            @if ($course->is_free)
+                                <div class="course-price fs-3 mb-3">{{ $course->priceLabel() }}</div>
+                            @else
+                                {{-- Follows the promo code box in the enrol box ("course-price" event). --}}
+                                <div class="course-price mb-3" data-course-price
+                                     x-data="{ total: @js(\App\Services\Course\CoursePricing::format($quote['total'], $quote['currency'])), list: @js($course->priceLabel()), isDiscounted: @js($quote['discount'] > 0) }"
+                                     @course-price.window="total = $event.detail.total; list = $event.detail.list; isDiscounted = $event.detail.isDiscounted">
+                                    <span class="fs-3" x-text="total">{{ \App\Services\Course\CoursePricing::format($quote['total'], $quote['currency']) }}</span>
+                                    <del class="text-secondary ms-2" x-show="isDiscounted" x-text="list" @if ($quote['discount'] <= 0) x-cloak @endif>{{ $course->priceLabel() }}</del>
+                                    @if ($quote['promo']?->is_public)
+                                        <div class="small text-success fw-semibold"><i class="bi bi-tag-fill me-1"></i>{{ $quote['promo']->discountLabel($quote['currency']) }}@if ($quote['promo']->expires_at) until <x-local-time :at="$quote['promo']->expires_at" format="date" />@endif</div>
+                                    @endif
+                                </div>
+                            @endif
                             <ul class="list-unstyled course-facts small mb-3">
                                 @if ($course->isSelfPaced())
                                     @php($lessonCount = $course->sections->sum(fn ($section) => $section->lectures->count()))
@@ -160,6 +178,9 @@
                                     <li class="d-flex justify-content-between py-2"><span class="text-secondary">Lessons</span><strong>{{ $lessonCount }}</strong></li>
                                     @if ($videoMinutes > 0)
                                         <li class="d-flex justify-content-between py-2"><span class="text-secondary">Video</span><strong>{{ $videoMinutes >= 60 ? intdiv($videoMinutes, 60).' h '.($videoMinutes % 60 ? ($videoMinutes % 60).' min' : '') : $videoMinutes.' min' }}</strong></li>
+                                    @endif
+                                    @if ($course->content_updated_at)
+                                        <li class="d-flex justify-content-between py-2" data-last-updated><span class="text-secondary">Last updated</span><strong><x-local-time :at="$course->content_updated_at" format="month" /></strong></li>
                                     @endif
                                 @else
                                 <li class="d-flex justify-content-between py-2"><span class="text-secondary">{{ $course->start_date?->isPast() ? 'Started' : 'Starts' }}</span><strong>{{ $course->start_date?->format('j M Y') ?? 'To be announced' }}</strong></li>

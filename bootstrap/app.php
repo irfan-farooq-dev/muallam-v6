@@ -24,6 +24,9 @@ return Application::configure(basePath: dirname(__DIR__))
         // The theme cookie is read and written by JavaScript (public/js/theme.js), so it stays plain text.
         $middleware->encryptCookies(except: [ThemePreference::COOKIE]);
 
+        // Stripe signs its webhook calls instead (checked in StripeWebhookController).
+        $middleware->validateCsrfTokens(except: ['stripe/webhook']);
+
         $middleware->alias([
             'admin' => EnsureUserIsAdmin::class,
         ]);

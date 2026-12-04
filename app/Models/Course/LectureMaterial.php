@@ -3,6 +3,7 @@
 namespace App\Models\Course;
 
 use App\Enums\Course\MaterialKind;
+use App\Models\Course\Concerns\MarksCourseContentUpdated;
 use Database\Factories\Course\LectureMaterialFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
@@ -19,6 +20,8 @@ class LectureMaterial extends Model
 {
     /** @use HasFactory<LectureMaterialFactory> */
     use HasFactory;
+
+    use MarksCourseContentUpdated;
 
     /**
      * @return array<string, string>
@@ -38,5 +41,13 @@ class LectureMaterial extends Model
     public function lecture(): BelongsTo
     {
         return $this->belongsTo(CourseLecture::class, 'course_lecture_id');
+    }
+
+    protected function contentCourseId(): ?int
+    {
+        return CourseLecture::query()
+            ->join('course_sections', 'course_sections.id', '=', 'course_lectures.course_section_id')
+            ->where('course_lectures.id', $this->course_lecture_id)
+            ->value('course_sections.course_id');
     }
 }

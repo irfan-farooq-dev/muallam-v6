@@ -40,6 +40,12 @@ return [
     'course_material_max_kilobytes' => 20480,
     'course_material_types' => ['pdf', 'doc', 'docx', 'ppt', 'pptx', 'xls', 'xlsx', 'csv', 'txt', 'zip', 'png', 'jpg', 'jpeg'],
 
+    /*
+    | Muallam's share of each card payment for a course, in percent. The rest is the instructor's, paid out by hand
+    | (Admin > Payments). Stripe's own fees come out of Muallam's account.
+    */
+    'course_commission_percent' => (float) env('MUALLAM_COURSE_COMMISSION_PERCENT', 0),
+
     'course_currencies' => ['PKR', 'USD', 'EUR', 'GBP', 'AED', 'SAR', 'QAR', 'CNY', 'INR', 'CAD', 'AUD', 'MYR', 'TRY'],
 
     /*

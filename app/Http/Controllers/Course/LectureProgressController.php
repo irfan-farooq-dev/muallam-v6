@@ -7,6 +7,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Course\Course;
 use App\Models\Course\CourseEnrollment;
 use App\Models\Course\CourseLecture;
+use App\Services\Course\CourseCompletion;
 use App\Services\Course\CourseProgress;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -18,12 +19,16 @@ use Illuminate\Support\Facades\Gate;
  */
 class LectureProgressController extends Controller
 {
-    public function __construct(private readonly CourseProgress $progress) {}
+    public function __construct(private readonly CourseProgress $progress, private readonly CourseCompletion $completion) {}
 
     public function store(Request $request, Course $course, CourseLecture $lecture): RedirectResponse
     {
         $enrollment = $this->enrollment($request, $course);
         $this->progress->markComplete($enrollment, $lecture);
+
+        if ($this->completion->refresh($enrollment->setRelation('course', $course))) {
+            return redirect()->route('classroom.show', [$course, $lecture])->with('success', 'You have finished the course. Congratulations!');
+        }
 
         $next = $this->progress->lecturesInOrder($course)
             ->skipUntil(fn (CourseLecture $item): bool => $item->is($lecture))
