@@ -1,19 +1,25 @@
 <?php
 
-namespace App\Http\Requests\Admin;
+namespace App\Http\Requests\Course;
 
+use App\Models\Course\AcademicTerm;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Str;
 
 /**
- * Adding or editing a university semester (Admin > Academic terms).
+ * Adding or editing a university semester (Teaching > Academic terms).
  */
 class SaveAcademicTermRequest extends FormRequest
 {
+    /**
+     * Anyone may enter a new term; changing one needs its owner (or an admin).
+     */
     public function authorize(): bool
     {
-        return (bool) $this->user()?->isAdmin();
+        $term = $this->route('academicTerm');
+
+        return $term instanceof AcademicTerm ? (bool) $this->user()?->can('update', $term) : $this->user() !== null;
     }
 
     protected function prepareForValidation(): void
@@ -21,6 +27,7 @@ class SaveAcademicTermRequest extends FormRequest
         $this->merge([
             'name' => Str::squish((string) $this->input('name')),
             'institution' => Str::squish((string) $this->input('institution')) ?: null,
+            'is_shared' => $this->boolean('is_shared'),
         ]);
     }
 
@@ -34,6 +41,7 @@ class SaveAcademicTermRequest extends FormRequest
             'institution' => ['nullable', 'string', 'max:150'],
             'classes_start_on' => ['required', 'date_format:Y-m-d'],
             'classes_end_on' => ['required', 'date_format:Y-m-d', 'after:classes_start_on', 'before_or_equal:'.$this->yearAfterStart()],
+            'is_shared' => ['boolean'],
         ];
     }
 

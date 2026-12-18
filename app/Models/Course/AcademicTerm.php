@@ -3,19 +3,25 @@
 namespace App\Models\Course;
 
 use App\Enums\Course\AcademicEventKind;
+use App\Models\User;
 use Carbon\CarbonInterface;
 use Database\Factories\Course\AcademicTermFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Attributes\Scope;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /**
- * A university semester (e.g. "PU FCIT Fall 2026"), entered once by an admin from the university's calendar:
- * when classes run, plus breaks, exam weeks, holidays and deadlines. Courses that use it get their classes
- * generated from their weekly timetable, skipping the days its events block.
+ * A university semester (e.g. "PU FCIT Fall 2026"), entered by an instructor from the university's calendar:
+ * when classes run, plus breaks, exam weeks, holidays and deadlines. The instructor reuses it for all their courses
+ * that semester, and may share it so other instructors can pick it too (only the owner and admins change it).
+ * Courses that use it get their classes generated from their weekly timetable, skipping the days its events block.
+ * No admin approval: like a course's dates, it is scheduling the instructor manages.
  */
-#[Fillable(['name', 'institution', 'classes_start_on', 'classes_end_on'])]
+#[Fillable(['name', 'institution', 'classes_start_on', 'classes_end_on', 'is_shared'])]
 class AcademicTerm extends Model
 {
     /** @use HasFactory<AcademicTermFactory> */
@@ -29,7 +35,39 @@ class AcademicTerm extends Model
         return [
             'classes_start_on' => 'immutable_date',
             'classes_end_on' => 'immutable_date',
+            'is_shared' => 'boolean',
         ];
+    }
+
+    /**
+     * The instructor who entered it (null for terms entered by a since-deleted member).
+     *
+     * @return BelongsTo<User, $this>
+     */
+    public function owner(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'user_id');
+    }
+
+    public function isOwnedBy(?User $user): bool
+    {
+        return $user !== null && $this->user_id === $user->getKey();
+    }
+
+    /**
+     * Terms a member can pick for a course: their own and shared ones (admins: all).
+     */
+    #[Scope]
+    protected function availableTo(Builder $query, User $user): void
+    {
+        if ($user->isAdmin()) {
+            // A condition that is always true, so callers can safely add `orWhere(...)` after it.
+            $query->whereNotNull($query->qualifyColumn('id'));
+
+            return;
+        }
+
+        $query->where(fn (Builder $available) => $available->whereBelongsTo($user, 'owner')->orWhere('is_shared', true));
     }
 
     /**

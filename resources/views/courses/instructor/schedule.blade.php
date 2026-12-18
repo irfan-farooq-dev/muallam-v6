@@ -23,7 +23,8 @@
 
     <p class="text-secondary mb-4">
         Choose the university term and your weekly class times; the classes are made for you, leaving out breaks, exam
-        weeks and holidays on the term's calendar. Call a class off, move it, link its lesson notes, or add a make-up class below.
+        weeks and holidays on the term's calendar. Set this up before sending the course for review, so the admin sees
+        the whole plan; you can still change it after approval. Call a class off, move it, link its lesson notes, or add a make-up class below.
     </p>
 
     @if ($canEdit)
@@ -39,11 +40,19 @@
                         <select id="academic_term_id" name="academic_term_id" @class(['form-select', 'is-invalid' => $timetableErrors->has('academic_term_id')])>
                             <option value="">None: use the course's start and end dates</option>
                             @foreach ($terms as $term)
-                                <option value="{{ $term->id }}" @selected((int) old('academic_term_id', $course->academic_term_id) === $term->id)>{{ $term->name }} ({{ $term->datesLabel() }})</option>
+                                <option value="{{ $term->id }}" @selected((int) old('academic_term_id', $course->academic_term_id) === $term->id)>
+                                    {{ $term->name }} ({{ $term->datesLabel() }}){{ $term->isOwnedBy(auth()->user()) ? '' : ' · shared by '.($term->owner?->name ?? 'a member') }}
+                                </option>
                             @endforeach
                         </select>
                         <div class="field-error">{{ $timetableErrors->first('academic_term_id') }}</div>
-                        <div class="option-help">Terms are added by the admins from the university's calendar. Missing yours? Ask an admin.</div>
+                        <div class="option-help">
+                            Enter your university's semester calendar once and reuse it for all your courses that semester.
+                            <a href="{{ route('instructor.terms.create', ['course' => $course->slug]) }}"><i class="bi bi-plus-lg"></i> New term</a>
+                            @if ($course->academicTerm && auth()->user()->can('update', $course->academicTerm))
+                                &middot; <a href="{{ route('instructor.terms.edit', [$course->academicTerm, 'course' => $course->slug]) }}">Edit {{ $course->academicTerm->name }}</a>
+                            @endif
+                        </div>
                     </div>
 
                     <div class="fw-semibold mb-2">Weekly classes</div>

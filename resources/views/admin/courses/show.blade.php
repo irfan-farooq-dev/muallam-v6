@@ -92,6 +92,26 @@
                 </div>
             </div>
 
+            @unless ($course->isSelfPaced())
+                <div class="card mb-4" data-class-schedule>
+                    <div class="card-header"><h5 class="mb-0">Class schedule</h5></div>
+                    <div class="card-body small">
+                        @if ($schedule['classes'] === 0 && $course->timetableSlots->isEmpty())
+                            <div class="text-muted">No timetable yet.</div>
+                        @else
+                            @if ($course->academicTerm)
+                                <div class="d-flex justify-content-between gap-3 py-1"><span>Term</span><strong class="text-end">{{ $course->academicTerm->name }}<div class="fw-normal text-muted">{{ $course->academicTerm->datesLabel() }}</div></strong></div>
+                            @endif
+                            @if ($course->timetableSlots->isNotEmpty())
+                                <div class="d-flex justify-content-between gap-3 py-1"><span>Weekly</span><strong class="text-end">{!! $course->timetableSlots->map(fn ($slot) => e($slot->label()))->implode('<br>') !!}</strong></div>
+                            @endif
+                            <div class="d-flex justify-content-between py-1"><span>Classes</span><strong>{{ $schedule['classes'] }}{{ $schedule['cancelled'] ? ' ('.$schedule['cancelled'].' called off)' : '' }}</strong></div>
+                            <a href="{{ route('classroom.schedule', $course) }}" class="btn btn-sm btn-outline-secondary mt-2" target="_blank"><i class="bx bx-calendar me-1"></i>Full schedule</a>
+                        @endif
+                    </div>
+                </div>
+            @endunless
+
             @if ($canApprove)
                 <div class="card mb-4" data-review-actions>
                     <div class="card-header"><h5 class="mb-0">Review</h5></div>

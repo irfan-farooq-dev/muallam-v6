@@ -1,9 +1,10 @@
 <?php
 
-namespace App\Http\Requests\Admin;
+namespace App\Http\Requests\Course;
 
 use App\Enums\Course\AcademicEventKind;
 use App\Models\Course\AcademicTermEvent;
+use App\Models\Course\AcademicTerm;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Str;
@@ -16,9 +17,14 @@ class SaveAcademicTermEventRequest extends FormRequest
 {
     protected $errorBag = 'event';
 
+    /**
+     * Anyone may enter a new term; changing one needs its owner (or an admin).
+     */
     public function authorize(): bool
     {
-        return (bool) $this->user()?->isAdmin();
+        $term = $this->route('academicTerm');
+
+        return $term instanceof AcademicTerm ? (bool) $this->user()?->can('update', $term) : $this->user() !== null;
     }
 
     protected function prepareForValidation(): void

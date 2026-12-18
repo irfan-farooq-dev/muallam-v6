@@ -20,6 +20,7 @@ use App\Http\Controllers\Auth\PasswordResetLinkController;
 use App\Http\Controllers\Auth\RegisterController;
 use App\Http\Controllers\CategoryController;
 use App\Http\Controllers\ContactController;
+use App\Http\Controllers\Course\AcademicTermController;
 use App\Http\Controllers\Course\CertificateController;
 use App\Http\Controllers\Course\ClassroomController;
 use App\Http\Controllers\Course\ClassScheduleController;
@@ -226,6 +227,12 @@ Route::middleware(['auth', 'verified'])->group(function () {
             Route::post('courses/{course}/changes', 'store')->middleware('throttle:10,1')->name('courses.changes.store');
             Route::delete('courses/{course}/changes', 'destroy')->name('courses.changes.destroy');
         });
+        Route::resource('terms', AcademicTermController::class)->except(['show'])->parameters(['terms' => 'academicTerm']);
+        Route::scopeBindings()->controller(AcademicTermController::class)->group(function () {
+            Route::post('terms/{academicTerm}/events', 'storeEvent')->name('terms.events.store');
+            Route::put('terms/{academicTerm}/events/{event}', 'updateEvent')->name('terms.events.update');
+            Route::delete('terms/{academicTerm}/events/{event}', 'destroyEvent')->name('terms.events.destroy');
+        });
         Route::scopeBindings()->controller(InstructorScheduleController::class)->group(function () {
             Route::get('courses/{course}/schedule', 'show')->name('courses.schedule');
             Route::put('courses/{course}/schedule/timetable', 'updateTimetable')->name('courses.schedule.timetable');
@@ -347,12 +354,7 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'verified', 'admin']
     Route::get('course-changes', [AdminCourseChangeRequestController::class, 'index'])->name('course-changes.index');
     Route::post('course-changes/{changeRequest}/approve', [AdminCourseChangeRequestController::class, 'approve'])->name('course-changes.approve');
     Route::post('course-changes/{changeRequest}/reject', [AdminCourseChangeRequestController::class, 'reject'])->name('course-changes.reject');
-    Route::resource('academic-terms', AdminAcademicTermController::class)->except(['show']);
-    Route::scopeBindings()->group(function () {
-        Route::post('academic-terms/{academicTerm}/events', [AdminAcademicTermController::class, 'storeEvent'])->name('academic-terms.events.store');
-        Route::put('academic-terms/{academicTerm}/events/{event}', [AdminAcademicTermController::class, 'updateEvent'])->name('academic-terms.events.update');
-        Route::delete('academic-terms/{academicTerm}/events/{event}', [AdminAcademicTermController::class, 'destroyEvent'])->name('academic-terms.events.destroy');
-    });
+    Route::get('academic-terms', [AdminAcademicTermController::class, 'index'])->name('academic-terms.index');
     Route::get('payments', [AdminPaymentController::class, 'index'])->name('payments.index');
     Route::post('payments/payouts/{instructor}', [AdminPaymentController::class, 'payout'])->name('payments.payout');
     Route::resource('course-categories', AdminCourseCategoryController::class)->except(['show'])->parameters(['course-categories' => 'courseCategory']);

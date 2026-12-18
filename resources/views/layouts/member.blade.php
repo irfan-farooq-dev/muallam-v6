@@ -19,6 +19,7 @@
         ],
         'Teaching' => [
             ['route' => 'instructor.courses.index', 'active' => 'instructor.courses.*', 'icon' => 'bi-mortarboard', 'label' => 'My courses'],
+            ['route' => 'instructor.terms.index', 'active' => 'instructor.terms.*', 'icon' => 'bi-calendar3', 'label' => 'Academic terms'],
         ],
         'Learning' => [
             ['route' => 'learning.index', 'active' => 'learning.*', 'icon' => 'bi-file-earmark-text', 'label' => 'My learning'],

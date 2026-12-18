@@ -611,15 +611,17 @@ Index `(course_id, last_activity_at)`.
 
 ### academic_terms
 
-A university semester entered by an admin from the university's calendar (Admin > Academic terms). Instructor-led courses that follow it get their classes from their weekly timetable inside its dates, skipping days its events block.
+A university semester an instructor enters from the university's calendar (Teaching > Academic terms) and reuses for all their courses that semester. No admin approval; admins see all terms (Admin > Academic terms) and can edit any. Instructor-led courses that follow it get their classes from their weekly timetable inside its dates, skipping days its events block.
 
 | Column | Type | Notes |
 |---|---|---|
 | id | bigint PK | |
+| user_id | FK users, null, null on delete | the instructor who entered it (owner); only they and admins change it |
 | name | varchar(150) | e.g. PU FCIT Fall 2026 |
 | institution | varchar(150), null | |
 | classes_start_on | date | first teaching day |
 | classes_end_on | date | last teaching day (before the final exams); at most a year after the start |
+| is_shared | boolean, default false | other instructors can pick it for their courses (but not change it) |
 | created_at, updated_at | timestamps | |
 
 ### academic_term_events
@@ -750,6 +752,7 @@ courses 1─* course_change_requests *─1 users (instructor, reviewer)
 courses 1─* course_reviews *─1 users (student)
 courses 1─* course_questions 1─* course_question_replies *─1 users
 course_questions *─1 course_lectures (optional)
+users 1─* academic_terms (owner)
 academic_terms 1─* academic_term_events
 academic_terms 1─* courses (optional)
 courses 1─* course_timetable_slots

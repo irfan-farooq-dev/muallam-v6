@@ -3,7 +3,7 @@
 namespace App\Enums\Course;
 
 /**
- * An entry on a university's semester calendar (Admin > Academic terms).
+ * An entry on a university's semester calendar (Teaching > Academic terms).
  */
 enum AcademicEventKind: string
 {

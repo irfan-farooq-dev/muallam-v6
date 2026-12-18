@@ -35,7 +35,12 @@ class InstructorScheduleController extends Controller
 
         return view('courses.instructor.schedule', [
             'course' => $course,
-            'terms' => AcademicTerm::query()->latest('classes_start_on')->get(),
+            // The instructor's own and shared terms (admins: all), plus the one the course already follows.
+            'terms' => AcademicTerm::query()
+                ->with('owner:id,name')
+                ->where(fn ($query) => $query->availableTo($request->user())->orWhere('id', $course->academic_term_id))
+                ->latest('classes_start_on')
+                ->get(),
             'plan' => $this->scheduler->plan($course),
             'editing' => $course->classSessions()->find($request->integer('edit')),
             'canEdit' => Gate::allows('update', $course),

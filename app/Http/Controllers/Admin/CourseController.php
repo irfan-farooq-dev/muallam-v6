@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Enums\Course\ClassSessionStatus;
 use App\Enums\Course\CourseStatus;
 use App\Enums\Course\EnrollmentStatus;
 use App\Http\Controllers\Controller;
@@ -54,10 +55,14 @@ class CourseController extends Controller
     public function show(Course $course, CourseReadiness $readiness): View
     {
         return view('admin.courses.show', [
-            'course' => $course->load(['instructor', 'category', 'approvedBy:id,name'])
+            'course' => $course->load(['instructor', 'category', 'approvedBy:id,name', 'academicTerm', 'timetableSlots'])
                 ->loadCount(['enrollments as students_count' => fn ($query) => $query->where('status', EnrollmentStatus::Approved)]),
             'missing' => $readiness->missing($course),
             'pendingChange' => $course->pendingChangeRequest(),
+            'schedule' => [
+                'classes' => $course->classSessions()->where('status', ClassSessionStatus::Scheduled)->count(),
+                'cancelled' => $course->classSessions()->where('status', ClassSessionStatus::Cancelled)->count(),
+            ],
         ]);
     }
 

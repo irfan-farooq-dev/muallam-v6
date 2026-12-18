@@ -2,10 +2,12 @@
 
 namespace App\Http\Requests\Course;
 
+use App\Models\Course\AcademicTerm;
 use App\Models\Course\Course;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
 
 /**
@@ -49,7 +51,11 @@ class SaveTimetableRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'academic_term_id' => ['nullable', 'integer', 'exists:academic_terms,id'],
+            // The member's own or a shared term (admins: any), or the one the course already follows.
+            'academic_term_id' => ['nullable', 'integer', Rule::in(AcademicTerm::query()
+                ->where(fn ($query) => $query->availableTo($this->user())->orWhere('id', $this->route('course')?->academic_term_id))
+                ->pluck('id')
+                ->all())],
             'slots' => ['array', 'max:'.self::SLOTS_MAX],
             'slots.*.weekday' => ['required', 'integer', 'between:1,7'],
             'slots.*.starts_at' => ['required', 'date_format:H:i'],
@@ -81,6 +87,7 @@ class SaveTimetableRequest extends FormRequest
     public function messages(): array
     {
         return [
+            'academic_term_id.in' => 'Choose one of your terms or a shared one.',
             'slots.*.weekday.required' => 'Choose the day.',
             'slots.*.starts_at.required' => 'Enter the start time.',
             'slots.*.ends_at.required' => 'Enter the end time.',
