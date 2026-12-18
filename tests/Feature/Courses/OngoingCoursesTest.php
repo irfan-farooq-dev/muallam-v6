@@ -91,14 +91,15 @@ class OngoingCoursesTest extends TestCase
         $this->assertNull($course->fresh()->join_code);
     }
 
-    public function test_invite_only_courses_stay_out_of_the_course_list_but_their_page_opens(): void
+    public function test_invite_only_courses_stay_out_of_the_course_list_and_open_with_the_join_link(): void
     {
         $course = $this->inviteOnlyCourse(['title' => 'Cloud Computing at PUCIT']);
         Course::factory()->enrolling()->create(['title' => 'Open SQL course for everyone']);
 
         $this->get(route('courses.index'))->assertSee('Open SQL course for everyone')->assertDontSee('Cloud Computing at PUCIT');
 
-        $this->get(route('courses.show', $course))
+        $this->get(route('courses.show', $course))->assertNotFound();
+        $this->get($course->joinUrl())
             ->assertOk()
             ->assertSee('noindex, nofollow', false)
             ->assertSee('Sign in to enrol')

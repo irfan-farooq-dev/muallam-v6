@@ -67,6 +67,13 @@
                                         <a href="{{ route('instructor.courses.edit', $course) }}" class="btn btn-sm btn-outline-accent" aria-label="Edit {{ $course->title }}" title="Details"><i class="bi bi-pencil"></i></a>
                                     @endcan
                                     <a href="{{ route('instructor.courses.syllabus', $course) }}" class="btn btn-sm btn-outline-accent" aria-label="Syllabus of {{ $course->title }}" title="Syllabus"><i class="bi bi-list-ol"></i></a>
+                                    @can('duplicate', $course)
+                                        <form method="POST" action="{{ route('instructor.courses.duplicate', $course) }}" class="d-inline" data-confirm-tone="primary"
+                                              data-confirm="{{ 'Make a copy of "'.$course->title.'"? You get a new draft with the same lessons, materials, activities and quizzes (no students).' }}">
+                                            @csrf
+                                            <button type="submit" class="btn btn-sm btn-outline-secondary" aria-label="Duplicate {{ $course->title }}" title="Duplicate"><i class="bi bi-copy"></i></button>
+                                        </form>
+                                    @endcan
                                     @can('delete', $course)
                                         <form method="POST" action="{{ route('instructor.courses.destroy', $course) }}" class="d-inline"
                                               data-confirm="{{ 'Delete the course "'.$course->title.'"? This cannot be undone.' }}">

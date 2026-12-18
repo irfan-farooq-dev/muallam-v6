@@ -26,7 +26,8 @@ use Illuminate\Support\Str;
 #[Fillable([
     'course_category_id', 'delivery_mode', 'code', 'title', 'slug', 'summary', 'description', 'thumbnail',
     'is_free', 'fee_amount', 'currency', 'payment_instructions', 'min_students', 'max_students', 'start_date',
-    'end_date', 'allows_late_joining', 'join_code', 'pass_mark', 'gives_certificates',
+    'end_date', 'allows_late_joining', 'join_code', 'pass_mark', 'gives_certificates', 'degree_program', 'batch',
+    'semester_number', 'class_section',
 ])]
 class Course extends Model
 {
@@ -68,6 +69,7 @@ class Course extends Model
             'allows_late_joining' => 'boolean',
             'pass_mark' => 'integer',
             'gives_certificates' => 'boolean',
+            'semester_number' => 'integer',
             'rating_average' => 'decimal:2',
             'rating_count' => 'integer',
             'approved_at' => 'datetime',
@@ -86,6 +88,16 @@ class Course extends Model
     public function instructor(): BelongsTo
     {
         return $this->belongsTo(User::class, 'instructor_id');
+    }
+
+    /**
+     * The course this one was copied from (Duplicate course), if any.
+     *
+     * @return BelongsTo<Course, $this>
+     */
+    public function duplicatedFrom(): BelongsTo
+    {
+        return $this->belongsTo(Course::class, 'duplicated_from_id');
     }
 
     /**
@@ -279,6 +291,47 @@ class Course extends Model
     public function joinUrl(): ?string
     {
         return $this->isInviteOnly() ? route('courses.show', ['course' => $this, 'code' => $this->join_code]) : null;
+    }
+
+    /**
+     * The university class line, e.g. "BS Information Technology · BSIT 2023-27 · Semester 7 · Morning F23 M OC",
+     * or null when no class details are set.
+     */
+    public function classDetailsLabel(): ?string
+    {
+        $parts = array_filter([
+            $this->degree_program,
+            $this->batch,
+            $this->semester_number ? 'Semester '.$this->semester_number : null,
+            $this->class_section,
+        ]);
+
+        return $parts === [] ? null : implode(' · ', $parts);
+    }
+
+    /**
+     * Whether someone may open an invite-only course's page: its instructor, admins, anyone with an enrolment
+     * (also a waiting or past one), or someone who came with the join code (remembered for this browser session).
+     */
+    public function isOpenTo(?User $user, ?string $code = null): bool
+    {
+        if (! $this->isInviteOnly() || ($user !== null && ($this->isTaughtBy($user) || $user->isAdmin()))) {
+            return true;
+        }
+
+        if ($user !== null && $this->enrollmentQueryFor($user)->exists()) {
+            return true;
+        }
+
+        $sessionKey = 'course_access.'.$this->getKey();
+
+        if ($code !== null && $code !== '' && $this->joinCodeMatches($code)) {
+            session()->put($sessionKey, $this->join_code);
+
+            return true;
+        }
+
+        return session($sessionKey) === $this->join_code;
     }
 
     /**

@@ -72,6 +72,12 @@
                         <div class="d-flex justify-content-between py-1"><span>Ends</span><strong>{{ $course->end_date->format('j M Y') }}</strong></div>
                     @endif
                     <div class="d-flex justify-content-between py-1"><span>Joining</span><strong>{{ $course->isInviteOnly() ? 'Invite only (join code)' : 'Open' }}{{ $course->allows_late_joining ? ', also after the start' : '' }}</strong></div>
+                    @if ($course->classDetailsLabel())
+                        <div class="d-flex justify-content-between gap-3 py-1"><span>Class</span><strong class="text-end">{{ $course->classDetailsLabel() }}</strong></div>
+                    @endif
+                    @if ($course->duplicatedFrom)
+                        <div class="d-flex justify-content-between gap-3 py-1"><span>Copied from</span><a class="text-end" href="{{ route('admin.courses.show', $course->duplicatedFrom) }}">{{ $course->duplicatedFrom->title }}</a></div>
+                    @endif
                     <div class="d-flex justify-content-between py-1"><span>Students</span><strong>{{ $course->students_count }}@unless ($course->isSelfPaced()) (min {{ $course->min_students }}{{ $course->max_students ? ', max '.$course->max_students : '' }})@endunless</strong></div>
                     <div class="d-flex justify-content-between py-1"><span>Created</span><strong><x-local-time :at="$course->created_at" format="date" /></strong></div>
                     @if ($course->approved_at)

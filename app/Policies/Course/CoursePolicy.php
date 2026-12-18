@@ -53,6 +53,14 @@ class CoursePolicy
     }
 
     /**
+     * Copying a course into a new draft (Duplicate course): its instructor, or an admin (the copy keeps the instructor).
+     */
+    public function duplicate(User $user, Course $course): bool
+    {
+        return $this->manage($user, $course);
+    }
+
+    /**
      * Only the instructor sends their own draft for review.
      */
     public function submit(User $user, Course $course): bool
@@ -62,7 +70,7 @@ class CoursePolicy
 
     /**
      * A lecture's contents (materials, linked post, meeting link): the instructor, admins and approved students;
-     * anyone may open a free preview lecture of a listed course (meeting links stay for students only).
+     * anyone may open a free preview lecture of a listed, open course (meeting links stay for students only).
      */
     public function viewLecture(?User $user, Course $course, CourseLecture $lecture): bool
     {
@@ -70,7 +78,7 @@ class CoursePolicy
             return true;
         }
 
-        return $lecture->is_free_preview && $course->isListed();
+        return $lecture->is_free_preview && $course->isListed() && ! $course->isInviteOnly();
     }
 
     /**

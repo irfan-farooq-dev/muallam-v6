@@ -10,6 +10,7 @@ use App\Http\Requests\Course\SaveCourseRequest;
 use App\Http\Requests\Course\SuggestCourseCategoryRequest;
 use App\Models\Course\Course;
 use App\Models\Course\CourseCategory;
+use App\Services\Course\CourseDuplicator;
 use App\Services\Course\CourseFiles;
 use App\Services\Course\CourseReadiness;
 use App\Services\Course\CourseSlugGenerator;
@@ -111,6 +112,21 @@ class InstructorCourseController extends Controller
 
         return $this->sendForReview($course) ?? redirect()->route('instructor.courses.index')
             ->with('success', "“{$course->title}” was sent for review. You'll be notified when an admin approves it.");
+    }
+
+    /**
+     * A new draft with the same details and content, opened for editing (e.g. the public self-paced version of a
+     * university class).
+     */
+    public function duplicate(Course $course, CourseDuplicator $duplicator): RedirectResponse
+    {
+        Gate::authorize('duplicate', $course);
+
+        $copy = $duplicator->duplicate($course);
+
+        return redirect()->route('instructor.courses.edit', $copy)->with('success',
+            'This is a copy of “'.$course->title.'”: a new draft with the same details, lessons, materials, activities and quizzes. '
+            .'Set its format, joining and dates, then send it for review.');
     }
 
     public function destroy(Course $course): RedirectResponse

@@ -68,6 +68,8 @@ class CourseCatalogController extends Controller
     {
         // Not listed (draft, waiting, cancelled, archived): "not found" for everyone but its instructor and admins.
         abort_unless(Gate::allows('view', $course), 404);
+        // Invite-only (a university class): only for people invited with the join link or code, and those in it.
+        abort_unless($course->isOpenTo($request->user(), (string) $request->query('code', '')), 404);
 
         $enrollment = $request->user() ? $course->enrollments()->whereBelongsTo($request->user())->first() : null;
 

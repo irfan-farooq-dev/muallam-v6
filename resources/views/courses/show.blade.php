@@ -39,6 +39,9 @@
                         @endif
                     </div>
                     <h1 class="h2 mb-2">{{ $course->title }}</h1>
+                    @if ($course->isInviteOnly() && $course->classDetailsLabel())
+                        <div class="text-secondary small mb-2" data-class-details><i class="bi bi-mortarboard me-1"></i>{{ $course->classDetailsLabel() }}</div>
+                    @endif
                     @if ($course->summary)
                         <p class="lead text-secondary">{{ $course->summary }}</p>
                     @endif

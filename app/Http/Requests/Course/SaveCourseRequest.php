@@ -37,6 +37,12 @@ class SaveCourseRequest extends FormRequest
 
     public const JOIN_CODE_MAX = 12;
 
+    public const DEGREE_PROGRAM_MAX = 150;
+
+    public const BATCH_MAX = 50;
+
+    public const CLASS_SECTION_MAX = 100;
+
     public function authorize(): bool
     {
         $course = $this->route('course');
@@ -77,6 +83,10 @@ class SaveCourseRequest extends FormRequest
             'remove_thumbnail' => $this->boolean('remove_thumbnail'),
             'pass_mark' => $this->input('pass_mark') ?: 60,
             'gives_certificates' => $this->boolean('gives_certificates'),
+            'degree_program' => Str::squish((string) $this->input('degree_program')) ?: null,
+            'batch' => Str::squish((string) $this->input('batch')) ?: null,
+            'semester_number' => $this->input('semester_number') ?: null,
+            'class_section' => Str::squish((string) $this->input('class_section')) ?: null,
         ]);
     }
 
@@ -100,6 +110,10 @@ class SaveCourseRequest extends FormRequest
             'gives_certificates' => ['boolean'],
             'is_invite_only' => ['boolean'],
             'join_code' => ['nullable', 'string', 'regex:/^[A-Z0-9]{'.self::JOIN_CODE_MIN.','.self::JOIN_CODE_MAX.'}$/'],
+            'degree_program' => ['nullable', 'string', 'max:'.self::DEGREE_PROGRAM_MAX],
+            'batch' => ['nullable', 'string', 'max:'.self::BATCH_MAX],
+            'semester_number' => ['nullable', 'integer', 'min:1', 'max:12'],
+            'class_section' => ['nullable', 'string', 'max:'.self::CLASS_SECTION_MAX],
         ];
     }
 
@@ -165,6 +179,8 @@ class SaveCourseRequest extends FormRequest
         return [
             'pass_mark.min' => 'The pass mark is a percentage from 1 to 100.',
             'pass_mark.max' => 'The pass mark is a percentage from 1 to 100.',
+            'semester_number.min' => 'The semester is a number from 1 to 12.',
+            'semester_number.max' => 'The semester is a number from 1 to 12.',
             'title.min' => 'The title must be at least '.self::TITLE_MIN.' characters long.',
             'code.regex' => 'Use letters, numbers, spaces, dots, dashes or underscores, e.g. CS-101.',
             'course_category_id.exists' => 'Choose one of the listed categories.',

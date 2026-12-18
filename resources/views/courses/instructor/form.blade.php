@@ -8,6 +8,15 @@
             <i class="bi bi-eye me-1"></i>{{ $course->isListed() ? 'View course page' : 'Preview' }}
         </a>
     @endif
+    @if ($course->exists)
+        @can('duplicate', $course)
+            <form method="POST" action="{{ route('instructor.courses.duplicate', $course) }}" class="d-inline" data-confirm-tone="primary"
+                  data-confirm="Make a copy of this course? You get a new draft with the same lessons, materials, activities and quizzes (no students).">
+                @csrf
+                <button type="submit" class="btn btn-link text-secondary"><i class="bi bi-copy me-1"></i>Duplicate</button>
+            </form>
+        @endcan
+    @endif
     <a href="{{ route('instructor.courses.index') }}" class="btn btn-link text-secondary"><i class="bi bi-arrow-left me-1"></i>My courses</a>
 @endsection
 
@@ -370,7 +379,7 @@
                             <input class="form-check-input" type="checkbox" role="switch" id="is_invite_only" name="is_invite_only" value="1" x-model="isInviteOnly">
                             <label class="form-check-label" for="is_invite_only">Invite only: students need a join code</label>
                         </div>
-                        <p class="option-help mb-0">For a class you already teach (e.g. at a university). The course is left out of the public course list; you send your students the join link or code from the Students page.</p>
+                        <p class="option-help mb-0">For a class you already teach (e.g. at a university). The course is left out of the public course list, and its page opens only for people with the join link or code, which you send from the Students page.</p>
                     </div>
 
                     <div class="col-sm-6 col-lg-4" x-show="isInviteOnly" x-cloak>
@@ -380,6 +389,37 @@
                                @class(['form-control join-code-input', 'is-invalid' => $errors->has('join_code')]) placeholder="e.g. CC2026">
                         <div class="option-help">Letters and digits; leave it empty for a random code.</div>
                         <div class="field-error">{{ $errors->first('join_code') }}</div>
+                    </div>
+
+                    <div class="col-12" x-show="isInviteOnly" x-cloak data-class-details>
+                        <div class="fw-semibold mt-2">Class details <span class="text-secondary fw-normal">(optional)</span></div>
+                        <p class="option-help">Shown to your students and printed on attendance and result sheets.</p>
+                        <div class="row g-3">
+                            <div class="col-sm-6 col-lg-4">
+                                <label for="degree_program" class="form-label">Degree</label>
+                                <input type="text" id="degree_program" name="degree_program" maxlength="{{ \App\Http\Requests\Course\SaveCourseRequest::DEGREE_PROGRAM_MAX }}"
+                                       value="{{ old('degree_program', $course->degree_program) }}" @class(['form-control', 'is-invalid' => $errors->has('degree_program')]) placeholder="e.g. BS Information Technology">
+                                <div class="field-error">{{ $errors->first('degree_program') }}</div>
+                            </div>
+                            <div class="col-sm-6 col-lg-3">
+                                <label for="batch" class="form-label">Batch</label>
+                                <input type="text" id="batch" name="batch" maxlength="{{ \App\Http\Requests\Course\SaveCourseRequest::BATCH_MAX }}"
+                                       value="{{ old('batch', $course->batch) }}" @class(['form-control', 'is-invalid' => $errors->has('batch')]) placeholder="e.g. BSIT 2023-27">
+                                <div class="field-error">{{ $errors->first('batch') }}</div>
+                            </div>
+                            <div class="col-sm-4 col-lg-2">
+                                <label for="semester_number" class="form-label">Semester</label>
+                                <input type="number" id="semester_number" name="semester_number" min="1" max="12"
+                                       value="{{ old('semester_number', $course->semester_number) }}" @class(['form-control', 'is-invalid' => $errors->has('semester_number')]) placeholder="e.g. 7">
+                                <div class="field-error">{{ $errors->first('semester_number') }}</div>
+                            </div>
+                            <div class="col-sm-8 col-lg-3">
+                                <label for="class_section" class="form-label">Section</label>
+                                <input type="text" id="class_section" name="class_section" maxlength="{{ \App\Http\Requests\Course\SaveCourseRequest::CLASS_SECTION_MAX }}"
+                                       value="{{ old('class_section', $course->class_section) }}" @class(['form-control', 'is-invalid' => $errors->has('class_section')]) placeholder="e.g. Morning F23 M OC">
+                                <div class="field-error">{{ $errors->first('class_section') }}</div>
+                            </div>
+                        </div>
                     </div>
                 </div>
             </div>

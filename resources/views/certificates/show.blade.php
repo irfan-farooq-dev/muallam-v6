@@ -28,7 +28,7 @@
                             <dd class="col-sm-8 fs-5 fw-semibold">{{ $certificate->student_name }}</dd>
                             <dt class="col-sm-4 text-secondary fw-normal">Course</dt>
                             <dd class="col-sm-8">
-                                @if ($certificate->course && in_array($certificate->course->status, \App\Enums\Course\CourseStatus::listed(), true))
+                                @if ($certificate->course && $certificate->course->isListed() && ! $certificate->course->isInviteOnly())
                                     <a href="{{ route('courses.show', $certificate->course) }}">{{ $certificate->course_title }}</a>
                                 @else
                                     {{ $certificate->course_title }}

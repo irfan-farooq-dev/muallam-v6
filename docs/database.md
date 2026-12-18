@@ -289,9 +289,14 @@ Seeded (`CourseCategorySeeder`, run by `site:deploy`, creates only missing ones,
 | start_date | date, null | moving it is how an instructor "extends" when too few enrolled; may be up to a year in the past for a class already running elsewhere |
 | end_date | date, null | shown with the start date; not before it |
 | allows_late_joining | boolean, default false | students may still enrol once classes have started (`in_progress`) |
-| join_code | varchar(12), null | set = invite only: left out of the public course list (page still opens, noindex), and enrolling needs this code (4–12 upper-case letters/digits); the join link `/courses/{slug}?code=…` fills it in |
+| join_code | varchar(12), null | set = invite only: left out of the public course list; the page (noindex) opens only for its instructor, admins, people with an enrolment and visitors who came with the code (join link `/courses/{slug}?code=…`, remembered for the browser session); free previews stay closed. Enrolling needs this code (4–12 upper-case letters/digits) |
 | pass_mark | tinyint unsigned, default 60 | percent needed to pass this course's quizzes (1–100) |
 | gives_certificates | boolean, default true | students who finish get a certificate |
+| degree_program | varchar(150), null | university class details (invite-only courses): e.g. BS Information Technology |
+| batch | varchar(50), null | e.g. BSIT 2023-27 |
+| semester_number | tinyint unsigned, null | 1–12 |
+| class_section | varchar(100), null | e.g. Morning F23 M OC |
+| duplicated_from_id | FK → courses, null, null on delete | the course this one was copied from ("Duplicate course") |
 | rating_average | decimal(3,2), null | average of visible reviews; null = none |
 | rating_count | int unsigned, default 0 | visible reviews |
 | status | varchar(20), default `draft` | `CourseStatus`: draft, pending_review, enrolling, in_progress, completed, cancelled, archived |

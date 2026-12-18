@@ -202,6 +202,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::get('courses/{course}/edit', [InstructorCourseController::class, 'edit'])->name('courses.edit');
         Route::put('courses/{course}', [InstructorCourseController::class, 'update'])->name('courses.update');
         Route::post('courses/{course}/submit', [InstructorCourseController::class, 'submit'])->name('courses.submit');
+        Route::post('courses/{course}/duplicate', [InstructorCourseController::class, 'duplicate'])->name('courses.duplicate');
         Route::delete('courses/{course}', [InstructorCourseController::class, 'destroy'])->name('courses.destroy');
         Route::scopeBindings()->controller(InstructorSyllabusController::class)->group(function () {
             Route::get('courses/{course}/syllabus', 'show')->name('courses.syllabus');
