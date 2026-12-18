@@ -1,0 +1,76 @@
+@extends('layouts.app')
+
+@section('title', 'Schedule · '.$course->title)
+@section('robots', 'noindex, nofollow')
+
+@section('content')
+    <section class="section classroom">
+        <div class="container site-container" style="max-width: 1000px;">
+            <x-breadcrumbs :items="[['My learning', route('learning.index')], [$course->title, route('classroom.show', $course)], ['Schedule']]" />
+
+            <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+                <h1 class="h3 mb-0 me-auto"><i class="bi bi-calendar-week me-2"></i>Class schedule</h1>
+                @if ($canManage && auth()->user()->can('update', $course))
+                    <a href="{{ route('instructor.courses.schedule', $course) }}" class="btn btn-sm btn-outline-accent"><i class="bi bi-pencil me-1"></i>Edit schedule</a>
+                @endif
+                <a href="{{ route('classroom.show', $course) }}" class="btn btn-sm btn-outline-secondary"><i class="bi bi-door-open me-1"></i>Classroom</a>
+            </div>
+
+            <div class="row g-4 mb-2">
+                <div class="col-md-6">
+                    <div class="card h-100">
+                        <div class="card-body small">
+                            <div class="fw-semibold mb-1">{{ $course->title }}{{ $course->code ? ' ('.$course->code.')' : '' }}</div>
+                            @if ($course->classDetailsLabel())
+                                <div class="text-secondary">{{ $course->classDetailsLabel() }}</div>
+                            @endif
+                            <div class="text-secondary">With {{ $course->instructor->name }}</div>
+                            @if ($timetable->isNotEmpty())
+                                <div class="mt-2"><span class="fw-semibold">Weekly:</span> {{ $timetable->map->label()->implode(', ') }}</div>
+                            @endif
+                            @if ($course->academicTerm)
+                                <div><span class="fw-semibold">Term:</span> {{ $course->academicTerm->name }} ({{ $course->academicTerm->datesLabel() }})</div>
+                            @endif
+                        </div>
+                    </div>
+                </div>
+                <div class="col-md-6">
+                    <div class="card h-100" data-next-class>
+                        <div class="card-body small">
+                            <div class="fw-semibold mb-1"><i class="bi bi-calendar-event me-1"></i>Next class</div>
+                            @if ($nextClass)
+                                <div class="fs-6">{{ $nextClass->held_on->format('l j F') }}, {{ $nextClass->timeLabel() }}</div>
+                                @if ($nextClass->room)
+                                    <div class="text-secondary">{{ $nextClass->room }}</div>
+                                @endif
+                                @if ($nextClass->lecture)
+                                    <a href="{{ route('classroom.show', [$course, $nextClass->lecture]) }}">{{ $nextClass->lecture->title }}</a>
+                                @endif
+                            @else
+                                <div class="text-secondary">No more classes are scheduled.</div>
+                            @endif
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            @if ($course->academicTerm && $course->academicTerm->events->isNotEmpty())
+                <details class="card mb-4 mt-3" data-term-calendar>
+                    <summary class="card-header"><span class="h6">Semester calendar</span></summary>
+                    <ul class="list-group list-group-flush small">
+                        @foreach ($course->academicTerm->events as $event)
+                            <li class="list-group-item d-flex flex-wrap gap-2">
+                                <span class="text-secondary text-nowrap" style="min-width: 10rem">{{ $event->datesLabel() }}</span>
+                                <span>{{ $event->title }}</span>
+                            </li>
+                        @endforeach
+                    </ul>
+                </details>
+            @endif
+
+            <div class="mt-3">
+                @include('courses.partials.class-plan', ['plan' => $plan, 'course' => $course, 'manage' => false])
+            </div>
+        </div>
+    </section>
+@endsection

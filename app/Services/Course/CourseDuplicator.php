@@ -26,7 +26,7 @@ class CourseDuplicator
      */
     private const NOT_COPIED = [
         'slug', 'status', 'start_date', 'end_date', 'join_code', 'thumbnail', 'is_featured', 'review_note',
-        'approved_at', 'approved_by', 'rating_average', 'rating_count', 'content_updated_at', 'duplicated_from_id',
+        'approved_at', 'approved_by', 'rating_average', 'rating_count', 'content_updated_at', 'duplicated_from_id', 'academic_term_id',
     ];
 
     /** @var list<array{disk: string, path: string}> */

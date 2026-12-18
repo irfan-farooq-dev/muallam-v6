@@ -297,6 +297,7 @@ Seeded (`CourseCategorySeeder`, run by `site:deploy`, creates only missing ones,
 | semester_number | tinyint unsigned, null | 1–12 |
 | class_section | varchar(100), null | e.g. Morning F23 M OC |
 | duplicated_from_id | FK → courses, null, null on delete | the course this one was copied from ("Duplicate course") |
+| academic_term_id | FK → academic_terms, null, null on delete | the university semester an instructor-led class follows (Schedule tab) |
 | rating_average | decimal(3,2), null | average of visible reviews; null = none |
 | rating_count | int unsigned, default 0 | visible reviews |
 | status | varchar(20), default `draft` | `CourseStatus`: draft, pending_review, enrolling, in_progress, completed, cancelled, archived |
@@ -608,6 +609,68 @@ Index `(course_id, last_activity_at)`.
 | body | text | |
 | created_at, updated_at | timestamps | |
 
+### academic_terms
+
+A university semester entered by an admin from the university's calendar (Admin > Academic terms). Instructor-led courses that follow it get their classes from their weekly timetable inside its dates, skipping days its events block.
+
+| Column | Type | Notes |
+|---|---|---|
+| id | bigint PK | |
+| name | varchar(150) | e.g. PU FCIT Fall 2026 |
+| institution | varchar(150), null | |
+| classes_start_on | date | first teaching day |
+| classes_end_on | date | last teaching day (before the final exams); at most a year after the start |
+| created_at, updated_at | timestamps | |
+
+### academic_term_events
+
+An entry on a term's calendar.
+
+| Column | Type | Notes |
+|---|---|---|
+| id | bigint PK | |
+| academic_term_id | FK academic_terms, cascade on delete | |
+| kind | varchar(20) | `AcademicEventKind`: break, holiday, midterm_exams, final_exams, deadline, other; the first midterm_exams event splits classes into "before" and "after the midterm" |
+| title | varchar(200) | |
+| starts_on, ends_on | date | one-day events have the same day twice |
+| blocks_classes | boolean, default false | no classes on these days (on by default for breaks, holidays and exams) |
+| created_at, updated_at | timestamps | |
+
+Index: `(academic_term_id, starts_on)`. Adding, changing or removing an event, or changing the term's dates, re-syncs every course that follows the term.
+
+### course_timetable_slots
+
+Weekly class times of an instructor-led course (Schedule tab).
+
+| Column | Type | Notes |
+|---|---|---|
+| id | bigint PK | |
+| course_id | FK courses, cascade on delete | |
+| weekday | tinyint unsigned | ISO: 1 = Monday ... 7 = Sunday |
+| starts_at, ends_at | time | |
+| room | varchar(100), null | |
+| created_at, updated_at | timestamps | |
+
+### course_class_sessions
+
+One class meeting, made from the timetable (`ClassScheduler`) or added by hand (a make-up class). Attendance (U4) will hang off these rows.
+
+| Column | Type | Notes |
+|---|---|---|
+| id | bigint PK | |
+| course_id | FK courses, cascade on delete | |
+| course_lecture_id | FK course_lectures, null, null on delete | the lesson (notes) for the class |
+| timetable_at | datetime, null | the timetable time it was made for; null = make-up class. Kept when the instructor moves the class, so syncing recognises it |
+| held_on | date | |
+| starts_at, ends_at | time | |
+| room | varchar(100), null | |
+| status | varchar(20), default `scheduled` | `ClassSessionStatus`: scheduled, cancelled |
+| cancelled_by_term | boolean, default false | cancelled because a term event blocks the day; such classes come back when the event is removed. Classes the instructor called off stay cancelled |
+| note | varchar(255), null | reason for calling it off (or the event's title), or a note for students |
+| created_at, updated_at | timestamps | |
+
+Indexes: `(course_id, held_on)`; unique `(course_id, timetable_at)`. Syncing deletes timetable classes that no longer fit only when they are still to come; past ones stay. Moved classes are left alone.
+
 ### course_activities
 
 | Column | Type | Notes |
@@ -687,6 +750,10 @@ courses 1─* course_change_requests *─1 users (instructor, reviewer)
 courses 1─* course_reviews *─1 users (student)
 courses 1─* course_questions 1─* course_question_replies *─1 users
 course_questions *─1 course_lectures (optional)
+academic_terms 1─* academic_term_events
+academic_terms 1─* courses (optional)
+courses 1─* course_timetable_slots
+courses 1─* course_class_sessions *─1 course_lectures (optional)
 courses 1─* course_payments *─1 users (student, instructor)
 courses 1─* course_quizzes 1─* quiz_questions 1─* quiz_options
 course_quizzes *─1 course_sections (null = final quiz)

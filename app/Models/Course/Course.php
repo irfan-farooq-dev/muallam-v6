@@ -91,6 +91,36 @@ class Course extends Model
     }
 
     /**
+     * The university semester the class follows (its calendar of breaks, exams and holidays), if any.
+     *
+     * @return BelongsTo<AcademicTerm, $this>
+     */
+    public function academicTerm(): BelongsTo
+    {
+        return $this->belongsTo(AcademicTerm::class);
+    }
+
+    /**
+     * Weekly class times, Monday first.
+     *
+     * @return HasMany<CourseTimetableSlot, $this>
+     */
+    public function timetableSlots(): HasMany
+    {
+        return $this->hasMany(CourseTimetableSlot::class)->orderBy('weekday')->orderBy('starts_at');
+    }
+
+    /**
+     * Class meetings in date order (cancelled ones too).
+     *
+     * @return HasMany<CourseClassSession, $this>
+     */
+    public function classSessions(): HasMany
+    {
+        return $this->hasMany(CourseClassSession::class)->orderBy('held_on')->orderBy('starts_at')->orderBy('id');
+    }
+
+    /**
      * The course this one was copied from (Duplicate course), if any.
      *
      * @return BelongsTo<Course, $this>

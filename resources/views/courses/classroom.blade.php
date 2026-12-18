@@ -18,6 +18,9 @@
                     </div>
                 </div>
                 <div class="d-flex flex-wrap gap-2">
+                    @if ($hasSchedule)
+                        <a href="{{ route('classroom.schedule', $course) }}" class="btn btn-sm btn-outline-accent" data-classroom-schedule><i class="bi bi-calendar-week me-1"></i>Schedule</a>
+                    @endif
                     <a href="{{ route('classroom.questions.index', $course) }}" class="btn btn-sm btn-outline-accent" data-classroom-qa><i class="bi bi-chat-square-text me-1"></i>Q&amp;A</a>
                     @if ($canManage)
                         <a href="{{ route('instructor.courses.syllabus', $course) }}" class="btn btn-sm btn-outline-accent"><i class="bi bi-list-ol me-1"></i>Edit syllabus</a>
@@ -109,6 +112,27 @@
                             </div>
                         @endif
                     </nav>
+                    @if ($nextClasses->isNotEmpty())
+                        <div class="card mt-3" data-next-classes>
+                            <div class="card-body">
+                                <h2 class="h6 mb-2"><i class="bi bi-calendar-event me-1"></i>Next {{ \Illuminate\Support\Str::plural('class', $nextClasses->count()) }}</h2>
+                                <ul class="list-unstyled small mb-2">
+                                    @foreach ($nextClasses as $class)
+                                        <li class="mb-1">
+                                            <span class="fw-semibold">{{ $class->held_on->isToday() ? 'Today' : ($class->held_on->isTomorrow() ? 'Tomorrow' : $class->held_on->format('D j M')) }}</span>, {{ $class->timeLabel() }}
+                                            @if ($class->room)
+                                                <span class="text-secondary">· {{ $class->room }}</span>
+                                            @endif
+                                            @if ($class->lecture)
+                                                <div><a href="{{ route('classroom.show', [$course, $class->lecture]) }}">{{ $class->lecture->title }}</a></div>
+                                            @endif
+                                        </li>
+                                    @endforeach
+                                </ul>
+                                <a href="{{ route('classroom.schedule', $course) }}" class="small">Full schedule</a>
+                            </div>
+                        </div>
+                    @endif
                     @if ($updates->isNotEmpty())
                         <div class="card mt-3">
                             <div class="card-body">

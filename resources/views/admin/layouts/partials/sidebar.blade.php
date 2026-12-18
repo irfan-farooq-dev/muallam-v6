@@ -8,6 +8,7 @@
         ['route' => 'admin.course-changes.index', 'active' => 'admin.course-changes.*', 'icon' => 'bx-edit-alt', 'label' => 'Course changes'],
         ['route' => 'admin.payments.index', 'active' => 'admin.payments.*', 'icon' => 'bx-credit-card', 'label' => 'Payments'],
         ['route' => 'admin.course-categories.index', 'active' => 'admin.course-categories.*', 'icon' => 'bx-book-bookmark', 'label' => 'Course categories'],
+        ['route' => 'admin.academic-terms.index', 'active' => 'admin.academic-terms.*', 'icon' => 'bx-calendar', 'label' => 'Academic terms'],
         ['route' => 'admin.posts.index', 'active' => 'admin.posts.*', 'icon' => 'bx-file', 'label' => 'Posts'],
         ['route' => 'admin.comments.index', 'active' => 'admin.comments.*', 'icon' => 'bx-comment-detail', 'label' => 'Comments'],
         ['route' => 'admin.views.index', 'active' => 'admin.views.*', 'icon' => 'bx-bar-chart-alt-2', 'label' => 'Views'],

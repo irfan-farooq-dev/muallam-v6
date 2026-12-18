@@ -20,6 +20,13 @@
             <i class="bi bi-patch-question me-1"></i>Quizzes
         </a>
     </li>
+    @unless ($course->isSelfPaced())
+        <li class="nav-item">
+            <a href="{{ route('instructor.courses.schedule', $course) }}" @class(['nav-link', 'active' => request()->routeIs('instructor.courses.schedule')])>
+                <i class="bi bi-calendar-week me-1"></i>Schedule
+            </a>
+        </li>
+    @endunless
     @if ($course->isListed())
         @php($unansweredQuestions = $course->questions()->whereNull('answered_at')->count())
         <li class="nav-item">

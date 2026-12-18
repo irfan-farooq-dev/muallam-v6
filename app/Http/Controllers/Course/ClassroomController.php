@@ -10,6 +10,7 @@ use App\Models\Course\Course;
 use App\Models\Course\CourseActivity;
 use App\Models\Course\CourseEnrollment;
 use App\Models\Course\CourseLecture;
+use App\Services\Course\ClassScheduler;
 use App\Services\Course\CourseCompletion;
 use App\Services\Course\CourseProgress;
 use App\Services\Course\QuizAttempts;
@@ -25,6 +26,8 @@ class ClassroomController extends Controller
     private const UPCOMING_CLASSES = 6;
 
     private const UPDATES_SHOWN = 3;
+
+    private const NEXT_CLASSES_SHOWN = 2;
 
     public function index(Request $request, CourseProgress $progress): View
     {
@@ -74,7 +77,7 @@ class ClassroomController extends Controller
     /**
      * The classroom: the syllabus on the side and one lecture open (the next scheduled one, else the first).
      */
-    public function show(Request $request, Course $course, CourseProgress $progress, QuizAttempts $quizAttempts, CourseCompletion $completion, ?CourseLecture $lecture = null): View
+    public function show(Request $request, Course $course, CourseProgress $progress, QuizAttempts $quizAttempts, CourseCompletion $completion, ClassScheduler $scheduler, ?CourseLecture $lecture = null): View
     {
         Gate::authorize('accessClassroom', $course);
 
@@ -112,6 +115,9 @@ class ClassroomController extends Controller
             'completion' => $tracksProgress ? $completion->requirements($enrollment->setRelation('course', $course)) : null,
             'certificate' => $tracksProgress ? $enrollment->certificate : null,
             'updates' => $course->updates()->limit(self::UPDATES_SHOWN)->get(),
+            // Instructor-led classes on a timetable: the next ones, and a link to the full schedule.
+            'nextClasses' => $course->isSelfPaced() ? collect() : $scheduler->upcoming($course, self::NEXT_CLASSES_SHOWN),
+            'hasSchedule' => ! $course->isSelfPaced() && $course->classSessions()->exists(),
             'quizzes' => $course->quizzes()
                 ->when(! $request->user()->can('manage', $course), fn ($query) => $query->where('is_published', true))
                 ->get(),
