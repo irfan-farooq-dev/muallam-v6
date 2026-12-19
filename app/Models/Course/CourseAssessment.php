@@ -16,6 +16,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * - Activities: the course's published activities of `activity_type`. Each item counts equally (a 10-mark lab
  *   and a 50-mark lab both count as one lab), or by marks with `weigh_by_marks`; the lowest `drop_lowest` items
  *   are left out.
+ * - Online quizzes: the course's published quizzes (Quizzes tab), each student's best submitted attempt; the
+ *   same counting and dropping as activities.
  * - Exam: marks entered per roster student "out of" `out_of`, scaled to the weight.
  */
 #[Fillable(['name', 'weight', 'activity_type', 'weigh_by_marks', 'drop_lowest', 'out_of', 'sort_order'])]
@@ -62,6 +64,11 @@ class CourseAssessment extends Model
         return $this->kind === AssessmentKind::Exam;
     }
 
+    public function isSessional(): bool
+    {
+        return $this->kind->isSessional();
+    }
+
     /**
      * "Assignment · each counts equally · lowest 1 dropped", "out of 50".
      */
@@ -72,7 +79,7 @@ class CourseAssessment extends Model
         }
 
         return implode(' · ', array_filter([
-            'activities of type “'.$this->activity_type.'”',
+            $this->kind === AssessmentKind::OnlineQuizzes ? 'online quizzes (best attempt)' : 'activities of type “'.$this->activity_type.'”',
             $this->weigh_by_marks ? 'counted by marks' : 'each counts equally',
             $this->drop_lowest > 0 ? 'lowest '.$this->drop_lowest.' dropped' : null,
         ]));

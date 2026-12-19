@@ -19,7 +19,7 @@
 
     <p class="text-secondary mb-4">
         Set how the course is marked: sessional categories made of your activities (each activity type, e.g. Assignment
-        or Lab, is one category) and exams whose marks you enter out of any total. Every part is scaled to its weight;
+        or Lab, is one category) or of your online quizzes, and exams whose marks you enter out of any total. Every part is scaled to its weight;
         the parts add up to 100. In a category each activity counts equally unless you count it by marks.
     </p>
 
@@ -67,7 +67,7 @@
                                         @endif
                                         <a href="{{ route('instructor.courses.results', [$course, 'edit' => $part->id]) }}#part-form" class="btn btn-sm btn-outline-secondary" aria-label="Edit {{ $part->name }}"><i class="bi bi-pencil"></i></a>
                                         <form method="POST" action="{{ route('instructor.courses.results.destroy', [$course, $part]) }}" class="d-inline"
-                                              data-confirm="{{ 'Remove “'.$part->name.'” from the scheme?'.($part->isExam() ? ' Its entered marks go too.' : ' The activities and their marks stay.') }}">
+                                              data-confirm="{{ 'Remove “'.$part->name.'” from the scheme?'.($part->isExam() ? ' Its entered marks go too.' : ' The activities or quizzes and their marks stay.') }}">
                                             @csrf
                                             @method('DELETE')
                                             <button type="submit" class="btn btn-sm btn-outline-danger" aria-label="Remove {{ $part->name }}"><i class="bi bi-trash"></i></button>
@@ -111,6 +111,8 @@
                             <div class="btn-group" role="radiogroup" aria-label="Kind of part">
                                 <input type="radio" class="btn-check" name="kind" id="kind-activities" value="activities" x-model="kind">
                                 <label class="btn btn-outline-accent" for="kind-activities">Sessional category (activities)</label>
+                                <input type="radio" class="btn-check" name="kind" id="kind-quizzes" value="quizzes" x-model="kind">
+                                <label class="btn btn-outline-accent" for="kind-quizzes">Sessional category (online quizzes)</label>
                                 <input type="radio" class="btn-check" name="kind" id="kind-exam" value="exam" x-model="kind">
                                 <label class="btn btn-outline-accent" for="kind-exam">Exam (enter marks)</label>
                             </div>
@@ -146,17 +148,20 @@
                         </datalist>
                         <div class="field-error">{{ $partErrors->first('activity_type') }}</div>
                     </div>
-                    <div class="col-12" x-show="kind === 'activities'" x-cloak>
+                    <div class="col-sm-4 small text-secondary" x-show="kind === 'quizzes'" x-cloak>
+                        Counts every published quiz on the Quizzes tab: each student's best submitted attempt; a quiz not taken counts as 0.
+                    </div>
+                    <div class="col-12" x-show="kind !== 'exam'" x-cloak>
                         <div class="form-check form-switch">
                             <input class="form-check-input" type="checkbox" role="switch" id="part-by-marks" name="weigh_by_marks" value="1" @checked(old('weigh_by_marks', $editing?->weigh_by_marks))>
-                            <label class="form-check-label" for="part-by-marks">Count activities by their marks</label>
+                            <label class="form-check-label" for="part-by-marks">Count them by their marks</label>
                         </div>
-                        <div class="option-help">Off: each activity counts the same (a 10-mark and a 50-mark lab weigh alike). On: a 50-mark lab counts five times a 10-mark one.</div>
+                        <div class="option-help">Off: each one counts the same (a 10-mark and a 50-mark lab weigh alike). On: a 50-mark lab counts five times a 10-mark one.</div>
                         <label for="part-drop" class="form-label fw-semibold mt-3">Leave out the lowest</label>
                         <div class="d-flex align-items-center gap-2">
                             <input type="number" id="part-drop" name="drop_lowest" min="0" max="20" value="{{ old('drop_lowest', $editing?->drop_lowest ?? 0) }}"
                                    @class(['form-control', 'is-invalid' => $partErrors->has('drop_lowest')]) style="width: 6rem">
-                            <span class="small text-secondary">activities per student (e.g. best 4 of 5 quizzes: 1)</span>
+                            <span class="small text-secondary">per student (e.g. best 4 of 5 quizzes: 1)</span>
                         </div>
                         <div class="field-error">{{ $partErrors->first('drop_lowest') }}</div>
                     </div>
@@ -234,7 +239,7 @@
                 </table>
             </div>
             <div class="card-body small text-secondary pt-2">
-                Activities count once graded, or as 0 once due without work handed in; <i class="bi bi-hourglass-split text-warning"></i> marks work still to grade. Hover a mark for details.
+                Activities count once graded, or as 0 once due without work handed in; online quizzes count each student's best attempt, or 0 if not taken; <i class="bi bi-hourglass-split text-warning"></i> marks work still to grade. Hover a mark for details.
             </div>
         @endif
     </div>

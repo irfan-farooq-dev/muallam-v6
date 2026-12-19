@@ -9,7 +9,9 @@ use App\Models\Course\Course;
 use App\Models\Course\CourseActivity;
 use App\Models\Course\CourseAssessment;
 use App\Models\Course\CourseExamMark;
+use App\Models\Course\CourseQuiz;
 use App\Models\Course\CourseRosterEntry;
+use App\Models\Course\QuizAttempt;
 use App\Models\User;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -18,6 +20,8 @@ use Illuminate\Support\Facades\DB;
  * University class results from the marks scheme: each part scaled to its weight, the sessional subtotal (the
  * activity categories) and the total.
  *
+ * Online quizzes: every published quiz counts, with the student's best submitted attempt or 0 if not taken.
+ *
  * Activity categories: an activity counts for a student once it is graded, or once its due time passed without
  * work handed in (0). Work handed in but not graded yet (or sent back to redo) doesn't count and is reported as pending. Exams count
  * once marks are entered.
@@ -25,7 +29,8 @@ use Illuminate\Support\Facades\DB;
 class CourseResults
 {
     /**
-     * The university scheme: Sessional 25 (split equally over the course's activity types), Midterm 35, Final 40.
+     * The university scheme: Sessional 25 (split equally over the course's activity types and, if it has any,
+     * its online quizzes), Midterm 35, Final 40.
      */
     public function useUniversityScheme(Course $course, float $midtermOutOf = 35, float $finalOutOf = 40): void
     {
@@ -33,21 +38,26 @@ class CourseResults
             ->map(fn (string $type): string => trim($type))
             ->unique(fn (string $type): string => mb_strtolower($type))
             ->values();
-        $types = $types->isEmpty() ? collect(['Assignment', 'Quiz']) : $types;
-        $share = round(25 / $types->count(), 2);
+        $hasOnlineQuizzes = $course->quizzes()->where('is_published', true)->exists();
+        $types = $types->isEmpty() && ! $hasOnlineQuizzes ? collect(['Assignment', 'Quiz']) : $types;
+        // Online quizzes are one more sessional category.
+        $categories = $types->map(fn (string $type): array => [AssessmentKind::Activities, $type])
+            ->when($hasOnlineQuizzes, fn (Collection $categories): Collection => $categories->push([AssessmentKind::OnlineQuizzes, null]))
+            ->values();
+        $share = round(25 / $categories->count(), 2);
 
-        DB::transaction(function () use ($course, $types, $share, $midtermOutOf, $finalOutOf): void {
+        DB::transaction(function () use ($course, $categories, $share, $midtermOutOf, $finalOutOf): void {
             $order = 0;
 
-            foreach ($types as $index => $type) {
+            foreach ($categories as $index => [$kind, $type]) {
                 $part = $course->assessments()->make([
-                    'name' => mb_substr(str($type)->plural()->toString(), 0, CourseAssessment::NAME_MAX),
+                    'name' => $type === null ? 'Online quizzes' : mb_substr(str($type)->plural()->toString(), 0, CourseAssessment::NAME_MAX),
                     // The last share takes the rounding, so the parts add up to 25.
-                    'weight' => $index === $types->count() - 1 ? round(25 - $share * ($types->count() - 1), 2) : $share,
+                    'weight' => $index === $categories->count() - 1 ? round(25 - $share * ($categories->count() - 1), 2) : $share,
                     'activity_type' => $type,
                     'sort_order' => ++$order,
                 ]);
-                $part->kind = AssessmentKind::Activities;
+                $part->kind = $kind;
                 $part->save();
             }
 
@@ -75,7 +85,7 @@ class CourseResults
         return [
             'assessments' => $assessments,
             'weight' => (float) $assessments->sum('weight'),
-            'sessionalWeight' => (float) $assessments->where('kind', AssessmentKind::Activities)->sum('weight'),
+            'sessionalWeight' => (float) $assessments->filter->isSessional()->sum('weight'),
             'rows' => $this->rows($course, $assessments, $entries),
         ];
     }
@@ -97,7 +107,7 @@ class CourseResults
         return [
             'assessments' => $assessments,
             'weight' => (float) $assessments->sum('weight'),
-            'sessionalWeight' => (float) $assessments->where('kind', AssessmentKind::Activities)->sum('weight'),
+            'sessionalWeight' => (float) $assessments->filter->isSessional()->sum('weight'),
             'row' => $this->rows($course, $assessments, collect([$entry]))[0],
         ];
     }
@@ -195,21 +205,26 @@ class CourseResults
             ->whereIn('user_id', $entries->pluck('user_id')->filter()->all())
             ->get()
             ->keyBy(fn (ActivitySubmission $submission): string => $submission->course_activity_id.':'.$submission->user_id);
+        [$quizzes, $quizScores] = $assessments->contains('kind', AssessmentKind::OnlineQuizzes)
+            ? $this->quizScores($course, $entries)
+            : [collect(), collect()];
         $examMarks = CourseExamMark::query()
             ->whereIn('course_assessment_id', $assessments->where('kind', AssessmentKind::Exam)->modelKeys())
             ->get()
             ->keyBy(fn (CourseExamMark $mark): string => $mark->course_assessment_id.':'.$mark->course_roster_entry_id);
 
-        return $entries->map(function (CourseRosterEntry $entry) use ($assessments, $activities, $submissions, $examMarks): array {
+        return $entries->map(function (CourseRosterEntry $entry) use ($assessments, $activities, $submissions, $quizzes, $quizScores, $examMarks): array {
             $parts = [];
 
             foreach ($assessments as $part) {
-                $parts[$part->id] = $part->isExam()
-                    ? $this->examPart($part, $examMarks->get($part->id.':'.$entry->id))
-                    : $this->activityPart($part, $activities->get(mb_strtolower($part->activity_type), collect()), $submissions, $entry->user_id);
+                $parts[$part->id] = match ($part->kind) {
+                    AssessmentKind::Exam => $this->examPart($part, $examMarks->get($part->id.':'.$entry->id)),
+                    AssessmentKind::OnlineQuizzes => $this->quizPart($part, $quizzes, $quizScores, $entry->user_id),
+                    AssessmentKind::Activities => $this->activityPart($part, $activities->get(mb_strtolower((string) $part->activity_type), collect()), $submissions, $entry->user_id),
+                };
             }
 
-            $sessional = collect($assessments->where('kind', AssessmentKind::Activities)->modelKeys())->map(fn (int $id): ?float => $parts[$id]['score'])->filter(fn (?float $score): bool => $score !== null);
+            $sessional = collect($assessments->filter->isSessional()->modelKeys())->map(fn (int $id): ?float => $parts[$id]['score'])->filter(fn (?float $score): bool => $score !== null);
             $all = collect($parts)->pluck('score')->filter(fn (?float $score): bool => $score !== null);
 
             return [
@@ -264,8 +279,81 @@ class CourseResults
             }
         }
 
+        return $this->combine($category, $items, $pending, $pending > 0 ? $pending.' to grade' : null);
+    }
+
+    /**
+     * The course's published online quizzes and each roster member's best submitted attempt (quiz id:user id).
+     *
+     * @param  Collection<int, CourseRosterEntry>  $entries
+     * @return array{0: Collection<int, CourseQuiz>, 1: Collection<string, array{score: float, max: float}>}
+     */
+    private function quizScores(Course $course, Collection $entries): array
+    {
+        $quizzes = $course->quizzes()->where('is_published', true)->withSum('questions', 'points')->get();
+        $enrollmentUsers = $course->enrollments()->whereIn('user_id', $entries->pluck('user_id')->filter()->all())->pluck('user_id', 'id');
+        $best = collect();
+
+        QuizAttempt::query()
+            ->whereIn('course_quiz_id', $quizzes->modelKeys())
+            ->whereIn('course_enrollment_id', $enrollmentUsers->keys()->all())
+            ->whereNotNull('submitted_at')
+            ->get(['course_quiz_id', 'course_enrollment_id', 'score', 'max_score'])
+            ->each(function (QuizAttempt $attempt) use ($enrollmentUsers, $best): void {
+                $max = (float) $attempt->max_score;
+
+                if ($max <= 0) {
+                    return;
+                }
+
+                $key = $attempt->course_quiz_id.':'.$enrollmentUsers[$attempt->course_enrollment_id];
+                $current = $best->get($key);
+
+                if ($current === null || (float) $attempt->score / $max > $current['score'] / $current['max']) {
+                    $best->put($key, ['score' => (float) $attempt->score, 'max' => $max]);
+                }
+            });
+
+        return [$quizzes, $best];
+    }
+
+    /**
+     * Every published quiz with questions counts: the best submitted attempt, or 0 out of its points when not taken.
+     *
+     * @param  Collection<int, CourseQuiz>  $quizzes
+     * @param  Collection<string, array{score: float, max: float}>  $scores
+     * @return array{score: float|null, detail: string, pending: int}
+     */
+    private function quizPart(CourseAssessment $category, Collection $quizzes, Collection $scores, ?int $userId): array
+    {
+        $items = [];
+        $notTaken = 0;
+
+        foreach ($quizzes as $quiz) {
+            $score = $userId === null ? null : $scores->get($quiz->id.':'.$userId);
+            $points = (float) $quiz->questions_sum_points;
+
+            if ($score !== null) {
+                $items[] = ['obtained' => $score['score'], 'total' => $score['max']];
+            } elseif ($points > 0) {
+                $items[] = ['obtained' => 0.0, 'total' => $points];
+                $notTaken++;
+            }
+        }
+
+        return $this->combine($category, $items, 0, $notTaken > 0 ? $notTaken.' not taken' : null);
+    }
+
+    /**
+     * A sessional category's score from its items: each counts equally (or by marks), the lowest N left out.
+     *
+     * @param  list<array{obtained: float, total: float}>  $items
+     * @return array{score: float|null, detail: string, pending: int}
+     */
+    private function combine(CourseAssessment $category, array $items, int $pending, ?string $note): array
+    {
         if ($items === []) {
-            return ['score' => null, 'detail' => $pending > 0 ? $pending.' to grade' : 'nothing yet', 'pending' => $pending];
+            return ['score' => null, 'detail' => $note ?? 'nothing yet', 'pending' => $pending];
         }
 
         $counted = count($items);
@@ -281,7 +369,7 @@ class CourseResults
 
         return [
             'score' => round(min(1, $fraction) * (float) $category->weight, 2),
-            'detail' => trans_choice('{1} 1 item|[2,*] :count items', $counted).($counted > count($items) ? ', '.($counted - count($items)).' dropped' : '').($pending > 0 ? ', '.$pending.' to grade' : ''),
+            'detail' => trans_choice('{1} 1 item|[2,*] :count items', $counted).($counted > count($items) ? ', '.($counted - count($items)).' dropped' : '').($note !== null ? ', '.$note : ''),
             'pending' => $pending,
         ];
     }

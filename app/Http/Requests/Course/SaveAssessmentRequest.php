@@ -12,8 +12,8 @@ use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
 
 /**
- * Results tab: a part of the marks scheme. Activity categories name an activity type; exams give the marks they
- * are entered out of. The parts may add up to at most 100.
+ * Results tab: a part of the marks scheme. Activity categories name an activity type; online quizzes need
+ * nothing more; exams give the marks they are entered out of. The parts may add up to at most 100.
  */
 class SaveAssessmentRequest extends FormRequest
 {
@@ -40,18 +40,16 @@ class SaveAssessmentRequest extends FormRequest
     public function rules(): array
     {
         $assessment = $this->route('assessment');
-        $isExam = $assessment instanceof CourseAssessment
-            ? $assessment->isExam()
-            : $this->input('kind') === AssessmentKind::Exam->value;
+        $kind = $this->kind();
 
         return [
             'kind' => [Rule::requiredIf(! $assessment instanceof CourseAssessment), Rule::enum(AssessmentKind::class)],
             'name' => ['required', 'string', 'max:'.CourseAssessment::NAME_MAX],
             'weight' => ['required', 'numeric', 'gt:0', 'max:100'],
-            'activity_type' => [Rule::requiredIf(! $isExam), 'nullable', 'string', 'max:50'],
+            'activity_type' => [Rule::requiredIf($kind === AssessmentKind::Activities), 'nullable', 'string', 'max:50'],
             'weigh_by_marks' => ['boolean'],
             'drop_lowest' => ['nullable', 'integer', 'min:0', 'max:20'],
-            'out_of' => [Rule::requiredIf($isExam), 'nullable', 'numeric', 'gt:0', 'max:1000'],
+            'out_of' => [Rule::requiredIf($kind === AssessmentKind::Exam), 'nullable', 'numeric', 'gt:0', 'max:1000'],
         ];
     }
 
@@ -88,18 +86,27 @@ class SaveAssessmentRequest extends FormRequest
     }
 
     /**
+     * The part's kind: fixed once saved, chosen when adding.
+     */
+    private function kind(): ?AssessmentKind
+    {
+        $assessment = $this->route('assessment');
+
+        return $assessment instanceof CourseAssessment ? $assessment->kind : AssessmentKind::tryFrom((string) $this->input('kind'));
+    }
+
+    /**
      * @return array<string, mixed>
      */
     public function attributesToSave(): array
     {
-        $isExam = $this->route('assessment') instanceof CourseAssessment
-            ? $this->route('assessment')->isExam()
-            : $this->validated('kind') === AssessmentKind::Exam->value;
+        $kind = $this->kind();
+        $isExam = $kind === AssessmentKind::Exam;
 
         return [
             'name' => $this->validated('name'),
             'weight' => $this->validated('weight'),
-            'activity_type' => $isExam ? null : $this->validated('activity_type'),
+            'activity_type' => $kind === AssessmentKind::Activities ? $this->validated('activity_type') : null,
             'weigh_by_marks' => ! $isExam && $this->boolean('weigh_by_marks'),
             'drop_lowest' => $isExam ? 0 : (int) $this->validated('drop_lowest'),
             'out_of' => $isExam ? $this->validated('out_of') : null,

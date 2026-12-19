@@ -715,12 +715,12 @@ A part of a university class's marks scheme (Results tab), worth `weight` of 100
 |---|---|---|
 | id | bigint PK | |
 | course_id | FK courses, cascade on delete | |
-| kind | varchar(20) | `AssessmentKind`: activities (a sessional category), exam |
+| kind | varchar(20) | `AssessmentKind`: activities or quizzes (sessional categories; quizzes = the online quizzes' best attempts), exam |
 | name | varchar(50) | e.g. Assignments, Midterm |
 | weight | decimal(5,2) | the parts add up to at most 100 |
 | activity_type | varchar(50), null | activities: the `course_activities.activity_type` it counts (case-insensitive) |
-| weigh_by_marks | boolean, default false | activities: count by marks instead of each activity equally |
-| drop_lowest | tinyint unsigned, default 0 | activities: lowest N per student left out |
+| weigh_by_marks | boolean, default false | activities, quizzes: count by marks instead of each item equally |
+| drop_lowest | tinyint unsigned, default 0 | activities, quizzes: lowest N per student left out |
 | out_of | decimal(6,2), null | exam: the paper's total; marks are scaled to the weight |
 | sort_order | smallint unsigned | |
 | created_at, updated_at | timestamps | |

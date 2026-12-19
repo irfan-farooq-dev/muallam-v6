@@ -8,7 +8,10 @@ use App\Models\Course\CourseActivity;
 use App\Models\Course\CourseAssessment;
 use App\Models\Course\CourseEnrollment;
 use App\Models\Course\CourseExamMark;
+use App\Models\Course\CourseQuiz;
 use App\Models\Course\CourseRosterEntry;
+use App\Models\Course\QuizAttempt;
+use App\Models\Course\QuizQuestion;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -133,6 +136,49 @@ class CourseResultsTest extends TestCase
 
         $this->actingAs($this->fatima)->get(route('classroom.schedule', $this->course))
             ->assertSee('Your marks')->assertSee('37.75 / 50')->assertSee('40 / 50')->assertSee('9.75 / 15');
+    }
+
+    public function test_online_quizzes_count_the_best_attempt_and_missed_ones_as_zero(): void
+    {
+        $instructor = $this->course->instructor;
+        $first = CourseQuiz::factory()->for($this->course)->create();
+        QuizQuestion::factory()->for($first, 'quiz')->count(2)->create(['points' => 5]);
+        $second = CourseQuiz::factory()->for($this->course)->create();
+        QuizQuestion::factory()->for($second, 'quiz')->create(['points' => 4]);
+        CourseQuiz::factory()->for($this->course)->create(['is_published' => false]);
+        $fatimaEnrollment = $this->course->enrollments()->where('user_id', $this->fatima->id)->sole();
+        $saadEnrollment = $this->course->enrollments()->where('user_id', $this->saad->id)->sole();
+
+        // Fatima: first quiz 4/10 then 8/10 (best counts), second 4/4. Saad: first 5/10, second not taken; an unfinished attempt doesn't count.
+        QuizAttempt::factory()->for($first, 'quiz')->for($fatimaEnrollment, 'enrollment')->create(['score' => 4, 'max_score' => 10, 'submitted_at' => now()]);
+        QuizAttempt::factory()->for($first, 'quiz')->for($fatimaEnrollment, 'enrollment')->create(['score' => 8, 'max_score' => 10, 'submitted_at' => now()]);
+        QuizAttempt::factory()->for($second, 'quiz')->for($fatimaEnrollment, 'enrollment')->create(['score' => 4, 'max_score' => 4, 'submitted_at' => now()]);
+        QuizAttempt::factory()->for($first, 'quiz')->for($saadEnrollment, 'enrollment')->create(['score' => 5, 'max_score' => 10, 'submitted_at' => now()]);
+        QuizAttempt::factory()->for($second, 'quiz')->for($saadEnrollment, 'enrollment')->create(['score' => 4, 'max_score' => 4]);
+
+        // The university scheme adds them as one more sessional category: Assignments, Labs, Online quizzes share 25.
+        $this->actingAs($instructor)->post(route('instructor.courses.results.university-scheme', $this->course));
+        $this->assertSame(['Assignments:8.33', 'Labs:8.33', 'Online quizzes:8.34', 'Midterm:35.00', 'Final:40.00'],
+            $this->course->assessments()->get()->map(fn (CourseAssessment $part): string => $part->name.':'.$part->weight)->all());
+
+        // Each quiz equally: Fatima (0.8 + 1) / 2, Saad (0.5 + 0) / 2, Ali never joined: 0.
+        $quizzes = $this->course->assessments()->where('name', 'Online quizzes')->sole();
+        $this->assertContains('Sr No|Roll No|Name|Assignments (8.33)|Labs (8.33)|Online quizzes (8.34)|Midterm (35)|Final (40)|Sessional (25)|Total (100)', $this->csvLines());
+        $this->assertContains('1|BITF23M001|FATIMA MUSHARAF|5.41|6.25|7.51|||19.17|19.17', $this->csvLines());
+        $this->assertContains('2|BITF23M003|SAAD ZUBAIR|0||2.09|||2.09|2.09', $this->csvLines());
+        $this->assertContains('3|BITF23M007|ALI HAMZA|0||0|||0|0', $this->csvLines());
+
+        // By marks: Saad 5 of 14.
+        $this->actingAs($instructor)->put(route('instructor.courses.results.update', [$this->course, $quizzes]), ['name' => 'Online quizzes', 'weight' => 8.34, 'weigh_by_marks' => '1'])
+            ->assertSessionHasNoErrors();
+        $this->assertContains('2|BITF23M003|SAAD ZUBAIR|0||2.98|||2.98|2.98', $this->csvLines());
+        $this->actingAs($instructor)->get(route('instructor.courses.results', $this->course))->assertSee('online quizzes (best attempt)')->assertSee('1 not taken');
+
+        // Added by hand, it needs no activity type.
+        $quizzes->delete();
+        $this->actingAs($instructor)->post(route('instructor.courses.results.store', $this->course), ['kind' => 'quizzes', 'name' => 'Quizzes', 'weight' => 5])
+            ->assertSessionHasNoErrors();
+        $this->assertNull($this->course->assessments()->where('name', 'Quizzes')->sole()->activity_type);
     }
 
     /**
