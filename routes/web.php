@@ -36,6 +36,7 @@ use App\Http\Controllers\Course\InstructorCourseUpdateController;
 use App\Http\Controllers\Course\InstructorPromoCodeController;
 use App\Http\Controllers\Course\InstructorQuizController;
 use App\Http\Controllers\Course\InstructorQuizQuestionController;
+use App\Http\Controllers\Course\InstructorRosterController;
 use App\Http\Controllers\Course\InstructorScheduleController;
 use App\Http\Controllers\Course\InstructorStudentsController;
 use App\Http\Controllers\Course\InstructorSyllabusController;
@@ -232,6 +233,17 @@ Route::middleware(['auth', 'verified'])->group(function () {
             Route::post('terms/{academicTerm}/events', 'storeEvent')->name('terms.events.store');
             Route::put('terms/{academicTerm}/events/{event}', 'updateEvent')->name('terms.events.update');
             Route::delete('terms/{academicTerm}/events/{event}', 'destroyEvent')->name('terms.events.destroy');
+        });
+        Route::scopeBindings()->controller(InstructorRosterController::class)->group(function () {
+            Route::get('courses/{course}/roster', 'show')->name('courses.roster');
+            Route::put('courses/{course}/roster/settings', 'updateSettings')->name('courses.roster.settings');
+            Route::post('courses/{course}/roster/import', 'import')->name('courses.roster.import');
+            Route::post('courses/{course}/roster', 'store')->name('courses.roster.store');
+            Route::put('courses/{course}/roster/{rosterEntry}', 'update')->name('courses.roster.update');
+            Route::post('courses/{course}/roster/{rosterEntry}/link', 'link')->name('courses.roster.link');
+            Route::post('courses/{course}/roster/{rosterEntry}/drop', 'drop')->name('courses.roster.drop');
+            Route::post('courses/{course}/roster/{rosterEntry}/restore', 'restore')->name('courses.roster.restore');
+            Route::delete('courses/{course}/roster/{rosterEntry}', 'destroy')->name('courses.roster.destroy');
         });
         Route::scopeBindings()->controller(InstructorScheduleController::class)->group(function () {
             Route::get('courses/{course}/schedule', 'show')->name('courses.schedule');

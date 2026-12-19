@@ -1,0 +1,72 @@
+<?php
+
+namespace App\Models\Course;
+
+use App\Models\User;
+use Database\Factories\Course\CourseRosterEntryFactory;
+use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+
+/**
+ * A student on a university class's roster (from the university's list): roll number, name and email. Students
+ * are on it before they sign up; when a member with that email joins the course, the row is linked to them.
+ * Dropped students keep their row (attendance shows NA from the drop date).
+ */
+#[Fillable(['roll_number', 'name', 'email'])]
+class CourseRosterEntry extends Model
+{
+    /** @use HasFactory<CourseRosterEntryFactory> */
+    use HasFactory;
+
+    public const ROLL_NUMBER_MAX = 30;
+
+    public const NAME_MAX = 150;
+
+    /**
+     * @return array<string, string>
+     */
+    protected function casts(): array
+    {
+        return ['dropped_on' => 'immutable_date'];
+    }
+
+    /**
+     * @return BelongsTo<Course, $this>
+     */
+    public function course(): BelongsTo
+    {
+        return $this->belongsTo(Course::class);
+    }
+
+    /**
+     * The member account, once the student joined the course.
+     *
+     * @return BelongsTo<User, $this>
+     */
+    public function user(): BelongsTo
+    {
+        return $this->belongsTo(User::class);
+    }
+
+    public function isDropped(): bool
+    {
+        return $this->dropped_on !== null;
+    }
+
+    /**
+     * Roll numbers are kept in capitals without extra spaces ("BITF23M001").
+     */
+    public static function normalizeRollNumber(string $rollNumber): string
+    {
+        return mb_strtoupper((string) preg_replace('/\s+/', '', $rollNumber));
+    }
+
+    public static function normalizeEmail(?string $email): ?string
+    {
+        $email = mb_strtolower(trim((string) $email));
+
+        return $email === '' ? null : $email;
+    }
+}

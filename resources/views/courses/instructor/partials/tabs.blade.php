@@ -26,6 +26,11 @@
                 <i class="bi bi-calendar-week me-1"></i>Schedule
             </a>
         </li>
+        <li class="nav-item">
+            <a href="{{ route('instructor.courses.roster', $course) }}" @class(['nav-link', 'active' => request()->routeIs('instructor.courses.roster')])>
+                <i class="bi bi-person-lines-fill me-1"></i>Roster
+            </a>
+        </li>
     @endunless
     @if ($course->isListed())
         @php($unansweredQuestions = $course->questions()->whereNull('answered_at')->count())

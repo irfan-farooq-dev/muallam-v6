@@ -8,6 +8,7 @@ use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\Validator;
 
 /**
  * Joining a course. Invite-only courses need their join code. For a paid course the student may add how they paid (reference and/or receipt) for the
@@ -59,6 +60,23 @@ class EnrollRequest extends FormRequest
             'join_code.required' => 'Enter the join code from your instructor.',
             'payment_proof.mimes' => 'Upload the receipt as a JPG, PNG, WebP image or a PDF.',
             'payment_proof.max' => 'The receipt must be 4 MB or smaller.',
+        ];
+    }
+
+    /**
+     * University classes may only take students with a university email, or only students on the class list.
+     */
+    public function after(): array
+    {
+        return [
+            function (Validator $validator): void {
+                $course = $this->route('course');
+                $reason = $course instanceof Course ? $course->joinBlockedReason($this->user()) : null;
+
+                if ($reason !== null) {
+                    $validator->errors()->add('join', $reason);
+                }
+            },
         ];
     }
 }

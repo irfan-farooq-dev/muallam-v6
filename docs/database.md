@@ -298,6 +298,8 @@ Seeded (`CourseCategorySeeder`, run by `site:deploy`, creates only missing ones,
 | class_section | varchar(100), null | e.g. Morning F23 M OC |
 | duplicated_from_id | FK → courses, null, null on delete | the course this one was copied from ("Duplicate course") |
 | academic_term_id | FK → academic_terms, null, null on delete | the university semester an instructor-led class follows (Schedule tab) |
+| join_email_domain | varchar(100), null | university classes: only members whose email is at this domain (or a subdomain) can join |
+| roster_only | boolean, default false | only members whose email is on the course roster (and not dropped) can join |
 | rating_average | decimal(3,2), null | average of visible reviews; null = none |
 | rating_count | int unsigned, default 0 | visible reviews |
 | status | varchar(20), default `draft` | `CourseStatus`: draft, pending_review, enrolling, in_progress, completed, cancelled, archived |
@@ -673,6 +675,24 @@ One class meeting, made from the timetable (`ClassScheduler`) or added by hand (
 
 Indexes: `(course_id, held_on)`; unique `(course_id, timetable_at)`. Syncing deletes timetable classes that no longer fit only when they are still to come; past ones stay. Moved classes are left alone.
 
+### course_roster_entries
+
+A university class's list of students (Roster tab): imported from the university's CSV or added by hand, before students sign up. A member joining the course with the row's email is linked to it (also when the roster is imported after they joined); the instructor can link a member who joined with another email. Attendance and results (U4, U5) follow these rows.
+
+| Column | Type | Notes |
+|---|---|---|
+| id | bigint PK | |
+| course_id | FK courses, cascade on delete | |
+| user_id | FK users, null, null on delete | the member, once joined |
+| roll_number | varchar(30) | upper case, no spaces (e.g. BITF23M001) |
+| name | varchar(150) | as on the university list |
+| email | varchar(255), null | lower case |
+| dropped_on | date, null | set = dropped from that day (attendance NA from then); dropping can also set the enrolment to `dropped` |
+| drop_reason | varchar(255), null | |
+| created_at, updated_at | timestamps | |
+
+Indexes: unique `(course_id, roll_number)`; `(course_id, email)`; `(course_id, user_id)`.
+
 ### course_activities
 
 | Column | Type | Notes |
@@ -755,6 +775,7 @@ course_questions *─1 course_lectures (optional)
 users 1─* academic_terms (owner)
 academic_terms 1─* academic_term_events
 academic_terms 1─* courses (optional)
+courses 1─* course_roster_entries *─1 users (optional)
 courses 1─* course_timetable_slots
 courses 1─* course_class_sessions *─1 course_lectures (optional)
 courses 1─* course_payments *─1 users (student, instructor)

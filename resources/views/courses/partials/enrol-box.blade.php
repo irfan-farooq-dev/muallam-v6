@@ -52,7 +52,12 @@
             <div class="small text-secondary mt-2 text-center">You'll need the join code from your instructor.</div>
         @endif
         <div class="small text-secondary mt-2 text-center">New here? <a href="{{ route('register') }}">Create an account</a></div>
+    @elseif ($user?->can('enroll', $course) && ($joinBlocked = $course->joinBlockedReason($user)) !== null)
+        <div class="alert alert-warning small mb-0" data-join-blocked><i class="bi bi-envelope-exclamation me-1"></i>{{ $joinBlocked }}</div>
     @elseif ($user?->can('enroll', $course))
+        @if ($errors->has('join'))
+            <div class="alert alert-warning small mb-2">{{ $errors->first('join') }}</div>
+        @endif
         @if ($status === \App\Enums\Course\EnrollmentStatus::Rejected && $enrollment->note)
             <div class="alert alert-warning small mb-2">Your last request was not accepted: {{ $enrollment->note }}</div>
         @endif

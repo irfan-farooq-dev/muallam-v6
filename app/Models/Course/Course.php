@@ -27,7 +27,7 @@ use Illuminate\Support\Str;
     'course_category_id', 'delivery_mode', 'code', 'title', 'slug', 'summary', 'description', 'thumbnail',
     'is_free', 'fee_amount', 'currency', 'payment_instructions', 'min_students', 'max_students', 'start_date',
     'end_date', 'allows_late_joining', 'join_code', 'pass_mark', 'gives_certificates', 'degree_program', 'batch',
-    'semester_number', 'class_section',
+    'semester_number', 'class_section', 'join_email_domain', 'roster_only',
 ])]
 class Course extends Model
 {
@@ -70,6 +70,7 @@ class Course extends Model
             'pass_mark' => 'integer',
             'gives_certificates' => 'boolean',
             'semester_number' => 'integer',
+            'roster_only' => 'boolean',
             'rating_average' => 'decimal:2',
             'rating_count' => 'integer',
             'approved_at' => 'datetime',
@@ -98,6 +99,46 @@ class Course extends Model
     public function academicTerm(): BelongsTo
     {
         return $this->belongsTo(AcademicTerm::class);
+    }
+
+    /**
+     * The class list from the university, by roll number.
+     *
+     * @return HasMany<CourseRosterEntry, $this>
+     */
+    public function rosterEntries(): HasMany
+    {
+        return $this->hasMany(CourseRosterEntry::class)->orderBy('roll_number');
+    }
+
+    /**
+     * Why a member can't join this course (the instructor limited joining to university emails or to the roster),
+     * or null when they can.
+     */
+    public function joinBlockedReason(User $user): ?string
+    {
+        $email = CourseRosterEntry::normalizeEmail($user->email) ?? '';
+
+        if ($this->join_email_domain !== null && ! self::emailIsInDomain($email, $this->join_email_domain)) {
+            return "Join with your {$this->join_email_domain} email address: sign in with that account, or change your email in your profile.";
+        }
+
+        if ($this->roster_only && ! $this->rosterEntries()->where('email', $email)->whereNull('dropped_on')->exists()) {
+            return 'Only students on the class list can join, and '.$user->email.' is not on it. Ask your instructor to add it.';
+        }
+
+        return null;
+    }
+
+    /**
+     * "ali@pucit.edu.pk" and "ali@student.pucit.edu.pk" are both in "pucit.edu.pk".
+     */
+    public static function emailIsInDomain(string $email, string $domain): bool
+    {
+        $emailDomain = mb_strtolower((string) substr(strrchr($email, '@') ?: '', 1));
+        $domain = mb_strtolower($domain);
+
+        return $emailDomain === $domain || str_ends_with($emailDomain, '.'.$domain);
     }
 
     /**

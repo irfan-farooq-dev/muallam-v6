@@ -4,6 +4,7 @@ namespace App\Models\Course;
 
 use App\Enums\Course\EnrollmentStatus;
 use App\Models\User;
+use App\Services\Course\CourseRoster;
 use Database\Factories\Course\CourseEnrollmentFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
@@ -22,6 +23,18 @@ class CourseEnrollment extends Model
 {
     /** @use HasFactory<CourseEnrollmentFactory> */
     use HasFactory;
+
+    /**
+     * A student joining a university class is linked to their row on the class roster (same email).
+     */
+    protected static function booted(): void
+    {
+        static::saved(function (CourseEnrollment $enrollment): void {
+            if ($enrollment->wasRecentlyCreated || $enrollment->wasChanged('status')) {
+                app(CourseRoster::class)->linkEnrollment($enrollment);
+            }
+        });
+    }
 
     /**
      * @return array<string, string>

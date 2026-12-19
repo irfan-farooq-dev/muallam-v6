@@ -1,0 +1,144 @@
+<?php
+
+namespace Tests\Feature\Courses;
+
+use App\Enums\Course\EnrollmentStatus;
+use App\Models\Course\Course;
+use App\Models\Course\CourseEnrollment;
+use App\Models\Course\CourseRosterEntry;
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Tests\TestCase;
+
+class CourseRosterTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private Course $course;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->course = Course::factory()->enrolling()->create(['title' => 'Cloud Computing', 'join_code' => 'CC2026']);
+    }
+
+    private function csv(string $contents): UploadedFile
+    {
+        return UploadedFile::fake()->createWithContent('roster.csv', $contents);
+    }
+
+    public function test_the_instructor_imports_the_university_list(): void
+    {
+        $instructor = $this->course->instructor;
+        $fatima = User::factory()->create(['email' => 'bitf23m001@pucit.edu.pk']);
+        CourseEnrollment::factory()->for($this->course)->for($fatima)->approved()->create();
+
+        $this->actingAs($instructor)->post(route('instructor.courses.roster.import', $this->course), ['file' => $this->csv(
+            "\xEF\xBB\xBFSr. No.,Roll No.,Name,Email\n"
+            ."1,BITF23M001,FATIMA MUSHARAF ,BITF23M001@pucit.edu.pk\n"
+            ."2,bitf23m003,MUHAMMAD SAAD ZUBAIR,bitf23m003@pucit.edu.pk\n"
+            ."3,,NO ROLL,x@pucit.edu.pk\n"
+            ."4,BITF23M005,PAKEEZA AYESHA,not-an-email\n"
+            ."5,BITF23M003,DUPLICATE,dup@pucit.edu.pk\n"
+            ."\n"
+        )])->assertSessionHas('warning', 'Roster imported: 2 added, 0 updated, 0 unchanged.')
+            ->assertSessionHas('importErrors', ['Line 4: no roll number.', 'Line 5: "not-an-email" is not an email address.', 'Line 6: roll number BITF23M003 is also on line 3.']);
+
+        $entries = $this->course->rosterEntries()->get();
+        $this->assertSame(['BITF23M001', 'BITF23M003'], $entries->pluck('roll_number')->all());
+        $this->assertSame('FATIMA MUSHARAF', $entries[0]->name);
+        $this->assertTrue($entries[0]->user->is($fatima), 'Already in the course with that email: linked.');
+        $this->assertNull($entries[1]->user_id);
+
+        // Importing again updates by roll number; a list without headings works too.
+        $this->actingAs($instructor)->post(route('instructor.courses.roster.import', $this->course), ['file' => $this->csv(
+            "BITF23M003;MUHAMMAD SAAD ZUBAIR KHAN;bitf23m003@pucit.edu.pk\nBITF23M007;ALI HAMZA;\n"
+        )])->assertSessionHas('success', 'Roster imported: 1 added, 1 updated, 0 unchanged.');
+        $this->assertSame('MUHAMMAD SAAD ZUBAIR KHAN', CourseRosterEntry::where('roll_number', 'BITF23M003')->sole()->name);
+
+        $this->actingAs($instructor)->get(route('instructor.courses.roster', $this->course))
+            ->assertOk()->assertSee('3 students · 1 joined')->assertSee('Not joined')->assertSee('ALI HAMZA');
+    }
+
+    public function test_students_joining_with_a_roster_email_are_matched(): void
+    {
+        $entry = CourseRosterEntry::factory()->for($this->course)->create(['roll_number' => 'BITF23M008', 'email' => 'bitf23m008@pucit.edu.pk']);
+        $student = User::factory()->create(['email' => 'BITF23M008@pucit.edu.pk']);
+
+        $this->actingAs($student)->post(route('courses.enroll', $this->course), ['join_code' => 'CC2026'])->assertRedirect(route('classroom.show', $this->course));
+
+        $this->assertTrue($entry->fresh()->user->is($student));
+    }
+
+    public function test_joining_can_be_limited_to_university_emails_and_the_roster(): void
+    {
+        $instructor = $this->course->instructor;
+        CourseRosterEntry::factory()->for($this->course)->create(['email' => 'bitf23m001@pucit.edu.pk']);
+        CourseRosterEntry::factory()->for($this->course)->dropped()->create(['email' => 'bitf23m002@pucit.edu.pk']);
+
+        $this->actingAs($instructor)->put(route('instructor.courses.roster.settings', $this->course), ['join_email_domain' => 'not a domain'])
+            ->assertSessionHasErrorsIn('settings', 'join_email_domain');
+        $this->actingAs($instructor)->put(route('instructor.courses.roster.settings', $this->course), ['join_email_domain' => '@PUCIT.edu.pk', 'roster_only' => '1'])
+            ->assertSessionHasNoErrors();
+        $this->assertSame(['pucit.edu.pk', true], [$this->course->fresh()->join_email_domain, $this->course->fresh()->roster_only]);
+
+        $gmail = User::factory()->create(['email' => 'someone@gmail.com']);
+        $this->actingAs($gmail)->get(route('courses.show', ['course' => $this->course, 'code' => 'CC2026']))->assertSee('Join with your pucit.edu.pk email address', false);
+        $this->actingAs($gmail)->post(route('courses.enroll', $this->course), ['join_code' => 'CC2026'])->assertSessionHasErrors('join');
+
+        $notListed = User::factory()->create(['email' => 'bitf23m099@student.pucit.edu.pk']);
+        $this->actingAs($notListed)->post(route('courses.enroll', $this->course), ['join_code' => 'CC2026'])->assertSessionHasErrors('join');
+        $dropped = User::factory()->create(['email' => 'bitf23m002@pucit.edu.pk']);
+        $this->actingAs($dropped)->post(route('courses.enroll', $this->course), ['join_code' => 'CC2026'])->assertSessionHasErrors('join');
+
+        $listed = User::factory()->create(['email' => 'bitf23m001@pucit.edu.pk']);
+        $this->actingAs($listed)->post(route('courses.enroll', $this->course), ['join_code' => 'CC2026'])->assertSessionHasNoErrors();
+        $this->assertTrue($this->course->isEnrolledBy($listed));
+    }
+
+    public function test_dropping_keeps_the_row_and_can_take_the_student_out_of_the_classroom(): void
+    {
+        $student = User::factory()->create(['email' => 'bitf23m005@pucit.edu.pk']);
+        CourseEnrollment::factory()->for($this->course)->for($student)->approved()->create();
+        $entry = CourseRosterEntry::factory()->for($this->course)->create(['email' => 'bitf23m005@pucit.edu.pk', 'user_id' => $student->id]);
+        $instructor = $this->course->instructor;
+
+        $this->actingAs($instructor)->post(route('instructor.courses.roster.drop', [$this->course, $entry]), [
+            'dropped_on' => '2026-10-15', 'drop_reason' => 'Withdrew', 'remove_from_classroom' => '1',
+        ]);
+
+        $this->assertSame(['2026-10-15', 'Withdrew'], [$entry->fresh()->dropped_on->toDateString(), $entry->fresh()->drop_reason]);
+        $this->assertSame(EnrollmentStatus::Dropped, $this->course->enrollments()->sole()->status);
+        $this->actingAs($instructor)->get(route('instructor.courses.roster', $this->course))->assertSee('Dropped 15 Oct 2026');
+
+        $this->actingAs($instructor)->post(route('instructor.courses.roster.restore', [$this->course, $entry]));
+        $this->assertNull($entry->fresh()->dropped_on);
+        $this->assertSame(EnrollmentStatus::Approved, $this->course->enrollments()->sole()->status);
+    }
+
+    public function test_students_who_joined_with_another_email_are_added_or_linked(): void
+    {
+        $instructor = $this->course->instructor;
+        $ali = User::factory()->create(['name' => 'Ali Hamza', 'email' => 'ali.hamza@gmail.com']);
+        $mehrab = User::factory()->create(['name' => 'Mehrab Shakeel', 'email' => 'mehrab@gmail.com']);
+        CourseEnrollment::factory()->for($this->course)->for($ali)->approved()->create();
+        CourseEnrollment::factory()->for($this->course)->for($mehrab)->approved()->create();
+        $entry = CourseRosterEntry::factory()->for($this->course)->create(['roll_number' => 'BITF23M007', 'email' => 'bitf23m007@pucit.edu.pk']);
+
+        $this->actingAs($instructor)->get(route('instructor.courses.roster', $this->course))->assertSee('In the course but not on the roster (2)');
+
+        $this->actingAs($instructor)->post(route('instructor.courses.roster.link', [$this->course, $entry]), ['user_id' => $ali->id]);
+        $this->assertTrue($entry->fresh()->user->is($ali));
+
+        $this->actingAs($instructor)->post(route('instructor.courses.roster.store', $this->course), [
+            'roll_number' => 'bitf23m008', 'name' => 'Mehrab Shakeel', 'email' => 'mehrab@gmail.com', 'user_id' => $mehrab->id,
+        ])->assertSessionHasNoErrors();
+        $this->assertTrue(CourseRosterEntry::where('roll_number', 'BITF23M008')->sole()->user->is($mehrab));
+
+        $this->actingAs($instructor)->post(route('instructor.courses.roster.store', $this->course), ['roll_number' => 'BITF23M008', 'name' => 'Copy'])
+            ->assertSessionHasErrorsIn('entry', 'roll_number');
+        $this->actingAs(User::factory()->create())->get(route('instructor.courses.roster', $this->course))->assertForbidden();
+    }
+}

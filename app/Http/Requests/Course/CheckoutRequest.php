@@ -7,6 +7,7 @@ use Closure;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\Validator;
 
 /**
  * Paying for a course by card, with an optional promo code. Invite-only courses still need their join code.
@@ -44,5 +45,22 @@ class CheckoutRequest extends FormRequest
     public function messages(): array
     {
         return ['join_code.required' => 'Enter the join code from your instructor.'];
+    }
+
+    /**
+     * University classes may only take students with a university email, or only students on the class list.
+     */
+    public function after(): array
+    {
+        return [
+            function (Validator $validator): void {
+                $course = $this->route('course');
+                $reason = $course instanceof Course ? $course->joinBlockedReason($this->user()) : null;
+
+                if ($reason !== null) {
+                    $validator->errors()->add('join', $reason);
+                }
+            },
+        ];
     }
 }
