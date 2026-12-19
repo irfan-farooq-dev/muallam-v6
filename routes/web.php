@@ -30,6 +30,7 @@ use App\Http\Controllers\Course\CourseQuestionController;
 use App\Http\Controllers\Course\CourseReviewController;
 use App\Http\Controllers\Course\EnrollmentController;
 use App\Http\Controllers\Course\InstructorActivityController;
+use App\Http\Controllers\Course\InstructorAttendanceController;
 use App\Http\Controllers\Course\InstructorCourseChangeController;
 use App\Http\Controllers\Course\InstructorCourseController;
 use App\Http\Controllers\Course\InstructorCourseUpdateController;
@@ -233,6 +234,13 @@ Route::middleware(['auth', 'verified'])->group(function () {
             Route::post('terms/{academicTerm}/events', 'storeEvent')->name('terms.events.store');
             Route::put('terms/{academicTerm}/events/{event}', 'updateEvent')->name('terms.events.update');
             Route::delete('terms/{academicTerm}/events/{event}', 'destroyEvent')->name('terms.events.destroy');
+        });
+        Route::scopeBindings()->controller(InstructorAttendanceController::class)->group(function () {
+            Route::get('courses/{course}/attendance', 'show')->name('courses.attendance');
+            Route::get('courses/{course}/attendance/export', 'export')->name('courses.attendance.export');
+            Route::get('courses/{course}/attendance/classes/{classSession}', 'take')->name('courses.attendance.take');
+            Route::put('courses/{course}/attendance/classes/{classSession}', 'record')->name('courses.attendance.record');
+            Route::delete('courses/{course}/attendance/classes/{classSession}', 'clear')->name('courses.attendance.clear');
         });
         Route::scopeBindings()->controller(InstructorRosterController::class)->group(function () {
             Route::get('courses/{course}/roster', 'show')->name('courses.roster');

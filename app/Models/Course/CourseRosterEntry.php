@@ -3,11 +3,13 @@
 namespace App\Models\Course;
 
 use App\Models\User;
+use Carbon\CarbonInterface;
 use Database\Factories\Course\CourseRosterEntryFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /**
  * A student on a university class's roster (from the university's list): roll number, name and email. Students
@@ -48,6 +50,22 @@ class CourseRosterEntry extends Model
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);
+    }
+
+    /**
+     * @return HasMany<ClassAttendance, $this>
+     */
+    public function attendances(): HasMany
+    {
+        return $this->hasMany(ClassAttendance::class);
+    }
+
+    /**
+     * NA on the attendance sheet: dropped on or before that day.
+     */
+    public function isDroppedBy(CarbonInterface $day): bool
+    {
+        return $this->dropped_on !== null && $this->dropped_on->lte($day);
     }
 
     public function isDropped(): bool

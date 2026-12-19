@@ -693,6 +693,19 @@ A university class's list of students (Roster tab): imported from the university
 
 Indexes: unique `(course_id, roll_number)`; `(course_id, email)`; `(course_id, user_id)`.
 
+### class_attendances
+
+A roster student's mark for one class (Attendance tab). NA is not stored: it is shown for students dropped on or before the class day, and saving a class removes marks for them. A class with marks counts as conducted.
+
+| Column | Type | Notes |
+|---|---|---|
+| id | bigint PK | |
+| course_class_session_id | FK course_class_sessions, cascade on delete | |
+| course_roster_entry_id | FK course_roster_entries, cascade on delete | |
+| status | varchar(20) | `AttendanceMark`: present, absent, late (late counts as present) |
+| created_at, updated_at | timestamps | |
+
+Indexes: unique `(course_class_session_id, course_roster_entry_id)`; `course_roster_entry_id`.
 ### course_activities
 
 | Column | Type | Notes |
@@ -776,6 +789,7 @@ users 1─* academic_terms (owner)
 academic_terms 1─* academic_term_events
 academic_terms 1─* courses (optional)
 courses 1─* course_roster_entries *─1 users (optional)
+course_class_sessions 1─* class_attendances *─1 course_roster_entries
 courses 1─* course_timetable_slots
 courses 1─* course_class_sessions *─1 course_lectures (optional)
 courses 1─* course_payments *─1 users (student, instructor)

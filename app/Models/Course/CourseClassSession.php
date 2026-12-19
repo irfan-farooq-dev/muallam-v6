@@ -10,6 +10,7 @@ use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /**
  * One class meeting of an instructor-led course. Classes made from the weekly timetable remember their timetable
@@ -83,6 +84,22 @@ class CourseClassSession extends Model
     public function lecture(): BelongsTo
     {
         return $this->belongsTo(CourseLecture::class, 'course_lecture_id');
+    }
+
+    /**
+     * @return HasMany<ClassAttendance, $this>
+     */
+    public function attendances(): HasMany
+    {
+        return $this->hasMany(ClassAttendance::class);
+    }
+
+    /**
+     * Attendance can be taken from the class's day on, for classes that were not called off.
+     */
+    public function canTakeAttendance(): bool
+    {
+        return ! $this->isCancelled() && $this->held_on->lte(CarbonImmutable::today());
     }
 
     public function isCancelled(): bool

@@ -54,6 +54,36 @@
                 </div>
             </div>
 
+            @if ($myAttendance && $myAttendance['classes']->isNotEmpty())
+                @php($myRow = $myAttendance['row'])
+                <details class="card mt-3" data-my-attendance>
+                    <summary class="card-header d-flex flex-wrap align-items-center gap-2">
+                        <span class="h6 mb-0 me-auto">Your attendance</span>
+                        <span class="small">
+                            {{ $myRow['presents'] }} of {{ $myRow['counted'] }} classes
+                            @if ($myRow['percent'] !== null)
+                                · <span @class(['fw-semibold', 'text-danger' => $myRow['percent'] < 75])>{{ \App\Services\Course\CourseAttendance::percentLabel($myRow['percent']) }}%</span>
+                            @endif
+                        </span>
+                    </summary>
+                    <ul class="list-group list-group-flush small">
+                        @foreach ($myAttendance['classes']->reverse() as $class)
+                            @php($mark = $myRow['marks'][$class->id] ?? null)
+                            <li class="list-group-item d-flex gap-2">
+                                <span class="me-auto">{{ $class->held_on->format('D j M Y') }}</span>
+                                @if ($mark instanceof \App\Enums\Course\AttendanceMark)
+                                    <span class="badge bg-label-{{ $mark->tone() }}">{{ $mark->label() }}</span>
+                                @elseif ($mark)
+                                    <span class="badge bg-label-secondary">NA</span>
+                                @else
+                                    <span class="text-secondary">Not marked</span>
+                                @endif
+                            </li>
+                        @endforeach
+                    </ul>
+                </details>
+            @endif
+
             @if ($course->academicTerm && $course->academicTerm->events->isNotEmpty())
                 <details class="card mb-4 mt-3" data-term-calendar>
                     <summary class="card-header"><span class="h6">Semester calendar</span></summary>

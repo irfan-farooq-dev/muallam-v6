@@ -1,0 +1,108 @@
+<?php
+
+namespace App\Http\Controllers\Course;
+
+use App\Enums\Course\AttendanceMark;
+use App\Enums\Course\ClassSessionStatus;
+use App\Http\Controllers\Controller;
+use App\Models\Course\Course;
+use App\Models\Course\CourseClassSession;
+use App\Services\Course\CourseAttendance;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
+use Illuminate\View\View;
+use Symfony\Component\HttpFoundation\StreamedResponse;
+
+/**
+ * Instructor studio > Attendance (instructor-led courses): the attendance sheet of the roster, taking a class's
+ * attendance (P, A, L; NA for dropped students), and the CSV in the university's layout.
+ */
+class InstructorAttendanceController extends Controller
+{
+    public function __construct(private CourseAttendance $attendance) {}
+
+    public function show(Course $course): View
+    {
+        Gate::authorize('manage', $course);
+        abort_if($course->isSelfPaced(), 404);
+
+        return view('courses.instructor.attendance', [
+            'course' => $course,
+            'sheet' => $this->attendance->sheet($course),
+            // Classes up to today that can still be taken (or retaken), latest first.
+            'classes' => $course->classSessions()
+                ->where('status', ClassSessionStatus::Scheduled)
+                ->whereDate('held_on', '<=', today()->toDateString())
+                ->withCount('attendances')
+                ->get()
+                ->reverse()
+                ->values(),
+            'hasRoster' => $course->rosterEntries()->exists(),
+            'canEdit' => Gate::allows('update', $course),
+        ]);
+    }
+
+    public function take(Course $course, CourseClassSession $classSession): View
+    {
+        Gate::authorize('update', $course);
+        abort_unless($classSession->canTakeAttendance(), 404);
+
+        return view('courses.instructor.attendance-take', [
+            'course' => $course,
+            'classSession' => $classSession->load('lecture:id,title'),
+            'entries' => $course->rosterEntries()->get(),
+            'marks' => $classSession->attendances()->pluck('status', 'course_roster_entry_id')->all(),
+        ]);
+    }
+
+    public function record(Request $request, Course $course, CourseClassSession $classSession): RedirectResponse
+    {
+        Gate::authorize('update', $course);
+        abort_unless($classSession->canTakeAttendance(), 404);
+
+        $validated = $request->validate([
+            'marks' => ['required', 'array'],
+            'marks.*' => [Rule::enum(AttendanceMark::class)],
+        ], ['marks.required' => 'Mark at least one student.']);
+
+        $saved = $this->attendance->record($classSession, $validated['marks']);
+
+        return redirect()->route('instructor.courses.attendance', $course)
+            ->with('success', "Attendance saved for {$classSession->held_on->format('l j M')}: ".trans_choice('{1} 1 student|[2,*] :count students', $saved).'.');
+    }
+
+    /**
+     * The class did not take place after all: its marks go and it no longer counts as conducted.
+     */
+    public function clear(Course $course, CourseClassSession $classSession): RedirectResponse
+    {
+        Gate::authorize('update', $course);
+
+        $classSession->attendances()->delete();
+
+        return redirect()->route('instructor.courses.attendance', $course)->with('success', "Attendance for {$classSession->held_on->format('l j M')} cleared.");
+    }
+
+    public function export(Course $course): StreamedResponse
+    {
+        Gate::authorize('manage', $course);
+        abort_if($course->isSelfPaced(), 404);
+
+        $rows = $this->attendance->csvRows($course);
+        $name = Str::slug(($course->code ? $course->code.' ' : '').$course->title.' '.($course->class_section ?? '')).'-attendance.csv';
+
+        return response()->streamDownload(function () use ($rows): void {
+            $out = fopen('php://output', 'wb');
+            fwrite($out, "\xEF\xBB\xBF");
+
+            foreach ($rows as $row) {
+                fputcsv($out, $row, ',', '"', '');
+            }
+
+            fclose($out);
+        }, $name, ['Content-Type' => 'text/csv; charset=UTF-8']);
+    }
+}

@@ -1,0 +1,104 @@
+@extends('layouts.member')
+
+@section('title', $course->title)
+
+@section('page_actions')
+    <a href="{{ route('courses.show', $course) }}" class="btn btn-link text-secondary"><i class="bi bi-eye me-1"></i>Course page</a>
+    <a href="{{ route('instructor.courses.index') }}" class="btn btn-link text-secondary"><i class="bi bi-arrow-left me-1"></i>My courses</a>
+@endsection
+
+@section('member_content')
+    @include('courses.instructor.partials.tabs', ['course' => $course])
+
+    @php($conducted = $sheet['classes'])
+
+    <p class="text-secondary mb-4">
+        Take attendance for each class from the roster: P (present), A (absent) or L (late, counts as present). Students
+        dropped from the class show NA from their drop date. A class counts as conducted once its attendance is taken;
+        each student's % is their presents out of the conducted classes they were marked for.
+    </p>
+
+    @unless ($hasRoster)
+        <div class="alert alert-info">
+            Add your students on the <a href="{{ route('instructor.courses.roster', $course) }}">Roster</a> tab first; attendance is taken from that list.
+        </div>
+    @endunless
+
+    @if ($hasRoster && $canEdit)
+        <div class="card mb-4" data-attendance-classes>
+            <div class="card-header"><h3 class="card-title mb-0">Take attendance</h3></div>
+            @if ($classes->isEmpty())
+                <div class="card-body text-secondary">
+                    No classes so far. Classes come from the <a href="{{ route('instructor.courses.schedule', $course) }}">Schedule</a>; attendance opens on the day of each class.
+                </div>
+            @else
+                <ul class="list-group list-group-flush" style="max-height: 22rem; overflow-y: auto;">
+                    @foreach ($classes as $class)
+                        <li class="list-group-item d-flex flex-wrap align-items-center gap-2" data-class="{{ $class->id }}">
+                            <span class="me-auto">
+                                <span class="fw-semibold">{{ $class->held_on->format('D j M Y') }}</span>
+                                <span class="text-secondary small">{{ $class->timeLabel() }}</span>
+                            </span>
+                            @if ($class->attendances_count > 0)
+                                <span class="badge bg-label-success"><i class="bi bi-check2 me-1"></i>Taken</span>
+                                <a href="{{ route('instructor.courses.attendance.take', [$course, $class]) }}" class="btn btn-sm btn-outline-secondary">Edit</a>
+                            @else
+                                <a href="{{ route('instructor.courses.attendance.take', [$course, $class]) }}" class="btn btn-sm btn-accent">Take attendance</a>
+                            @endif
+                        </li>
+                    @endforeach
+                </ul>
+            @endif
+        </div>
+    @endif
+
+    <div class="card" data-attendance-sheet>
+        <div class="card-header d-flex flex-wrap align-items-center gap-2">
+            <h3 class="card-title mb-0 me-auto">Attendance sheet</h3>
+            <span class="small text-secondary">{{ $conducted->count() }} of {{ $sheet['planned'] }} classes conducted</span>
+            @if ($sheet['rows'] !== [])
+                <a href="{{ route('instructor.courses.attendance.export', $course) }}" class="btn btn-sm btn-outline-accent"><i class="bi bi-download me-1"></i>Download CSV</a>
+            @endif
+        </div>
+        @if ($sheet['rows'] === [])
+            <div class="card-body text-secondary">No students on the roster yet.</div>
+        @else
+            <div class="table-responsive">
+                <table class="table table-sm table-bordered align-middle mb-0 small text-nowrap">
+                    <thead>
+                        <tr>
+                            <th scope="col">Sr.</th>
+                            <th scope="col">Roll No</th>
+                            <th scope="col">Name</th>
+                            @foreach ($conducted as $class)
+                                <th scope="col" class="text-center" title="{{ $class->held_on->format('l j F Y') }}">{{ $class->held_on->format('d/m') }}</th>
+                            @endforeach
+                            <th scope="col" class="text-center">Presents</th>
+                            <th scope="col" class="text-center">%</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach ($sheet['rows'] as $row)
+                            <tr @class(['text-secondary' => $row['entry']->isDropped()]) data-sheet-row="{{ $row['entry']->roll_number }}">
+                                <td>{{ $loop->iteration }}</td>
+                                <td class="font-monospace">{{ $row['entry']->roll_number }}</td>
+                                <td>{{ $row['entry']->name }}</td>
+                                @foreach ($conducted as $class)
+                                    @php($mark = $row['marks'][$class->id] ?? null)
+                                    <td @class(['text-center', 'text-'.($mark instanceof \App\Enums\Course\AttendanceMark ? $mark->tone() : 'secondary')])>
+                                        {{ \App\Services\Course\CourseAttendance::markCode($mark) ?: '–' }}
+                                    </td>
+                                @endforeach
+                                <td class="text-center">{{ $row['presents'] }}</td>
+                                <td @class(['text-center fw-semibold', 'text-danger' => $row['percent'] !== null && $row['percent'] < 75])>
+                                    {{ $row['percent'] === null ? '–' : \App\Services\Course\CourseAttendance::percentLabel($row['percent']) }}
+                                </td>
+                            </tr>
+                        @endforeach
+                    </tbody>
+                </table>
+            </div>
+            <div class="card-body small text-secondary pt-2">Below 75% is shown in red.</div>
+        @endif
+    </div>
+@endsection
