@@ -37,6 +37,7 @@ use App\Http\Controllers\Course\InstructorCourseUpdateController;
 use App\Http\Controllers\Course\InstructorPromoCodeController;
 use App\Http\Controllers\Course\InstructorQuizController;
 use App\Http\Controllers\Course\InstructorQuizQuestionController;
+use App\Http\Controllers\Course\InstructorResultsController;
 use App\Http\Controllers\Course\InstructorRosterController;
 use App\Http\Controllers\Course\InstructorScheduleController;
 use App\Http\Controllers\Course\InstructorStudentsController;
@@ -234,6 +235,17 @@ Route::middleware(['auth', 'verified'])->group(function () {
             Route::post('terms/{academicTerm}/events', 'storeEvent')->name('terms.events.store');
             Route::put('terms/{academicTerm}/events/{event}', 'updateEvent')->name('terms.events.update');
             Route::delete('terms/{academicTerm}/events/{event}', 'destroyEvent')->name('terms.events.destroy');
+        });
+        Route::scopeBindings()->controller(InstructorResultsController::class)->group(function () {
+            Route::get('courses/{course}/results', 'show')->name('courses.results');
+            Route::get('courses/{course}/results/export', 'export')->name('courses.results.export');
+            Route::post('courses/{course}/results/university-scheme', 'universityScheme')->name('courses.results.university-scheme');
+            Route::put('courses/{course}/results/visibility', 'visibility')->name('courses.results.visibility');
+            Route::post('courses/{course}/results/parts', 'store')->name('courses.results.store');
+            Route::put('courses/{course}/results/parts/{assessment}', 'update')->name('courses.results.update');
+            Route::delete('courses/{course}/results/parts/{assessment}', 'destroy')->name('courses.results.destroy');
+            Route::get('courses/{course}/results/parts/{assessment}/marks', 'exam')->name('courses.results.exam');
+            Route::put('courses/{course}/results/parts/{assessment}/marks', 'recordExam')->name('courses.results.exam.record');
         });
         Route::scopeBindings()->controller(InstructorAttendanceController::class)->group(function () {
             Route::get('courses/{course}/attendance', 'show')->name('courses.attendance');

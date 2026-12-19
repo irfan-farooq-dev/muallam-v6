@@ -27,7 +27,7 @@ use Illuminate\Support\Str;
     'course_category_id', 'delivery_mode', 'code', 'title', 'slug', 'summary', 'description', 'thumbnail',
     'is_free', 'fee_amount', 'currency', 'payment_instructions', 'min_students', 'max_students', 'start_date',
     'end_date', 'allows_late_joining', 'join_code', 'pass_mark', 'gives_certificates', 'degree_program', 'batch',
-    'semester_number', 'class_section', 'join_email_domain', 'roster_only',
+    'semester_number', 'class_section', 'join_email_domain', 'roster_only', 'results_visible',
 ])]
 class Course extends Model
 {
@@ -71,6 +71,7 @@ class Course extends Model
             'gives_certificates' => 'boolean',
             'semester_number' => 'integer',
             'roster_only' => 'boolean',
+            'results_visible' => 'boolean',
             'rating_average' => 'decimal:2',
             'rating_count' => 'integer',
             'approved_at' => 'datetime',
@@ -109,6 +110,37 @@ class Course extends Model
     public function rosterEntries(): HasMany
     {
         return $this->hasMany(CourseRosterEntry::class)->orderBy('roll_number');
+    }
+
+    /**
+     * The class details at the top of university sheets (attendance, results).
+     *
+     * @return array<string, string>
+     */
+    public function classSheetDetails(): array
+    {
+        $this->loadMissing('instructor:id,name', 'academicTerm', 'timetableSlots');
+
+        return [
+            'Course Name' => $this->title,
+            'Course Code' => (string) $this->code,
+            'Degree Program' => (string) $this->degree_program,
+            'Batch' => (string) $this->batch,
+            'Teacher' => (string) $this->instructor?->name,
+            'Semester' => trim(($this->semester_number ? 'Semester '.$this->semester_number : '').' '.($this->academicTerm ? '('.$this->academicTerm->name.')' : '')),
+            'Section' => (string) $this->class_section,
+            'Days' => $this->timetableSlots->map->weekdayName()->unique()->implode(', '),
+        ];
+    }
+
+    /**
+     * The marks scheme of a university class (sessional categories and exams), in order.
+     *
+     * @return HasMany<CourseAssessment, $this>
+     */
+    public function assessments(): HasMany
+    {
+        return $this->hasMany(CourseAssessment::class)->orderBy('sort_order')->orderBy('id');
     }
 
     /**

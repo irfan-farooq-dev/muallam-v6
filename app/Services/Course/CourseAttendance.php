@@ -124,20 +124,11 @@ class CourseAttendance
      */
     public function csvRows(Course $course): array
     {
-        $course->loadMissing('instructor:id,name', 'academicTerm', 'timetableSlots');
         $sheet = $this->sheet($course);
-        $semester = trim(($course->semester_number ? 'Semester '.$course->semester_number : '').' '.($course->academicTerm ? '('.$course->academicTerm->name.')' : ''));
-        $days = $course->timetableSlots->map->weekdayName()->unique()->implode(', ');
+        $rows = array_map(fn (string $label, string $value): array => [$label, $value], array_keys($course->classSheetDetails()), $course->classSheetDetails());
 
-        $rows = [
-            ['Course Name', $course->title],
-            ['Course Code', (string) $course->code],
-            ['Degree Program', (string) $course->degree_program],
-            ['Batch', (string) $course->batch],
-            ['Teacher', (string) $course->instructor?->name],
-            ['Semester', $semester],
-            ['Section', (string) $course->class_section],
-            ['Days', $days],
+        array_push(
+            $rows,
             ['Total Lectures', $sheet['planned']],
             ['Conducted Lectures', $sheet['classes']->count()],
             [],
@@ -146,7 +137,7 @@ class CourseAttendance
                 $sheet['classes']->map(fn (CourseClassSession $class): string => $class->held_on->format('d/m/Y'))->all(),
                 ['No. of Presents', '%'],
             ),
-        ];
+        );
 
         foreach ($sheet['rows'] as $index => $row) {
             $rows[] = array_merge(
@@ -224,7 +215,7 @@ class CourseAttendance
     /**
      * Spreadsheet apps run cells starting with = + - @ as formulas; names come from uploaded lists.
      */
-    private static function safeCell(string|int $value): string|int
+    public static function safeCell(string|int $value): string|int
     {
         return is_string($value) && preg_match('/^[=+\-@\t\r]/', $value) ? "'".$value : $value;
     }

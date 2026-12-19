@@ -1,0 +1,65 @@
+@extends('layouts.member')
+
+@section('title', $course->title)
+
+@section('page_actions')
+    <a href="{{ route('instructor.courses.results', $course) }}" class="btn btn-link text-secondary"><i class="bi bi-arrow-left me-1"></i>Results</a>
+@endsection
+
+@section('member_content')
+    @include('courses.instructor.partials.tabs', ['course' => $course])
+
+    @php($outOf = \App\Models\Course\CourseAssessment::number((float) $exam->out_of))
+
+    <h2 class="h5 mb-1">{{ $exam->name }} marks</h2>
+    <p class="text-secondary small mb-3">Out of {{ $outOf }}, scaled to {{ \App\Models\Course\CourseAssessment::number((float) $exam->weight) }}. Leave a box empty for a student with no marks yet.</p>
+
+    @if ($errors->any())
+        <div class="alert alert-danger small">Some marks need fixing: {{ $errors->first() }}</div>
+    @endif
+
+    @if ($entries->isEmpty())
+        <div class="alert alert-info">Add your students on the <a href="{{ route('instructor.courses.roster', $course) }}">Roster</a> tab first.</div>
+    @else
+        <form method="POST" action="{{ route('instructor.courses.results.exam.record', [$course, $exam]) }}">
+            @csrf
+            @method('PUT')
+            <div class="card" data-exam-marks>
+                <div class="table-responsive">
+                    <table class="table align-middle mb-0">
+                        <thead>
+                            <tr>
+                                <th scope="col">Sr.</th>
+                                <th scope="col">Roll No</th>
+                                <th scope="col">Name</th>
+                                <th scope="col" class="text-end">Marks / {{ $outOf }}</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach ($entries as $entry)
+                                @php($value = old('marks.'.$entry->id, isset($marks[$entry->id]) ? \App\Models\Course\CourseAssessment::number((float) $marks[$entry->id]) : ''))
+                                <tr @class(['text-secondary' => $entry->isDropped()]) data-exam-row="{{ $entry->roll_number }}">
+                                    <td>{{ $loop->iteration }}</td>
+                                    <td class="font-monospace small">{{ $entry->roll_number }}</td>
+                                    <td>{{ $entry->name }}@if ($entry->isDropped()) <span class="badge bg-label-secondary">Dropped</span>@endif</td>
+                                    <td class="text-end">
+                                        <label class="visually-hidden" for="mark-{{ $entry->id }}">Marks of {{ $entry->name }}</label>
+                                        <input type="number" id="mark-{{ $entry->id }}" name="marks[{{ $entry->id }}]" value="{{ $value }}" step="0.01" min="0" max="{{ (float) $exam->out_of }}"
+                                               @class(['form-control form-control-sm d-inline-block text-end', 'is-invalid' => $errors->has('marks.'.$entry->id)]) style="width: 7rem">
+                                        @error('marks.'.$entry->id)
+                                            <div class="field-error">{{ $message }}</div>
+                                        @enderror
+                                    </td>
+                                </tr>
+                            @endforeach
+                        </tbody>
+                    </table>
+                </div>
+                <div class="card-body d-flex gap-2">
+                    <button type="submit" class="btn btn-accent"><i class="bi bi-check2 me-1"></i>Save marks</button>
+                    <a href="{{ route('instructor.courses.results', $course) }}" class="btn btn-outline-secondary">Cancel</a>
+                </div>
+            </div>
+        </form>
+    @endif
+@endsection

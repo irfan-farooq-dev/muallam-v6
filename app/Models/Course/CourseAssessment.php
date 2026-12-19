@@ -1,0 +1,88 @@
+<?php
+
+namespace App\Models\Course;
+
+use App\Enums\Course\AssessmentKind;
+use Database\Factories\Course\CourseAssessmentFactory;
+use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+
+/**
+ * One part of a university class's marks scheme, worth `weight` of the total (the parts add up to 100).
+ *
+ * - Activities: the course's published activities of `activity_type`. Each item counts equally (a 10-mark lab
+ *   and a 50-mark lab both count as one lab), or by marks with `weigh_by_marks`; the lowest `drop_lowest` items
+ *   are left out.
+ * - Exam: marks entered per roster student "out of" `out_of`, scaled to the weight.
+ */
+#[Fillable(['name', 'weight', 'activity_type', 'weigh_by_marks', 'drop_lowest', 'out_of', 'sort_order'])]
+class CourseAssessment extends Model
+{
+    /** @use HasFactory<CourseAssessmentFactory> */
+    use HasFactory;
+
+    public const NAME_MAX = 50;
+
+    /**
+     * @return array<string, string>
+     */
+    protected function casts(): array
+    {
+        return [
+            'kind' => AssessmentKind::class,
+            'weight' => 'decimal:2',
+            'weigh_by_marks' => 'boolean',
+            'drop_lowest' => 'integer',
+            'out_of' => 'decimal:2',
+            'sort_order' => 'integer',
+        ];
+    }
+
+    /**
+     * @return BelongsTo<Course, $this>
+     */
+    public function course(): BelongsTo
+    {
+        return $this->belongsTo(Course::class);
+    }
+
+    /**
+     * @return HasMany<CourseExamMark, $this>
+     */
+    public function examMarks(): HasMany
+    {
+        return $this->hasMany(CourseExamMark::class);
+    }
+
+    public function isExam(): bool
+    {
+        return $this->kind === AssessmentKind::Exam;
+    }
+
+    /**
+     * "Assignment · each counts equally · lowest 1 dropped", "out of 50".
+     */
+    public function ruleLabel(): string
+    {
+        if ($this->isExam()) {
+            return 'entered out of '.self::number((float) $this->out_of);
+        }
+
+        return implode(' · ', array_filter([
+            'activities of type “'.$this->activity_type.'”',
+            $this->weigh_by_marks ? 'counted by marks' : 'each counts equally',
+            $this->drop_lowest > 0 ? 'lowest '.$this->drop_lowest.' dropped' : null,
+        ]));
+    }
+
+    /**
+     * 25, 12.5.
+     */
+    public static function number(float $value): string
+    {
+        return rtrim(rtrim(number_format($value, 2, '.', ''), '0'), '.');
+    }
+}

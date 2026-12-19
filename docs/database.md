@@ -300,6 +300,7 @@ Seeded (`CourseCategorySeeder`, run by `site:deploy`, creates only missing ones,
 | academic_term_id | FK → academic_terms, null, null on delete | the university semester an instructor-led class follows (Schedule tab) |
 | join_email_domain | varchar(100), null | university classes: only members whose email is at this domain (or a subdomain) can join |
 | roster_only | boolean, default false | only members whose email is on the course roster (and not dropped) can join |
+| results_visible | boolean, default false | roster students see their marks (Results tab) |
 | rating_average | decimal(3,2), null | average of visible reviews; null = none |
 | rating_count | int unsigned, default 0 | visible reviews |
 | status | varchar(20), default `draft` | `CourseStatus`: draft, pending_review, enrolling, in_progress, completed, cancelled, archived |
@@ -706,6 +707,37 @@ A roster student's mark for one class (Attendance tab). NA is not stored: it is 
 | created_at, updated_at | timestamps | |
 
 Indexes: unique `(course_class_session_id, course_roster_entry_id)`; `course_roster_entry_id`.
+### course_assessments
+
+A part of a university class's marks scheme (Results tab), worth `weight` of 100.
+
+| Column | Type | Notes |
+|---|---|---|
+| id | bigint PK | |
+| course_id | FK courses, cascade on delete | |
+| kind | varchar(20) | `AssessmentKind`: activities (a sessional category), exam |
+| name | varchar(50) | e.g. Assignments, Midterm |
+| weight | decimal(5,2) | the parts add up to at most 100 |
+| activity_type | varchar(50), null | activities: the `course_activities.activity_type` it counts (case-insensitive) |
+| weigh_by_marks | boolean, default false | activities: count by marks instead of each activity equally |
+| drop_lowest | tinyint unsigned, default 0 | activities: lowest N per student left out |
+| out_of | decimal(6,2), null | exam: the paper's total; marks are scaled to the weight |
+| sort_order | smallint unsigned | |
+| created_at, updated_at | timestamps | |
+
+Index: `(course_id, sort_order)`.
+
+### course_exam_marks
+
+| Column | Type | Notes |
+|---|---|---|
+| id | bigint PK | |
+| course_assessment_id | FK course_assessments, cascade on delete | an exam part |
+| course_roster_entry_id | FK course_roster_entries, cascade on delete | |
+| obtained | decimal(6,2) | out of the exam's `out_of` |
+| created_at, updated_at | timestamps | |
+
+Indexes: unique `(course_assessment_id, course_roster_entry_id)`; `course_roster_entry_id`.
 ### course_activities
 
 | Column | Type | Notes |
@@ -790,6 +822,7 @@ academic_terms 1─* academic_term_events
 academic_terms 1─* courses (optional)
 courses 1─* course_roster_entries *─1 users (optional)
 course_class_sessions 1─* class_attendances *─1 course_roster_entries
+courses 1─* course_assessments 1─* course_exam_marks *─1 course_roster_entries
 courses 1─* course_timetable_slots
 courses 1─* course_class_sessions *─1 course_lectures (optional)
 courses 1─* course_payments *─1 users (student, instructor)

@@ -1,0 +1,108 @@
+<?php
+
+namespace App\Http\Requests\Course;
+
+use App\Enums\Course\AssessmentKind;
+use App\Models\Course\Course;
+use App\Models\Course\CourseAssessment;
+use Illuminate\Contracts\Validation\ValidationRule;
+use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\Validator;
+
+/**
+ * Results tab: a part of the marks scheme. Activity categories name an activity type; exams give the marks they
+ * are entered out of. The parts may add up to at most 100.
+ */
+class SaveAssessmentRequest extends FormRequest
+{
+    protected $errorBag = 'assessment';
+
+    public function authorize(): bool
+    {
+        $course = $this->route('course');
+
+        return $course instanceof Course && (bool) $this->user()?->can('update', $course);
+    }
+
+    protected function prepareForValidation(): void
+    {
+        $this->merge([
+            'name' => Str::squish((string) $this->input('name')),
+            'activity_type' => Str::squish((string) $this->input('activity_type')) ?: null,
+        ]);
+    }
+
+    /**
+     * @return array<string, ValidationRule|array<mixed>|string>
+     */
+    public function rules(): array
+    {
+        $assessment = $this->route('assessment');
+        $isExam = $assessment instanceof CourseAssessment
+            ? $assessment->isExam()
+            : $this->input('kind') === AssessmentKind::Exam->value;
+
+        return [
+            'kind' => [Rule::requiredIf(! $assessment instanceof CourseAssessment), Rule::enum(AssessmentKind::class)],
+            'name' => ['required', 'string', 'max:'.CourseAssessment::NAME_MAX],
+            'weight' => ['required', 'numeric', 'gt:0', 'max:100'],
+            'activity_type' => [Rule::requiredIf(! $isExam), 'nullable', 'string', 'max:50'],
+            'weigh_by_marks' => ['boolean'],
+            'drop_lowest' => ['nullable', 'integer', 'min:0', 'max:20'],
+            'out_of' => [Rule::requiredIf($isExam), 'nullable', 'numeric', 'gt:0', 'max:1000'],
+        ];
+    }
+
+    /**
+     * @return array<int, \Closure>
+     */
+    public function after(): array
+    {
+        return [
+            function (Validator $validator): void {
+                /** @var Course $course */
+                $course = $this->route('course');
+                $assessment = $this->route('assessment');
+                $others = (float) $course->assessments()
+                    ->when($assessment instanceof CourseAssessment, fn ($query) => $query->whereKeyNot($assessment->getKey()))
+                    ->sum('weight');
+
+                if (! $validator->errors()->has('weight') && $others + (float) $this->input('weight') > 100.001) {
+                    $validator->errors()->add('weight', 'The parts can add up to at most 100; the others already have '.CourseAssessment::number($others).'.');
+                }
+            },
+        ];
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public function messages(): array
+    {
+        return [
+            'activity_type.required' => 'Choose the type of activity this category counts, e.g. Assignment.',
+            'out_of.required' => 'Enter the marks the exam is out of.',
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function attributesToSave(): array
+    {
+        $isExam = $this->route('assessment') instanceof CourseAssessment
+            ? $this->route('assessment')->isExam()
+            : $this->validated('kind') === AssessmentKind::Exam->value;
+
+        return [
+            'name' => $this->validated('name'),
+            'weight' => $this->validated('weight'),
+            'activity_type' => $isExam ? null : $this->validated('activity_type'),
+            'weigh_by_marks' => ! $isExam && $this->boolean('weigh_by_marks'),
+            'drop_lowest' => $isExam ? 0 : (int) $this->validated('drop_lowest'),
+            'out_of' => $isExam ? $this->validated('out_of') : null,
+        ];
+    }
+}

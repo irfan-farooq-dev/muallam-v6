@@ -54,6 +54,31 @@
                 </div>
             </div>
 
+            @if ($myResult)
+                @php($number = fn ($value) => \App\Models\Course\CourseAssessment::number((float) $value))
+                <div class="card mt-3" data-my-result>
+                    <div class="card-header d-flex flex-wrap align-items-center gap-2">
+                        <span class="h6 mb-0 me-auto">Your marks</span>
+                        <span class="fw-semibold">{{ $myResult['row']['total'] === null ? '–' : $number($myResult['row']['total']) }} / {{ $number($myResult['weight']) }}</span>
+                    </div>
+                    <ul class="list-group list-group-flush small">
+                        @foreach ($myResult['assessments'] as $part)
+                            @php($cell = $myResult['row']['parts'][$part->id])
+                            <li class="list-group-item d-flex gap-2">
+                                <span class="me-auto">{{ $part->name }} <span class="text-secondary">({{ $cell['detail'] }})</span></span>
+                                <span>{{ $cell['score'] === null ? '–' : $number($cell['score']) }} / {{ $number($part->weight) }}</span>
+                            </li>
+                        @endforeach
+                        @if ($myResult['sessionalWeight'] > 0)
+                            <li class="list-group-item d-flex gap-2 text-secondary">
+                                <span class="me-auto">Sessional (all categories)</span>
+                                <span>{{ $myResult['row']['sessional'] === null ? '–' : $number($myResult['row']['sessional']) }} / {{ $number($myResult['sessionalWeight']) }}</span>
+                            </li>
+                        @endif
+                    </ul>
+                </div>
+            @endif
+
             @if ($myAttendance && $myAttendance['classes']->isNotEmpty())
                 @php($myRow = $myAttendance['row'])
                 <details class="card mt-3" data-my-attendance>
