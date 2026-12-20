@@ -101,9 +101,9 @@
                             @php($dropped = $row['entry']->isDropped())
                             @php($student = $row['entry']->name.' · '.$row['entry']->roll_number)
                             <tr @class(['text-secondary' => $dropped, \App\Services\Course\CourseAttendance::absencesLevel($row)]) data-sheet-row="{{ $row['entry']->roll_number }}">
-                                <td title="{{ $student }}">{{ $loop->iteration }}</td>
-                                <td class="font-monospace" title="{{ $student }}">{{ $row['entry']->roll_number }}</td>
-                                <td title="{{ $student }}">
+                                <td data-tip="{{ $student }}">{{ $loop->iteration }}</td>
+                                <td class="font-monospace" data-tip="{{ $student }}">{{ $row['entry']->roll_number }}</td>
+                                <td data-tip="{{ $student }}">
                                     {{ $row['entry']->name }}
                                     @if ($dropped)
                                         <span class="badge bg-label-secondary ms-1">Dropped</span>
@@ -112,11 +112,11 @@
                                 @foreach ($conducted as $class)
                                     @php($mark = $row['marks'][$class->id] ?? null)
                                     <td @class(['text-center', 'text-'.($mark?->tone() ?? 'secondary')])
-                                        title="{{ $student }} · {{ $class->held_on->format('D j M') }}{{ $mark ? ': '.$mark->label() : '' }}">{{ $mark?->code() ?? '–' }}</td>
+                                        data-tip="{{ $student }} · {{ $class->held_on->format('D j M') }}{{ $mark ? ': '.$mark->label() : '' }}">{{ $mark?->code() ?? '–' }}</td>
                                 @endforeach
-                                <td class="text-center" title="{{ $student }}">{{ $dropped ? '–' : $row['presents'] }}</td>
-                                <td class="text-center" title="{{ $student }}" data-absences>{{ $dropped ? '–' : $row['absences'] }}</td>
-                                <td @class(['text-center fw-semibold', 'text-danger' => $row['percent'] !== null && $row['percent'] < 75]) title="{{ $student }}">
+                                <td class="text-center" data-tip="{{ $student }}">{{ $dropped ? '–' : $row['presents'] }}</td>
+                                <td class="text-center" data-tip="{{ $student }}" data-absences>{{ $dropped ? '–' : $row['absences'] }}</td>
+                                <td @class(['text-center fw-semibold', 'text-danger' => $row['percent'] !== null && $row['percent'] < 75]) data-tip="{{ $student }}">
                                     {{ $row['percent'] === null ? '–' : \App\Services\Course\CourseAttendance::percentLabel($row['percent']) }}
                                 </td>
                             </tr>
@@ -135,7 +135,34 @@
 
 @push('scripts')
     <script>
-        // One tooltip handler for the whole sheet: each cell names the student (and the class date and mark).
-        document.querySelectorAll('[data-sheet-tooltips]').forEach((sheet) => new bootstrap.Tooltip(sheet, { selector: 'td[title]', container: 'body' }));
+        // One tooltip at a time on the sheet, shown on hover and removed as soon as the pointer leaves its cell:
+        // each cell names the student (and the class date and mark).
+        document.querySelectorAll('[data-sheet-tooltips]').forEach((sheet) => {
+            let activeCell = null;
+            let activeTip = null;
+            const hide = () => {
+                activeTip?.dispose();
+                activeTip = null;
+                activeCell = null;
+            };
+
+            sheet.addEventListener('mouseover', (event) => {
+                const cell = event.target.closest('td[data-tip]');
+
+                if (cell === activeCell) {
+                    return;
+                }
+
+                hide();
+
+                if (cell && sheet.contains(cell)) {
+                    activeCell = cell;
+                    activeTip = new bootstrap.Tooltip(cell, { title: cell.dataset.tip, trigger: 'manual', container: 'body', animation: false });
+                    activeTip.show();
+                }
+            });
+            sheet.addEventListener('mouseleave', hide);
+            window.addEventListener('scroll', hide, { passive: true });
+        });
     </script>
 @endpush

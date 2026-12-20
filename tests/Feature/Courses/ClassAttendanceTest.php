@@ -107,8 +107,8 @@ class ClassAttendanceTest extends TestCase
         $this->actingAs($this->course->instructor)->get(route('instructor.courses.attendance', $this->course))
             ->assertOk()
             ->assertSee('class="absences-high"', false)
-            ->assertSeeInOrder(['class="absences-warning"', 'title="=SAAD ZUBAIR · BITF23M003"'], false)
-            ->assertSee('title="FATIMA MUSHARAF · BITF23M001 · Thu 1 Oct: Absent"', false)
+            ->assertSeeInOrder(['class="absences-warning"', 'data-tip="=SAAD ZUBAIR · BITF23M003"'], false)
+            ->assertSee('data-tip="FATIMA MUSHARAF · BITF23M001 · Thu 1 Oct: Absent"', false)
             ->assertSee('9 or more absences')->assertSee('7–8 absences');
     }
 
