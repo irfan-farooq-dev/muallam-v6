@@ -68,6 +68,7 @@ use App\Http\Controllers\Profile\PasswordController;
 use App\Http\Controllers\Profile\ProfileController;
 use App\Http\Controllers\Profile\ProfilePhotoController;
 use App\Http\Controllers\Profile\SlugController;
+use App\Http\Controllers\Profile\TeachingController;
 use App\Http\Controllers\Profile\ThemeController;
 use App\Http\Controllers\SearchController;
 use App\Http\Controllers\SeoController;
@@ -150,6 +151,7 @@ Route::middleware('auth')->group(function () {
     Route::put('profile/slug', [SlugController::class, 'update'])->middleware('throttle:10,1')->name('profile.slug.update');
     Route::put('profile/password', [PasswordController::class, 'update'])->middleware('throttle:6,1')->name('profile.password.update');
     Route::patch('profile/theme', ThemeController::class)->middleware('throttle:30,1')->name('profile.theme.update');
+    Route::patch('profile/teaching', TeachingController::class)->middleware('throttle:30,1')->name('profile.teaching.update');
 
     Route::get('email/verify', [EmailVerificationController::class, 'notice'])->name('verification.notice');
     Route::get('email/verify/{id}/{hash}', [EmailVerificationController::class, 'verify'])

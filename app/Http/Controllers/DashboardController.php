@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Enums\PostStatus;
 use App\Models\Post;
 use App\Models\User;
+use App\Services\Course\TeachingChecklist;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -13,12 +14,13 @@ class DashboardController extends Controller
 {
     private const RECENT_POSTS = 5;
 
-    public function __invoke(Request $request): View
+    public function __invoke(Request $request, TeachingChecklist $checklist): View
     {
         /** @var User $user */
         $user = $request->user();
 
         return view('member.dashboard', [
+            'teaching' => $checklist->for($user),
             'stats' => $this->postStats($user),
             'adminEditedPosts' => $user->posts()
                 ->whereHas('adminEdits', fn (Builder $query) => $query->whereNull('resolved_at'))

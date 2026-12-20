@@ -43,6 +43,16 @@ class Course extends Model
     use HasFactory;
 
     /**
+     * Creating a course turns on the instructor's Teaching menu.
+     */
+    protected static function booted(): void
+    {
+        static::created(function (Course $course): void {
+            User::query()->whereKey($course->instructor_id)->where('teaches_courses', false)->update(['teaches_courses' => true]);
+        });
+    }
+
+    /**
      * @var array<string, mixed>
      */
     protected $attributes = [

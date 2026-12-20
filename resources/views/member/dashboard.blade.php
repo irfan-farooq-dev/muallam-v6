@@ -11,6 +11,40 @@
 @section('member_content')
     <p class="text-secondary mb-4">Hi {{ auth()->user()->name }}, here's how your writing is doing.</p>
 
+    @if ($teaching)
+        @php
+            $doneSteps = collect($teaching['steps'])->where('done', true)->count();
+            $nextStep = collect($teaching['steps'])->firstWhere('done', false);
+        @endphp
+        <div class="card mb-4" data-getting-started>
+            <div class="card-header d-flex flex-wrap align-items-center gap-2">
+                <h3 class="card-title mb-0 me-auto"><i class="bi bi-signpost-split me-1"></i>Getting started{{ $teaching['course'] ? ': '.$teaching['course']->title : '' }}</h3>
+                @if (count($teaching['steps']) > 1)
+                    <span class="small text-secondary">{{ $doneSteps }} of {{ count($teaching['steps']) }} done</span>
+                @endif
+            </div>
+            <ol class="list-group list-group-flush list-group-numbered">
+                @foreach ($teaching['steps'] as $step)
+                    <li @class(['list-group-item d-flex align-items-start gap-2', 'text-secondary' => $step['done']])>
+                        <div class="me-auto">
+                            <a href="{{ $step['url'] }}" @class(['fw-semibold', 'text-decoration-line-through text-secondary' => $step['done']])>{{ $step['label'] }}</a>
+                            @unless ($step['done'])
+                                <div class="small text-secondary">{{ $step['hint'] }}</div>
+                            @endunless
+                        </div>
+                        @if ($step['done'])
+                            <i class="bi bi-check-circle-fill text-success" title="Done"><span class="visually-hidden">Done</span></i>
+                        @elseif ($step === $nextStep)
+                            <a href="{{ $step['url'] }}" class="btn btn-sm btn-accent">Start</a>
+                        @endif
+                    </li>
+                @endforeach
+            </ol>
+        </div>
+    @elseif (! auth()->user()->teachesCourses())
+        <p class="small text-secondary" data-teaching-hint><i class="bi bi-mortarboard me-1"></i>Do you teach? Turn on <a href="{{ route('profile.edit') }}#teaching">I teach courses</a> in your profile to create courses.</p>
+    @endif
+
     @if ($adminEditedPosts->isNotEmpty())
         <div class="alert alert-info" data-admin-edit-notice>
             <i class="bi bi-person-gear me-1"></i>

@@ -47,8 +47,18 @@ class User extends Authenticatable implements MustVerifyEmail
             'slug_changed_at' => 'datetime',
             'last_seen_at' => 'datetime',
             'show_online_status' => 'boolean',
+            'teaches_courses' => 'boolean',
             'theme' => ThemePreference::class,
         ];
+    }
+
+    /**
+     * Members who teach see the Teaching menu and the getting-started steps. Set in Profile, and turned on
+     * by itself when the member creates a course.
+     */
+    public function teachesCourses(): bool
+    {
+        return (bool) $this->teaches_courses;
     }
 
     /**

@@ -253,6 +253,24 @@
         </div>
     </div>
 
+    {{-- Teaching --}}
+    <div class="card settings-card mb-4" id="teaching">
+        <div class="card-body p-4">
+            <h3 class="h5 mb-1">Teaching</h3>
+            <p class="text-secondary small mb-3">Turn this on if you teach: you get the Teaching menu (your courses, academic terms) and a getting-started list on your dashboard. Learners can leave it off.</p>
+            <form method="POST" action="{{ route('profile.teaching.update') }}" x-data>
+                @csrf
+                @method('PATCH')
+                <input type="hidden" name="teaches_courses" value="0">
+                <div class="form-check form-switch">
+                    <input class="form-check-input" type="checkbox" role="switch" id="teaches_courses" name="teaches_courses" value="1" @checked($user->teachesCourses()) @change="$event.target.form.submit()">
+                    <label class="form-check-label" for="teaches_courses">I teach courses</label>
+                </div>
+                <noscript><button type="submit" class="btn btn-sm btn-accent mt-2">Save</button></noscript>
+            </form>
+        </div>
+    </div>
+
     {{-- Change password --}}
     <div class="card settings-card">
         <div class="card-body p-4">

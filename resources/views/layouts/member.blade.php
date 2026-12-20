@@ -17,10 +17,11 @@
             ['route' => 'dashboard', 'active' => 'dashboard', 'icon' => 'bi-grid-1x2', 'label' => 'Dashboard'],
             ['route' => 'posts.mine', 'active' => 'posts.*', 'icon' => 'bi-journal-text', 'label' => 'My posts'],
         ],
-        'Teaching' => [
+        // Only for members who teach (Profile > Teaching); everyone else keeps a shorter menu.
+        'Teaching' => auth()->user()->teachesCourses() ? [
             ['route' => 'instructor.courses.index', 'active' => 'instructor.courses.*', 'icon' => 'bi-mortarboard', 'label' => 'My courses'],
             ['route' => 'instructor.terms.index', 'active' => 'instructor.terms.*', 'icon' => 'bi-calendar3', 'label' => 'Academic terms'],
-        ],
+        ] : [],
         'Learning' => [
             ['route' => 'learning.index', 'active' => 'learning.*', 'icon' => 'bi-file-earmark-text', 'label' => 'My learning'],
         ],

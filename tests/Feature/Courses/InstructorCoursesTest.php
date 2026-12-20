@@ -296,8 +296,10 @@ class InstructorCoursesTest extends TestCase
         $this->assertSame('Your suggested course category “Data Science” was approved', $notification->data['message']);
     }
 
-    public function test_the_member_menu_has_a_teaching_section(): void
+    public function test_the_member_menu_has_a_teaching_section_for_members_who_teach(): void
     {
+        $this->instructor->forceFill(['teaches_courses' => true])->save();
+
         $this->actingAs($this->instructor)->get(route('dashboard'))
             ->assertSee('Teaching')
             ->assertSee(route('instructor.courses.index'));
