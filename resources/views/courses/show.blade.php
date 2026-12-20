@@ -72,9 +72,11 @@
                             @foreach ($course->sections as $section)
                                 <div class="card mb-2">
                                     <div class="card-body py-3">
-                                        <div class="fw-semibold">{{ $section->title }}</div>
-                                        @if ($section->description)
-                                            <div class="small text-secondary">{{ $section->description }}</div>
+                                        @if ($course->sections->count() > 1)
+                                            <div class="fw-semibold">{{ $section->title }}</div>
+                                            @if ($section->description)
+                                                <div class="small text-secondary">{{ $section->description }}</div>
+                                            @endif
                                         @endif
                                         @if ($section->lectures->isNotEmpty())
                                             <ol class="small mb-0 mt-2 course-syllabus-lectures">

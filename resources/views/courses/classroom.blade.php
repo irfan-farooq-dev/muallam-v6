@@ -47,7 +47,9 @@
                         @endif
                         @forelse ($course->sections as $section)
                             <div class="classroom-section">
-                                <div class="classroom-section-title">{{ $section->title }}</div>
+                                @if ($course->sections->count() > 1)
+                                    <div class="classroom-section-title">{{ $section->title }}</div>
+                                @endif
                                 <ol class="list-unstyled mb-0">
                                     @foreach ($section->lectures as $item)
                                         <li>

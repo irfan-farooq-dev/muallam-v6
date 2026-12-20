@@ -221,6 +221,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
             Route::delete('courses/{course}/sections/{section}', 'destroySection')->name('courses.sections.destroy');
             Route::post('courses/{course}/sections/{section}/move', 'moveSection')->name('courses.sections.move');
             Route::post('courses/{course}/sections/{section}/lectures', 'storeLecture')->name('courses.lectures.store');
+            Route::post('courses/{course}/lectures', 'storeCourseLecture')->name('courses.lectures.store-in-course');
+            Route::post('courses/{course}/lectures/from-files', 'storeLecturesFromFiles')->name('courses.lectures.from-files');
             Route::put('courses/{course}/lectures/{lecture}', 'updateLecture')->name('courses.lectures.update');
             Route::delete('courses/{course}/lectures/{lecture}', 'destroyLecture')->name('courses.lectures.destroy');
             Route::post('courses/{course}/lectures/{lecture}/move', 'moveLecture')->name('courses.lectures.move');

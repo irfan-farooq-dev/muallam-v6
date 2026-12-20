@@ -19,6 +19,8 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
 /**
@@ -27,6 +29,8 @@ use Illuminate\View\View;
  */
 class InstructorSyllabusController extends Controller
 {
+    public const BULK_FILES_MAX = 20;
+
     public function __construct(private CourseFiles $files) {}
 
     public function show(Course $course): View
@@ -88,6 +92,83 @@ class InstructorSyllabusController extends Controller
         ]);
 
         return $this->backTo($course, "lecture-{$lecture->id}", "Lecture “{$lecture->title}” added.");
+    }
+
+    /**
+     * A lecture added without choosing a section (a course with one or no sections): it goes in the first
+     * section, made as "Lectures" when there is none.
+     */
+    public function storeCourseLecture(SaveLectureRequest $request, Course $course): RedirectResponse
+    {
+        return $this->storeLecture($request, $course, $this->defaultSection($course));
+    }
+
+    /**
+     * Several files at once, one lecture each, titled from the file name ("03-Normalization.pdf" becomes
+     * "03 Normalization") and in file-name order, each file attached to its lecture.
+     */
+    public function storeLecturesFromFiles(Request $request, Course $course): RedirectResponse
+    {
+        Gate::authorize('update', $course);
+        $megabytes = (int) round(config('muallam.course_material_max_kilobytes') / 1024);
+
+        $validated = $request->validateWithBag('bulk', [
+            'course_section_id' => ['nullable', 'integer', Rule::exists('course_sections', 'id')->where('course_id', $course->id)],
+            'files' => ['required', 'array', 'max:'.self::BULK_FILES_MAX],
+            'files.*' => ['file', 'mimes:'.implode(',', config('muallam.course_material_types')), 'max:'.config('muallam.course_material_max_kilobytes')],
+        ], [
+            'files.required' => 'Choose the files, one per lecture.',
+            'files.max' => 'Add at most '.self::BULK_FILES_MAX.' files at a time.',
+            'files.*.mimes' => 'Upload PDF, Word, PowerPoint, Excel, CSV, text, ZIP or image files.',
+            'files.*.max' => "Each file must be {$megabytes} MB or smaller.",
+            'files.*.uploaded' => 'A file could not be uploaded. It may be bigger than the server allows.',
+        ]);
+
+        $section = isset($validated['course_section_id']) ? $course->sections()->findOrFail($validated['course_section_id']) : $this->defaultSection($course);
+        $files = collect($request->file('files'))->sortBy(fn ($file): string => $file->getClientOriginalName(), SORT_NATURAL | SORT_FLAG_CASE)->values();
+        $order = (int) $section->lectures()->max('sort_order');
+        $stored = [];
+
+        try {
+            DB::transaction(function () use ($course, $section, $files, &$order, &$stored): void {
+                foreach ($files as $file) {
+                    $material = $this->files->storeMaterial($course, $file);
+                    $stored[] = $material['file_path'];
+                    $title = self::titleFromFileName($file->getClientOriginalName());
+                    $lecture = $section->lectures()->create(['title' => $title, 'sort_order' => ++$order]);
+                    $lecture->materials()->create([
+                        'kind' => MaterialKind::File->value,
+                        'title' => $title,
+                        ...$material,
+                        'sort_order' => 1,
+                    ]);
+                }
+            });
+        } catch (\Throwable $exception) {
+            $this->files->delete($stored);
+
+            throw $exception;
+        }
+
+        return $this->backTo($course, "section-{$section->id}", trans_choice('{1} 1 lecture|[2,*] :count lectures', $files->count())." added to “{$section->title}”, one per file.");
+    }
+
+    /**
+     * "03-Normalization_and keys.pdf" -> "03 Normalization and keys".
+     */
+    public static function titleFromFileName(string $name): string
+    {
+        $title = Str::squish(str_replace(['_', '-', '.'], ' ', pathinfo($name, PATHINFO_FILENAME)));
+
+        return Str::limit($title !== '' ? $title : 'Lecture', 250, '');
+    }
+
+    /**
+     * The section lectures go in when none is chosen: the first one, or a new "Lectures" section.
+     */
+    private function defaultSection(Course $course): CourseSection
+    {
+        return $course->sections()->first() ?? $course->sections()->create(['title' => 'Lectures', 'sort_order' => 1]);
     }
 
     public function updateLecture(SaveLectureRequest $request, Course $course, CourseLecture $lecture): RedirectResponse

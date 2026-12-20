@@ -52,6 +52,38 @@ class SyllabusTest extends TestCase
         return LectureMaterial::factory()->for($lecture, 'lecture')->create(['file_path' => $path, 'original_name' => $name, 'title' => 'Week 1 slides']);
     }
 
+    public function test_lectures_are_added_from_several_files_at_once_and_a_first_lecture_needs_no_section(): void
+    {
+        $this->actingAs($this->instructor)->post(route('instructor.courses.lectures.store-in-course', $this->course), ['title' => 'Introduction'])
+            ->assertSessionHasNoErrors();
+        $section = $this->course->sections()->sole();
+        $this->assertSame(['Lectures', ['Introduction']], [$section->title, $section->lectures()->pluck('title')->all()]);
+
+        $this->actingAs($this->instructor)->post(route('instructor.courses.lectures.from-files', $this->course), ['files' => [
+            UploadedFile::fake()->create('10-Transactions.pdf', 50, 'application/pdf'),
+            UploadedFile::fake()->create('2_Normalization and keys.pptx', 50),
+            UploadedFile::fake()->create('1-ER diagrams.pdf', 50, 'application/pdf'),
+        ]])->assertSessionHas('success', '3 lectures added to “Lectures”, one per file.');
+
+        $lectures = $section->lectures()->with('materials')->get();
+        $this->assertSame(['Introduction', '1 ER diagrams', '2 Normalization and keys', '10 Transactions'], $lectures->pluck('title')->all());
+        $this->assertSame('2_Normalization and keys.pptx', $lectures[2]->materials->sole()->original_name);
+        Storage::disk('local')->assertExists($lectures[3]->materials->sole()->file_path);
+
+        // With one section the builder shows a plain list of lectures.
+        $this->actingAs($this->instructor)->get(route('instructor.courses.syllabus', $this->course))
+            ->assertSee('Group lectures into weeks or modules')->assertDontSee('aria-label="Move section', false);
+
+        $this->actingAs($this->instructor)->post(route('instructor.courses.lectures.from-files', $this->course), ['files' => [UploadedFile::fake()->create('virus.exe', 5)]])
+            ->assertSessionHasErrorsIn('bulk', ['files.0']);
+        $this->actingAs($this->instructor)->post(route('instructor.courses.lectures.from-files', $this->course), [
+            'course_section_id' => CourseSection::factory()->create()->id, 'files' => [UploadedFile::fake()->create('a.pdf', 5, 'application/pdf')],
+        ])->assertSessionHasErrorsIn('bulk', ['course_section_id']);
+        $this->actingAs(User::factory()->create())->post(route('instructor.courses.lectures.from-files', $this->course), ['files' => [UploadedFile::fake()->create('a.pdf', 5, 'application/pdf')]])
+            ->assertForbidden();
+        $this->assertSame(4, $section->lectures()->count());
+    }
+
     public function test_only_the_instructor_and_admins_open_the_syllabus_builder(): void
     {
         $this->get(route('instructor.courses.syllabus', $this->course))->assertRedirect(route('login'));
@@ -59,7 +91,7 @@ class SyllabusTest extends TestCase
         $this->actingAs(User::factory()->admin()->create())->get(route('instructor.courses.syllabus', $this->course))->assertOk();
 
         $this->actingAs($this->instructor)->get(route('instructor.courses.syllabus', $this->course))
-            ->assertOk()->assertSee('Add a section')->assertSee('No sections yet.');
+            ->assertOk()->assertSee('Add lectures from files')->assertSee('No lectures yet.')->assertSee('Group lectures into weeks or modules');
     }
 
     public function test_sections_are_added_renamed_moved_and_deleted_with_their_files(): void
@@ -219,7 +251,8 @@ class SyllabusTest extends TestCase
 
         $this->get(route('courses.show', $this->course))
             ->assertOk()
-            ->assertSeeInOrder(['Week 1: Tables', 'Preview lecture', 'Free preview', 'An open lesson.', 'Week 1 slides', 'Locked lecture'])
+            ->assertDontSee('Week 1: Tables')
+            ->assertSeeInOrder(['Syllabus', 'Preview lecture', 'Free preview', 'An open lesson.', 'Week 1 slides', 'Locked lecture'])
             ->assertSee('For enrolled students')
             ->assertDontSee('Students only summary.')
             ->assertDontSee('meet.google.com/secret-link');

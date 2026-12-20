@@ -17,13 +17,16 @@
         $failedForm = old('form');
         $materialTypes = collect(config('muallam.course_material_types'))->map(fn ($type) => '.'.$type)->implode(',');
         $maxMegabytes = (int) round(config('muallam.course_material_max_kilobytes') / 1024);
+        $bulkErrors = $errors->getBag('bulk');
+        // One section works as a plain list of lectures; sections only show once there are two.
+        $singleSection = $course->sections->count() === 1;
     @endphp
 
     @include('courses.instructor.partials.tabs', ['course' => $course])
 
     <p class="text-secondary mb-4" id="syllabus">
-        Organise the course into sections (weeks, modules or chapters) and lectures. Lectures can link one of your posts,
-        hold files and links, and carry the meeting link and time. Students see everything once enrolled; anyone can open
+        Add your lectures: each can hold files and links, link one of your posts, and carry the meeting link and time.
+        If you like, group them into sections (weeks, modules or chapters). Students see everything once enrolled; anyone can open
         lectures marked as free preview.
     </p>
 
@@ -31,17 +34,49 @@
         <div class="alert alert-secondary"><i class="bi bi-archive me-1"></i>This course is archived; its syllabus can't be changed.</div>
     @endunless
 
+    @if ($canEdit)
+        <details class="card mb-4" id="lectures-from-files" data-lectures-from-files @if ($bulkErrors->any() || $course->sections->isEmpty()) open @endif>
+            <summary class="card-header"><span class="h6"><i class="bi bi-files me-1"></i>Add lectures from files</span> <span class="small text-secondary">(e.g. all your slides at once)</span></summary>
+            <div class="card-body">
+                <form method="POST" action="{{ route('instructor.courses.lectures.from-files', $course) }}" enctype="multipart/form-data" class="row g-2 align-items-start">
+                    @csrf
+                    <div class="col-md-7">
+                        <input type="file" name="files[]" multiple accept="{{ $materialTypes }}" required aria-label="Lecture files"
+                               @class(['form-control', 'is-invalid' => $bulkErrors->any()])>
+                        <div class="field-error">{{ $bulkErrors->first() }}</div>
+                        <div class="form-text">
+                            One lecture per file, titled from the file name and in file-name order (name them 01, 02, … to keep the order).
+                            Up to {{ \App\Http\Controllers\Course\InstructorSyllabusController::BULK_FILES_MAX }} files, {{ $maxMegabytes }} MB each.
+                        </div>
+                    </div>
+                    @if ($course->sections->count() > 1)
+                        <div class="col-md-3">
+                            <select name="course_section_id" class="form-select" aria-label="Section">
+                                @foreach ($course->sections as $section)
+                                    <option value="{{ $section->id }}" @selected($loop->last)>{{ $section->title }}</option>
+                                @endforeach
+                            </select>
+                        </div>
+                    @endif
+                    <div class="col-md-2 d-grid">
+                        <button type="submit" class="btn btn-accent"><i class="bi bi-upload me-1"></i>Add</button>
+                    </div>
+                </form>
+            </div>
+        </details>
+    @endif
+
     @forelse ($course->sections as $section)
         <div class="card mb-4 syllabus-section" id="section-{{ $section->id }}"
              x-data="{ editing: @js($failedForm === "section-{$section->id}"), adding: @js($failedForm === "new-lecture-{$section->id}") }">
             <div class="card-header d-flex flex-wrap align-items-center gap-2">
                 <div class="me-auto" style="min-width: 0;">
-                    <h3 class="card-title mb-0">{{ $section->title }}</h3>
-                    @if ($section->description)
+                    <h3 class="card-title mb-0">{{ $singleSection ? 'Lectures' : $section->title }}</h3>
+                    @if ($section->description && ! $singleSection)
                         <div class="small text-secondary">{{ $section->description }}</div>
                     @endif
                 </div>
-                @if ($canEdit)
+                @if ($canEdit && ! $singleSection)
                     @foreach (['up' => 'bi-chevron-up', 'down' => 'bi-chevron-down'] as $direction => $icon)
                         <form method="POST" action="{{ route('instructor.courses.sections.move', [$course, $section]) }}" class="d-inline">
                             @csrf
@@ -234,16 +269,28 @@
             @endif
         </div>
     @empty
-        <div class="empty-state text-center text-secondary py-5 mb-4">
-            <i class="bi bi-list-ol display-6 d-block mb-3"></i>
-            No sections yet. Start with the first week or module below.
+        <div class="card mb-4" id="first-lecture" data-first-lecture>
+            <div class="card-body">
+                <h3 class="card-title mb-1">Lectures</h3>
+                <p class="small text-secondary">No lectures yet. Upload your files above, or add the first lecture by hand.</p>
+                @if ($canEdit)
+                    <form method="POST" action="{{ route('instructor.courses.lectures.store-in-course', $course) }}" class="border rounded p-3 bg-light">
+                        @csrf
+                        @include('courses.instructor.partials.lecture-fields', ['formId' => 'new-lecture', 'lecture' => new \App\Models\Course\CourseLecture, 'posts' => $posts, 'errorBag' => $lectureErrors])
+                        <div class="mt-2"><button type="submit" class="btn btn-sm btn-accent">Add lecture</button></div>
+                    </form>
+                @endif
+            </div>
         </div>
     @endforelse
 
     @if ($canEdit)
-        <div class="card" id="new-section">
+        <details class="card" id="new-section" @if ($course->sections->count() > 1 || $failedForm === 'new-section') open @endif>
+            <summary class="card-header"><span class="h6">{{ $course->sections->count() > 1 ? 'Add a section' : 'Group lectures into weeks or modules' }}</span></summary>
             <div class="card-body">
-                <h3 class="card-title mb-3">Add a section</h3>
+                @if ($singleSection)
+                    <p class="small text-secondary">Once you add a second section, your lectures so far show as the first section, under the name {{ '“'.$course->sections->first()->title.'”' }}; rename it with its pencil button.</p>
+                @endif
                 @php($isThisForm = $failedForm === 'new-section')
                 <form method="POST" action="{{ route('instructor.courses.sections.store', $course) }}" class="row g-2 align-items-start">
                     @csrf
@@ -263,7 +310,7 @@
                     </div>
                 </form>
             </div>
-        </div>
+        </details>
     @endif
 @endsection
 

@@ -51,6 +51,7 @@ class CourseCatalogTest extends TestCase
         ]);
         $section = CourseSection::factory()->for($course)->create(['title' => 'Week 1: Tables']);
         CourseLecture::factory()->for($section, 'section')->create(['title' => 'What is a table?', 'is_free_preview' => true]);
+        CourseSection::factory()->for($course)->create(['title' => 'Week 2: Keys', 'sort_order' => 2]);
 
         $this->get(route('courses.show', $course))
             ->assertOk()
