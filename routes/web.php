@@ -30,6 +30,7 @@ use App\Http\Controllers\Course\CourseQuestionController;
 use App\Http\Controllers\Course\CourseReviewController;
 use App\Http\Controllers\Course\EnrollmentController;
 use App\Http\Controllers\Course\InstructorActivityController;
+use App\Http\Controllers\Course\InstructorActivityMarksController;
 use App\Http\Controllers\Course\InstructorAttendanceController;
 use App\Http\Controllers\Course\InstructorCourseChangeController;
 use App\Http\Controllers\Course\InstructorCourseController;
@@ -250,6 +251,9 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::scopeBindings()->controller(InstructorAttendanceController::class)->group(function () {
             Route::get('courses/{course}/attendance', 'show')->name('courses.attendance');
             Route::get('courses/{course}/attendance/export', 'export')->name('courses.attendance.export');
+            Route::post('courses/{course}/attendance/import', 'readImport')->name('courses.attendance.import.read');
+            Route::get('courses/{course}/attendance/import', 'showImport')->name('courses.attendance.import');
+            Route::put('courses/{course}/attendance/import', 'saveImport')->name('courses.attendance.import.save');
             Route::get('courses/{course}/attendance/classes/{classSession}', 'take')->name('courses.attendance.take');
             Route::put('courses/{course}/attendance/classes/{classSession}', 'record')->name('courses.attendance.record');
             Route::delete('courses/{course}/attendance/classes/{classSession}', 'clear')->name('courses.attendance.clear');
@@ -323,6 +327,11 @@ Route::middleware(['auth', 'verified'])->group(function () {
             Route::get('courses/{course}/activities/{activity}/submissions', 'submissions')->name('courses.activities.submissions');
             Route::post('courses/{course}/activities/{activity}/grade/{student:id}', 'grade')->withoutScopedBindings()->name('courses.activities.grade');
             Route::get('courses/{course}/gradebook', 'gradebook')->name('courses.gradebook');
+        });
+        Route::scopeBindings()->controller(InstructorActivityMarksController::class)->group(function () {
+            Route::post('courses/{course}/activities/import-marks', 'import')->name('courses.activities.import-marks');
+            Route::get('courses/{course}/activities/{activity}/marks', 'edit')->name('courses.activities.marks');
+            Route::put('courses/{course}/activities/{activity}/marks', 'update')->name('courses.activities.marks.update');
         });
         Route::post('course-categories', [InstructorCourseController::class, 'suggestCategory'])
             ->middleware('throttle:10,60')->name('course-categories.suggest');

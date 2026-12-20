@@ -14,6 +14,41 @@
 
     <p class="text-secondary mb-4">Assignments, labs, quizzes and vivas: set the marks and due time, then grade what your {{ $studentsCount }} {{ \Illuminate\Support\Str::plural('student', $studentsCount) }} hand in.</p>
 
+    @if (session('importErrors'))
+        <div class="alert alert-warning small" data-import-errors>
+            <div class="fw-semibold mb-1">Some marks were not imported:</div>
+            <ul class="mb-0">
+                @foreach (session('importErrors') as $importError)
+                    <li>{{ $importError }}</li>
+                @endforeach
+            </ul>
+        </div>
+    @endif
+
+    @if ($hasRoster && $canEdit)
+        <details class="card mb-4" data-marks-import @if ($errors->getBag('marksImport')->any()) open @endif>
+            <summary class="card-header"><span class="h6"><i class="bi bi-upload me-1"></i>Import marks from a spreadsheet</span></summary>
+            <div class="card-body">
+                <form method="POST" action="{{ route('instructor.courses.activities.import-marks', $course) }}" enctype="multipart/form-data">
+                    @csrf
+                    <p class="small text-secondary">
+                        A CSV with a <strong>Roll No</strong> column and one column per activity, headed with its title, e.g.
+                        <code>Roll No, Name, Quiz 1 (10), Quiz 2 (10), Assignment 1 (20)</code>. The number in brackets is the activity's total.
+                        A, Abs or Absent counts as 0; empty cells are left as they are. Name, Sr. No. and total columns are ignored.
+                    </p>
+                    <input type="file" name="file" accept=".csv,text/csv,text/plain" required aria-label="Marks CSV file"
+                           @class(['form-control', 'is-invalid' => $errors->getBag('marksImport')->has('file')])>
+                    <div class="field-error">{{ $errors->getBag('marksImport')->first('file') }}</div>
+                    <div class="form-check mt-2">
+                        <input class="form-check-input" type="checkbox" id="create_missing" name="create_missing" value="1" checked>
+                        <label class="form-check-label" for="create_missing">Create missing activities from columns with a total, e.g. “Quiz 3 (10)” (type Quiz, marked in class, added without notifying students)</label>
+                    </div>
+                    <button type="submit" class="btn btn-accent mt-3"><i class="bi bi-upload me-1"></i>Import marks</button>
+                </form>
+            </div>
+        </details>
+    @endif
+
     <div class="card">
         @if ($activities->isEmpty())
             <div class="card-body text-center text-secondary py-5">
@@ -78,11 +113,14 @@
                                         {{ $activity->submissions_count }} / {{ $studentsCount }}
                                         <span class="text-secondary">&middot; {{ $activity->graded_count }} graded</span>
                                     @else
-                                        <span class="text-secondary">Nothing to hand in</span>
+                                        <span class="text-secondary">{{ $activity->submission_link ? 'Handed in through a link' : 'Nothing to hand in online' }} &middot; {{ $activity->graded_count }} graded</span>
                                     @endif
                                 </td>
                                 <td class="text-end text-nowrap">
-                                    <a href="{{ route('instructor.courses.activities.submissions', [$course, $activity]) }}" class="btn btn-sm btn-outline-accent" title="Grade"><i class="bi bi-check2-square"></i></a>
+                                    @if ($hasRoster && $canEdit)
+                                        <a href="{{ route('instructor.courses.activities.marks', [$course, $activity]) }}" class="btn btn-sm btn-accent" title="Enter marks for the class"><i class="bi bi-grid-3x3-gap me-1"></i>Marks</a>
+                                    @endif
+                                    <a href="{{ route('instructor.courses.activities.submissions', [$course, $activity]) }}" class="btn btn-sm btn-outline-accent" title="{{ $activity->requires_submission ? 'See handed-in work and grade it' : 'Grade' }}"><i class="bi bi-check2-square"></i></a>
                                     @if ($canEdit)
                                         <a href="{{ route('instructor.courses.activities.edit', [$course, $activity]) }}" class="btn btn-sm btn-outline-accent" aria-label="Edit {{ $activity->title }}"><i class="bi bi-pencil"></i></a>
                                         <form method="POST" action="{{ route('instructor.courses.activities.destroy', [$course, $activity]) }}" class="d-inline"

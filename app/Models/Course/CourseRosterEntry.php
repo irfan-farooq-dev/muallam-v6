@@ -3,6 +3,7 @@
 namespace App\Models\Course;
 
 use App\Models\User;
+use App\Services\Course\ActivityMarks;
 use Carbon\CarbonInterface;
 use Database\Factories\Course\CourseRosterEntryFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -25,6 +26,18 @@ class CourseRosterEntry extends Model
     public const ROLL_NUMBER_MAX = 30;
 
     public const NAME_MAX = 150;
+
+    /**
+     * Marks given to the row before the student joined become theirs, and the other way round.
+     */
+    protected static function booted(): void
+    {
+        static::saved(function (CourseRosterEntry $entry): void {
+            if ($entry->wasChanged('user_id') || ($entry->wasRecentlyCreated && $entry->user_id !== null)) {
+                app(ActivityMarks::class)->entryLinkChanged($entry, $entry->wasRecentlyCreated ? null : $entry->getOriginal('user_id'));
+            }
+        });
+    }
 
     /**
      * @return array<string, string>

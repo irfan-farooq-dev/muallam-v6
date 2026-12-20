@@ -14,7 +14,8 @@ use Illuminate\Validation\Rule;
 
 /**
  * Creating or editing an activity: any label (Assignment, Lab, Quiz, Viva...), instructions, marks, an optional
- * section, linked post (the instructor's own, not a draft) and attachment, and a due time in the instructor's time zone.
+ * section, linked post (the instructor's own, not a draft) and attachment, a due time in the instructor's time zone, and how
+ * students hand in: on the website, through an outside link (e.g. a Google Form), or not online.
  */
 class SaveActivityRequest extends FormRequest
 {
@@ -36,7 +37,8 @@ class SaveActivityRequest extends FormRequest
             'course_section_id' => $this->input('course_section_id') ?: null,
             'post_id' => $this->input('post_id') ?: null,
             'due_at' => $this->input('due_at') ?: null,
-            'requires_submission' => $this->boolean('requires_submission'),
+            'hand_in' => $this->input('hand_in', $this->boolean('requires_submission') ? 'online' : 'none'),
+            'submission_link' => trim((string) $this->input('submission_link')) ?: null,
             'allow_late' => $this->boolean('allow_late'),
             'is_published' => $this->boolean('is_published'),
             'remove_attachment' => $this->boolean('remove_attachment'),
@@ -62,7 +64,8 @@ class SaveActivityRequest extends FormRequest
             'attachment' => ['nullable', 'file', 'mimes:'.implode(',', config('muallam.course_material_types')), 'max:'.config('muallam.course_material_max_kilobytes')],
             'remove_attachment' => ['boolean'],
             'total_marks' => ['required', 'numeric', 'min:0.5', 'max:'.self::MARKS_MAX],
-            'requires_submission' => ['boolean'],
+            'hand_in' => ['required', Rule::in(['online', 'link', 'none'])],
+            'submission_link' => ['nullable', Rule::requiredIf($this->input('hand_in') === 'link'), 'url:http,https', 'max:500'],
             'due_at' => ['nullable', 'date', function (string $attribute, mixed $value, Closure $fail): void {
                 if ($this->dueAt() === null) {
                     $fail('Enter a valid date and time.');
@@ -84,6 +87,8 @@ class SaveActivityRequest extends FormRequest
             'post_id.exists' => "Choose one of your own posts (drafts can't be linked).",
             'course_section_id.exists' => 'Choose one of this course\'s sections.',
             'attachment.mimes' => 'Attach a PDF, Word, PowerPoint, Excel, CSV, text, ZIP or image file.',
+            'submission_link.required' => 'Paste the link students use to hand in, e.g. your Google Form.',
+            'submission_link.url' => 'Enter a full link starting with https://.',
         ];
     }
 
@@ -111,7 +116,9 @@ class SaveActivityRequest extends FormRequest
     public function activityAttributes(): array
     {
         return [
-            ...$this->safe()->only(['activity_type', 'title', 'instructions', 'course_section_id', 'post_id', 'total_marks', 'requires_submission', 'allow_late', 'is_published']),
+            ...$this->safe()->only(['activity_type', 'title', 'instructions', 'course_section_id', 'post_id', 'total_marks', 'allow_late', 'is_published']),
+            'requires_submission' => $this->validated('hand_in') === 'online',
+            'submission_link' => $this->validated('hand_in') === 'link' ? $this->validated('submission_link') : null,
             'due_at' => $this->dueAt(),
         ];
     }

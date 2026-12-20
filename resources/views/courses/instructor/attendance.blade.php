@@ -25,6 +25,24 @@
     @endunless
 
     @if ($hasRoster && $canEdit)
+        <details class="card mb-4" data-attendance-import @if ($errors->getBag('attendanceImport')->any()) open @endif>
+            <summary class="card-header"><span class="h6"><i class="bi bi-upload me-1"></i>Import attendance from a spreadsheet</span></summary>
+            <div class="card-body">
+                <form method="POST" action="{{ route('instructor.courses.attendance.import.read', $course) }}" enctype="multipart/form-data">
+                    @csrf
+                    <p class="small text-secondary">
+                        The university's sheet saved as CSV: <strong>Roll No.</strong>, Name, one column per class date (e.g. 08/09/2026) with
+                        P, A, L or NA, then No. of Presents and % (ignored; worked out again). You see what will be saved before anything changes.
+                        A date with no class on the schedule gets a new class.
+                    </p>
+                    <input type="file" name="file" accept=".csv,text/csv,text/plain" required aria-label="Attendance CSV file"
+                           @class(['form-control', 'is-invalid' => $errors->getBag('attendanceImport')->has('file')])>
+                    <div class="field-error">{{ $errors->getBag('attendanceImport')->first('file') }}</div>
+                    <button type="submit" class="btn btn-accent mt-3">Read the file</button>
+                </form>
+            </div>
+        </details>
+
         <div class="card mb-4" data-attendance-classes>
             <div class="card-header"><h3 class="card-title mb-0">Take attendance</h3></div>
             @if ($classes->isEmpty())

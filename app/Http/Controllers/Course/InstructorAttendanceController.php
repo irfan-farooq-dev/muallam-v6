@@ -7,6 +7,7 @@ use App\Enums\Course\ClassSessionStatus;
 use App\Http\Controllers\Controller;
 use App\Models\Course\Course;
 use App\Models\Course\CourseClassSession;
+use App\Services\Course\AttendanceImport;
 use App\Services\Course\CourseAttendance;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -22,7 +23,7 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
  */
 class InstructorAttendanceController extends Controller
 {
-    public function __construct(private CourseAttendance $attendance) {}
+    public function __construct(private CourseAttendance $attendance, private AttendanceImport $import) {}
 
     public function show(Course $course): View
     {
@@ -84,6 +85,59 @@ class InstructorAttendanceController extends Controller
         $classSession->attendances()->delete();
 
         return redirect()->route('instructor.courses.attendance', $course)->with('success', "Attendance for {$classSession->held_on->format('l j M')} cleared.");
+    }
+
+    /**
+     * Reads an attendance sheet (CSV) and shows what it would save.
+     */
+    public function readImport(Request $request, Course $course): RedirectResponse
+    {
+        Gate::authorize('update', $course);
+        abort_if($course->isSelfPaced(), 404);
+
+        $request->validateWithBag('attendanceImport', [
+            'file' => ['required', 'file', 'mimes:csv,txt', 'max:2048'],
+        ], ['file.mimes' => 'Upload a CSV file (in Excel: File > Save As > CSV).']);
+
+        $sheet = $this->import->read($course, $request->file('file')->getRealPath());
+
+        if ($sheet['errors'] !== []) {
+            return redirect()->route('instructor.courses.attendance', $course)->withErrors(['file' => $sheet['errors'][0]], 'attendanceImport');
+        }
+
+        $request->session()->put(self::importKey($course), $sheet);
+
+        return redirect()->route('instructor.courses.attendance.import', $course);
+    }
+
+    public function showImport(Request $request, Course $course): View|RedirectResponse
+    {
+        Gate::authorize('update', $course);
+        $sheet = $request->session()->get(self::importKey($course));
+
+        if ($sheet === null) {
+            return redirect()->route('instructor.courses.attendance', $course);
+        }
+
+        return view('courses.instructor.attendance-import', ['course' => $course, 'sheet' => $sheet]);
+    }
+
+    public function saveImport(Request $request, Course $course): RedirectResponse
+    {
+        Gate::authorize('update', $course);
+        $sheet = $request->session()->pull(self::importKey($course));
+        abort_if($sheet === null, 410, 'The import expired; upload the file again.');
+
+        $counts = $this->import->save($course, $sheet);
+
+        return redirect()->route('instructor.courses.attendance', $course)->with('success', "Attendance imported for {$counts['classes']} "
+            .str('class')->plural($counts['classes']).' ('.$counts['marks'].' marks)'
+            .($counts['created'] > 0 ? '; '.$counts['created'].' '.str('class')->plural($counts['created']).' added that were not on the schedule' : '').'.');
+    }
+
+    private static function importKey(Course $course): string
+    {
+        return 'attendance_import.'.$course->getKey();
     }
 
     public function export(Course $course): StreamedResponse

@@ -17,7 +17,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  */
 #[Fillable([
     'course_section_id', 'post_id', 'activity_type', 'title', 'instructions', 'total_marks',
-    'requires_submission', 'due_at', 'allow_late', 'is_published', 'sort_order',
+    'requires_submission', 'submission_link', 'due_at', 'allow_late', 'is_published', 'sort_order',
 ])]
 #[Hidden(['attachment_path'])]
 class CourseActivity extends Model

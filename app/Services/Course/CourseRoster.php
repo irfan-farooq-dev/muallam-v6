@@ -6,6 +6,7 @@ use App\Enums\Course\EnrollmentStatus;
 use App\Models\Course\Course;
 use App\Models\Course\CourseEnrollment;
 use App\Models\Course\CourseRosterEntry;
+use App\Support\CsvFile;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Collection;
@@ -30,12 +31,15 @@ class CourseRoster
             return;
         }
 
-        CourseRosterEntry::query()
+        $entry = CourseRosterEntry::query()
             ->where('course_id', $enrollment->course_id)
             ->where('email', $email)
             ->whereNull('user_id')
-            ->limit(1)
-            ->update(['user_id' => $enrollment->user_id]);
+            ->first();
+
+        if ($entry !== null && ! CourseRosterEntry::query()->where('course_id', $enrollment->course_id)->where('user_id', $enrollment->user_id)->exists()) {
+            $entry->forceFill(['user_id' => $enrollment->user_id])->save();
+        }
     }
 
     /**
@@ -105,7 +109,7 @@ class CourseRoster
     public function import(Course $course, UploadedFile $file): array
     {
         $result = ['added' => 0, 'updated' => 0, 'unchanged' => 0, 'errors' => []];
-        $rows = $this->readCsv($file);
+        $rows = CsvFile::read($file->getRealPath());
 
         if ($rows === []) {
             $result['errors'][] = 'The file is empty.';
@@ -223,38 +227,6 @@ class CourseRoster
                     ->update(['status' => EnrollmentStatus::Approved]);
             }
         });
-    }
-
-    /**
-     * @return list<list<string|null>>
-     */
-    private function readCsv(UploadedFile $file): array
-    {
-        $handle = fopen($file->getRealPath(), 'rb');
-
-        if ($handle === false) {
-            return [];
-        }
-
-        $firstLine = (string) fgets($handle);
-        rewind($handle);
-        // Excel in some regions saves with semicolons.
-        $delimiter = substr_count($firstLine, ';') > substr_count($firstLine, ',') ? ';' : (str_contains($firstLine, "\t") && ! str_contains($firstLine, ',') ? "\t" : ',');
-        $rows = [];
-
-        while (($row = fgetcsv($handle, null, $delimiter, '"', '')) !== false) {
-            if ($row === [null]) {
-                $rows[] = [];
-
-                continue;
-            }
-
-            $rows[] = array_map(fn ($cell): string => trim((string) preg_replace('/^\xEF\xBB\xBF/', '', (string) $cell)), $row);
-        }
-
-        fclose($handle);
-
-        return $rows;
     }
 
     /**

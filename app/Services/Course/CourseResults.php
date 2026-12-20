@@ -200,11 +200,14 @@ class CourseResults
             ->get()
             ->filter(fn (CourseActivity $activity): bool => in_array(mb_strtolower(trim($activity->activity_type)), $types, true))
             ->groupBy(fn (CourseActivity $activity): string => mb_strtolower(trim($activity->activity_type)));
+        // Marks belong to the roster row (also for students who never joined), or to the linked member.
+        $entryByUser = $entries->whereNotNull('user_id')->pluck('id', 'user_id');
         $submissions = ActivitySubmission::query()
             ->whereIn('course_activity_id', $activities->flatten()->pluck('id')->all())
-            ->whereIn('user_id', $entries->pluck('user_id')->filter()->all())
+            ->where(fn ($query) => $query->whereIn('course_roster_entry_id', $entries->modelKeys())->orWhereIn('user_id', $entryByUser->keys()->all()))
             ->get()
-            ->keyBy(fn (ActivitySubmission $submission): string => $submission->course_activity_id.':'.$submission->user_id);
+            ->sortBy(fn (ActivitySubmission $submission): int => $submission->course_roster_entry_id === null ? 0 : 1)
+            ->keyBy(fn (ActivitySubmission $submission): string => $submission->course_activity_id.':'.($submission->course_roster_entry_id ?? $entryByUser->get($submission->user_id)));
         [$quizzes, $quizScores] = $assessments->contains('kind', AssessmentKind::OnlineQuizzes)
             ? $this->quizScores($course, $entries)
             : [collect(), collect()];
@@ -220,7 +223,7 @@ class CourseResults
                 $parts[$part->id] = match ($part->kind) {
                     AssessmentKind::Exam => $this->examPart($part, $examMarks->get($part->id.':'.$entry->id)),
                     AssessmentKind::OnlineQuizzes => $this->quizPart($part, $quizzes, $quizScores, $entry->user_id),
-                    AssessmentKind::Activities => $this->activityPart($part, $activities->get(mb_strtolower((string) $part->activity_type), collect()), $submissions, $entry->user_id),
+                    AssessmentKind::Activities => $this->activityPart($part, $activities->get(mb_strtolower((string) $part->activity_type), collect()), $submissions, $entry->id),
                 };
             }
 
@@ -254,16 +257,16 @@ class CourseResults
 
     /**
      * @param  Collection<int, CourseActivity>  $activities
-     * @param  Collection<string, ActivitySubmission>  $submissions
+     * @param  Collection<string, ActivitySubmission>  $submissions  keyed "activity id:roster entry id"
      * @return array{score: float|null, detail: string, pending: int}
      */
-    private function activityPart(CourseAssessment $category, Collection $activities, Collection $submissions, ?int $userId): array
+    private function activityPart(CourseAssessment $category, Collection $activities, Collection $submissions, int $entryId): array
     {
         $items = [];
         $pending = 0;
 
         foreach ($activities as $activity) {
-            $submission = $userId === null ? null : $submissions->get($activity->id.':'.$userId);
+            $submission = $submissions->get($activity->id.':'.$entryId);
             $total = (float) $activity->total_marks;
 
             if ($total <= 0) {

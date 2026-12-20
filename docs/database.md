@@ -752,7 +752,8 @@ Indexes: unique `(course_assessment_id, course_roster_entry_id)`; `course_roster
 | attachment_path | varchar(500), null | private disk; hidden from JSON |
 | attachment_name | varchar(255), null | |
 | total_marks | decimal(6,2), default 10 | |
-| requires_submission | boolean, default true | |
+| requires_submission | boolean, default true | students hand in on the website |
+| submission_link | varchar(500), null | students hand in through this outside link (e.g. a Google Form) instead |
 | due_at | timestamp, null | UTC |
 | allow_late | boolean, default false | |
 | is_published | boolean, default false | students see published ones only |
@@ -767,7 +768,8 @@ Index: `(course_id, sort_order)`.
 |---|---|---|
 | id | bigint PK | |
 | course_activity_id | FK course_activities, cascade on delete | |
-| user_id | FK users, cascade on delete | the student |
+| user_id | FK users, null, cascade on delete | the student; empty for marks given to a roster row before the student joined |
+| course_roster_entry_id | FK course_roster_entries, null, cascade on delete | university classes: the student's roster row (marks for students without an account) |
 | submission_text | longtext, null | |
 | file_path | varchar(500), null | private disk; hidden from JSON |
 | original_name | varchar(255), null | |
@@ -780,7 +782,7 @@ Index: `(course_id, sort_order)`.
 | graded_by | FK users, null, null on delete | |
 | created_at, updated_at | timestamps | |
 
-Unique `(course_activity_id, user_id)`.
+Unique `(course_activity_id, user_id)`; unique `(course_activity_id, course_roster_entry_id)`.
 
 ## Laravel default tables
 

@@ -49,6 +49,16 @@
                         </div>
                     @endif
 
+                    @if ($activity->submission_link && ! $canManage)
+                        <div class="card mt-4" id="hand-in" data-hand-in-link>
+                            <div class="card-body">
+                                <h2 class="h5 mb-2">Your work</h2>
+                                <p class="small text-secondary">Hand in your work on the form your instructor set up; your marks appear here once they are entered.</p>
+                                <a href="{{ $activity->submission_link }}" target="_blank" rel="noopener noreferrer" class="btn btn-accent"><i class="bi bi-box-arrow-up-right me-1"></i>Open the hand-in form</a>
+                            </div>
+                        </div>
+                    @endif
+
                     @if ($activity->requires_submission && ! $canManage)
                         <div class="card mt-4" id="hand-in">
                             <div class="card-body">

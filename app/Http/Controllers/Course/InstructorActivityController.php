@@ -40,6 +40,8 @@ class InstructorActivityController extends Controller
                 'submissions as graded_count' => fn ($query) => $query->where('status', SubmissionStatus::Graded),
             ])->get(),
             'studentsCount' => $course->approvedStudentsCount(),
+            // University classes enter marks by roster row (grid, CSV import).
+            'hasRoster' => ! $course->isSelfPaced() && $course->rosterEntries()->exists(),
             'canEdit' => Gate::allows('update', $course),
         ]);
     }
@@ -63,13 +65,18 @@ class InstructorActivityController extends Controller
 
         $activity->save();
 
-        if ($activity->is_published) {
+        // An activity already held (due time passed) is being recorded afterwards: students aren't notified.
+        $notifies = $activity->is_published && ! $activity->isPastDue();
+
+        if ($notifies) {
             $this->notifier->activityPublished($activity);
         }
 
-        return redirect()->route('instructor.courses.activities.index', $course)->with('success', $activity->is_published
-            ? "“{$activity->title}” is published; your students were notified."
-            : "“{$activity->title}” saved. Students can't see it until you publish it.");
+        return redirect()->route('instructor.courses.activities.index', $course)->with('success', match (true) {
+            $notifies => "“{$activity->title}” is published; your students were notified.",
+            $activity->is_published => "“{$activity->title}” is added (its due time has passed, so students weren't notified).",
+            default => "“{$activity->title}” saved. Students can't see it until you publish it.",
+        });
     }
 
     public function edit(Course $course, CourseActivity $activity): View
@@ -95,7 +102,7 @@ class InstructorActivityController extends Controller
 
         $activity->save();
 
-        if ($activity->is_published && ! $wasPublished) {
+        if ($activity->is_published && ! $wasPublished && ! $activity->isPastDue()) {
             $this->notifier->activityPublished($activity);
         }
 

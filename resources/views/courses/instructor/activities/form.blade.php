@@ -11,7 +11,7 @@
 
     <form method="POST" enctype="multipart/form-data" novalidate
           action="{{ $activity->exists ? route('instructor.courses.activities.update', [$course, $activity]) : route('instructor.courses.activities.store', $course) }}"
-          x-data="{ type: @js(old('activity_type', $activity->activity_type)), requiresSubmission: @js((bool) old('requires_submission', $activity->requires_submission)), removeAttachment: false }">
+          x-data="{ type: @js(old('activity_type', $activity->activity_type)), handIn: @js(old('hand_in', $activity->submission_link ? 'link' : ($activity->requires_submission ? 'online' : 'none'))), removeAttachment: false }">
         @csrf
         @if ($activity->exists)
             @method('PUT')
@@ -103,13 +103,31 @@
                         <div class="field-error">{{ $errors->first('due_at') }}</div>
                     </div>
                     <div class="col-12">
-                        <div class="form-check form-switch">
-                            <input class="form-check-input" type="checkbox" role="switch" id="requires_submission" name="requires_submission" value="1" x-model="requiresSubmission">
-                            <label class="form-check-label" for="requires_submission">Students hand in work online (text or a file)</label>
+                        <div class="form-label fw-semibold">How students hand in</div>
+                        <div class="d-flex flex-column gap-1" role="radiogroup">
+                            <div class="form-check">
+                                <input class="form-check-input" type="radio" name="hand_in" id="hand_in_online" value="online" x-model="handIn">
+                                <label class="form-check-label" for="hand_in_online">On the website (text or a file)</label>
+                            </div>
+                            <div class="form-check">
+                                <input class="form-check-input" type="radio" name="hand_in" id="hand_in_link" value="link" x-model="handIn">
+                                <label class="form-check-label" for="hand_in_link">Through a link, e.g. a Google Form (no files stored here)</label>
+                            </div>
+                            <div class="form-check">
+                                <input class="form-check-input" type="radio" name="hand_in" id="hand_in_none" value="none" x-model="handIn">
+                                <label class="form-check-label" for="hand_in_none">Not online: in class, a viva or on paper</label>
+                            </div>
                         </div>
-                        <div class="option-help">Turn off for a viva or an in-class quiz you mark yourself; you can still give marks.</div>
+                        <div class="field-error">{{ $errors->first('hand_in') }}</div>
+                        <div class="mt-2" x-show="handIn === 'link'" x-cloak>
+                            <label for="submission_link" class="form-label small fw-semibold">Link</label>
+                            <input type="url" id="submission_link" name="submission_link" maxlength="500" value="{{ old('submission_link', $activity->submission_link) }}"
+                                   @class(['form-control', 'is-invalid' => $errors->has('submission_link')]) placeholder="https://forms.gle/...">
+                            <div class="field-error">{{ $errors->first('submission_link') }}</div>
+                        </div>
+                        <div class="option-help">You give marks the same way in every case, also from the marks grid or a CSV import. An activity whose due time has passed is added quietly, without notifying students.</div>
                     </div>
-                    <div class="col-12" x-show="requiresSubmission">
+                    <div class="col-12" x-show="handIn === 'online'">
                         <div class="form-check form-switch">
                             <input class="form-check-input" type="checkbox" role="switch" id="allow_late" name="allow_late" value="1" @checked(old('allow_late', $activity->allow_late))>
                             <label class="form-check-label" for="allow_late">Accept late work after the due time (marked as late)</label>
