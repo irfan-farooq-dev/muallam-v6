@@ -703,7 +703,7 @@ A roster student's mark for one class (Attendance tab). NA is not stored: it is 
 | id | bigint PK | |
 | course_class_session_id | FK course_class_sessions, cascade on delete | |
 | course_roster_entry_id | FK course_roster_entries, cascade on delete | |
-| status | varchar(20) | `AttendanceMark`: present, absent, late (late counts as present) |
+| status | varchar(20) | `AttendanceMark`: present, absent, leave (leave counts as absent) |
 | created_at, updated_at | timestamps | |
 
 Indexes: unique `(course_class_session_id, course_roster_entry_id)`; `course_roster_entry_id`.

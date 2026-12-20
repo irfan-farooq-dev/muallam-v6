@@ -259,8 +259,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
             Route::put('courses/{course}/roster/settings', 'updateSettings')->name('courses.roster.settings');
             Route::post('courses/{course}/roster/import', 'import')->name('courses.roster.import');
             Route::post('courses/{course}/roster', 'store')->name('courses.roster.store');
+            Route::post('courses/{course}/roster/match', 'match')->name('courses.roster.match');
             Route::put('courses/{course}/roster/{rosterEntry}', 'update')->name('courses.roster.update');
-            Route::post('courses/{course}/roster/{rosterEntry}/link', 'link')->name('courses.roster.link');
             Route::post('courses/{course}/roster/{rosterEntry}/drop', 'drop')->name('courses.roster.drop');
             Route::post('courses/{course}/roster/{rosterEntry}/restore', 'restore')->name('courses.roster.restore');
             Route::delete('courses/{course}/roster/{rosterEntry}', 'destroy')->name('courses.roster.destroy');

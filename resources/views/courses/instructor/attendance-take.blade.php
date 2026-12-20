@@ -40,7 +40,7 @@
                 <span class="small me-auto">
                     <span class="text-success fw-semibold" x-text="count('present')"></span> present ·
                     <span class="text-danger fw-semibold" x-text="count('absent')"></span> absent ·
-                    <span class="text-warning fw-semibold" x-text="count('late')"></span> late
+                    <span class="text-warning fw-semibold" x-text="count('leave')"></span> on leave
                 </span>
                 <button type="button" class="btn btn-sm btn-outline-success" @click="all('present')">All present</button>
                 <button type="button" class="btn btn-sm btn-outline-danger" @click="all('absent')">All absent</button>

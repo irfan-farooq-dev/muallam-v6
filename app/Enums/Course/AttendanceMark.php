@@ -9,7 +9,7 @@ enum AttendanceMark: string
 {
     case Present = 'present';
     case Absent = 'absent';
-    case Late = 'late';
+    case Leave = 'leave';
 
     /**
      * The letter on attendance sheets: P, A, L.
@@ -19,7 +19,7 @@ enum AttendanceMark: string
         return match ($this) {
             self::Present => 'P',
             self::Absent => 'A',
-            self::Late => 'L',
+            self::Leave => 'L',
         };
     }
 
@@ -28,16 +28,16 @@ enum AttendanceMark: string
         return match ($this) {
             self::Present => 'Present',
             self::Absent => 'Absent',
-            self::Late => 'Late',
+            self::Leave => 'Leave',
         };
     }
 
     /**
-     * Late students were in class: they count as present.
+     * Only present counts: a student on leave was not in class and counts as absent (as on the university portal).
      */
     public function countsAsPresent(): bool
     {
-        return $this !== self::Absent;
+        return $this === self::Present;
     }
 
     public function tone(): string
@@ -45,7 +45,7 @@ enum AttendanceMark: string
         return match ($this) {
             self::Present => 'success',
             self::Absent => 'danger',
-            self::Late => 'warning',
+            self::Leave => 'warning',
         };
     }
 }

@@ -13,7 +13,7 @@
     @php($conducted = $sheet['classes'])
 
     <p class="text-secondary mb-4">
-        Take attendance for each class from the roster: P (present), A (absent) or L (late, counts as present). Students
+        Take attendance for each class from the roster: P (present), A (absent) or L (leave, counts as absent). Students
         dropped from the class show NA from their drop date. A class counts as conducted once its attendance is taken;
         each student's % is their presents out of the conducted classes they were marked for.
     </p>

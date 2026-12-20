@@ -63,7 +63,7 @@
 
             @if ($canEdit)
                 <div class="card-body border-bottom bg-light" x-show="editing" x-cloak>
-                    <form method="POST" action="{{ route('instructor.courses.sections.update', [$course, $section]) }}" class="row g-2">
+                    <form method="POST" action="{{ route('instructor.courses.sections.update', [$course, $section]) }}" class="row g-2 align-items-start">
                         @csrf
                         @method('PUT')
                         <input type="hidden" name="form" value="section-{{ $section->id }}">
@@ -245,7 +245,7 @@
             <div class="card-body">
                 <h3 class="card-title mb-3">Add a section</h3>
                 @php($isThisForm = $failedForm === 'new-section')
-                <form method="POST" action="{{ route('instructor.courses.sections.store', $course) }}" class="row g-2">
+                <form method="POST" action="{{ route('instructor.courses.sections.store', $course) }}" class="row g-2 align-items-start">
                     @csrf
                     <input type="hidden" name="form" value="new-section">
                     <div class="col-md-5">

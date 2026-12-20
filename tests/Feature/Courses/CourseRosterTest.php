@@ -125,12 +125,19 @@ class CourseRosterTest extends TestCase
         $mehrab = User::factory()->create(['name' => 'Mehrab Shakeel', 'email' => 'mehrab@gmail.com']);
         CourseEnrollment::factory()->for($this->course)->for($ali)->approved()->create();
         CourseEnrollment::factory()->for($this->course)->for($mehrab)->approved()->create();
-        $entry = CourseRosterEntry::factory()->for($this->course)->create(['roll_number' => 'BITF23M007', 'email' => 'bitf23m007@pucit.edu.pk']);
+        $entry = CourseRosterEntry::factory()->for($this->course)->create(['roll_number' => 'BITF23M007', 'name' => 'ALI HAMZA', 'email' => 'bitf23m007@pucit.edu.pk']);
+        CourseRosterEntry::factory()->for($this->course)->create(['roll_number' => 'BITF23M009', 'name' => 'ZAINAB NOOR']);
 
-        $this->actingAs($instructor)->get(route('instructor.courses.roster', $this->course))->assertSee('In the course but not on the roster (2)');
+        // One box lists them, with the closest roster name picked; roster rows carry no Link buttons.
+        $this->actingAs($instructor)->get(route('instructor.courses.roster', $this->course))
+            ->assertSee('Joined but not matched (2)')
+            ->assertSee('<option value="'.$entry->id.'" selected>BITF23M007 · ALI HAMZA</option>', false)
+            ->assertDontSee('>Link<', false);
 
-        $this->actingAs($instructor)->post(route('instructor.courses.roster.link', [$this->course, $entry]), ['user_id' => $ali->id]);
+        $this->actingAs($instructor)->post(route('instructor.courses.roster.match', $this->course), ['user_id' => $ali->id, 'roster_entry_id' => $entry->id])
+            ->assertSessionHas('success', 'Ali Hamza is matched to BITF23M007.');
         $this->assertTrue($entry->fresh()->user->is($ali));
+        $this->actingAs($instructor)->post(route('instructor.courses.roster.match', $this->course), ['user_id' => $mehrab->id, 'roster_entry_id' => $entry->id])->assertNotFound();
 
         $this->actingAs($instructor)->post(route('instructor.courses.roster.store', $this->course), [
             'roll_number' => 'bitf23m008', 'name' => 'Mehrab Shakeel', 'email' => 'mehrab@gmail.com', 'user_id' => $mehrab->id,

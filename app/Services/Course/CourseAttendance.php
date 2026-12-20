@@ -16,8 +16,8 @@ use Illuminate\Support\Facades\DB;
  * Class attendance for university classes: marks per roster student (P, A, L; NA from the day a student was
  * dropped), the attendance sheet, and the CSV in the university's layout.
  *
- * A class counts as conducted once its attendance is taken. A student's % is their presents (late counts as
- * present) out of the conducted classes they were marked for, so NA classes and classes before they were on the
+ * A class counts as conducted once its attendance is taken. A student's % is their presents (leave counts as
+ * absent) out of the conducted classes they were marked for, so NA classes and classes before they were on the
  * roster don't count against them.
  */
 class CourseAttendance

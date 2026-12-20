@@ -126,26 +126,45 @@
 
     @if ($notOnRoster->isNotEmpty())
         <div class="card mb-4 border-warning" data-not-on-roster>
-            <div class="card-header"><h3 class="card-title mb-0">In the course but not on the roster ({{ $notOnRoster->count() }})</h3></div>
+            <div class="card-header">
+                <h3 class="card-title mb-0">Joined but not matched ({{ $notOnRoster->count() }})</h3>
+                <div class="small text-secondary mt-1">These members joined with an email that isn't on the roster. Tell us which roll number each one is, or add them if they aren't on the university list.</div>
+            </div>
             <ul class="list-group list-group-flush">
                 @foreach ($notOnRoster as $enrollment)
-                    <li class="list-group-item d-flex flex-wrap align-items-center gap-2">
-                        <span class="me-auto">{{ $enrollment->user->name }} <span class="small text-secondary">{{ $enrollment->user->email }}</span></span>
+                    <li class="list-group-item" data-unmatched="{{ $enrollment->user_id }}">
+                        <div class="fw-semibold">{{ $enrollment->user->name }} <span class="small text-secondary fw-normal">{{ $enrollment->user->email }}</span></div>
                         @if ($canEdit)
-                            <form method="POST" action="{{ route('instructor.courses.roster.store', $course) }}" class="d-flex flex-wrap gap-2">
-                                @csrf
-                                <input type="hidden" name="user_id" value="{{ $enrollment->user_id }}">
-                                <input type="hidden" name="name" value="{{ $enrollment->user->name }}">
-                                <input type="hidden" name="email" value="{{ $enrollment->user->email }}">
-                                <label class="visually-hidden" for="add-roll-{{ $enrollment->id }}">Roll number of {{ $enrollment->user->name }}</label>
-                                <input type="text" id="add-roll-{{ $enrollment->id }}" name="roll_number" class="form-control form-control-sm" style="width: 9rem" placeholder="Roll No" required>
-                                <button type="submit" class="btn btn-sm btn-outline-accent">Add to roster</button>
-                            </form>
+                            <div class="d-flex flex-wrap gap-3 mt-2">
+                                @if ($unmatchedEntries->isNotEmpty())
+                                    <form method="POST" action="{{ route('instructor.courses.roster.match', $course) }}" class="d-flex flex-wrap align-items-center gap-2">
+                                        @csrf
+                                        <input type="hidden" name="user_id" value="{{ $enrollment->user_id }}">
+                                        <label class="small" for="match-{{ $enrollment->id }}">This is</label>
+                                        <select id="match-{{ $enrollment->id }}" name="roster_entry_id" class="form-select form-select-sm" style="width: 18rem" required>
+                                            <option value="">Choose a roll number</option>
+                                            @foreach ($unmatchedEntries as $candidate)
+                                                <option value="{{ $candidate->id }}" @selected(($suggestions[$enrollment->user_id] ?? null) === $candidate->id)>{{ $candidate->roll_number }} · {{ $candidate->name }}</option>
+                                            @endforeach
+                                        </select>
+                                        <button type="submit" class="btn btn-sm btn-accent">Match</button>
+                                    </form>
+                                    <span class="small text-secondary align-self-center">or</span>
+                                @endif
+                                <form method="POST" action="{{ route('instructor.courses.roster.store', $course) }}" class="d-flex flex-wrap align-items-center gap-2">
+                                    @csrf
+                                    <input type="hidden" name="user_id" value="{{ $enrollment->user_id }}">
+                                    <input type="hidden" name="name" value="{{ $enrollment->user->name }}">
+                                    <input type="hidden" name="email" value="{{ $enrollment->user->email }}">
+                                    <label class="visually-hidden" for="add-roll-{{ $enrollment->id }}">Roll number of {{ $enrollment->user->name }}</label>
+                                    <input type="text" id="add-roll-{{ $enrollment->id }}" name="roll_number" class="form-control form-control-sm" style="width: 9rem" placeholder="Roll No" required>
+                                    <button type="submit" class="btn btn-sm btn-outline-accent">Add to roster</button>
+                                </form>
+                            </div>
                         @endif
                     </li>
                 @endforeach
             </ul>
-            <div class="card-body small text-secondary pt-2">Joined with another email? Use "Link" on their roster row below instead.</div>
         </div>
     @endif
 
@@ -197,11 +216,8 @@
                                     @endif
                                 </td>
                                 @if ($canEdit)
-                                    <td class="text-end text-nowrap" x-data="{ dropping: false, linking: false }">
+                                    <td class="text-end text-nowrap" x-data="{ dropping: false }">
                                         <a href="{{ route('instructor.courses.roster', [$course, 'edit' => $entry->id]) }}#entry-form" class="btn btn-sm btn-outline-secondary" aria-label="Edit {{ $entry->roll_number }}"><i class="bi bi-pencil"></i></a>
-                                        @if (! $entry->user && $notOnRoster->isNotEmpty())
-                                            <button type="button" class="btn btn-sm btn-outline-accent" @click="linking = !linking">Link</button>
-                                        @endif
                                         @if ($entry->isDropped())
                                             <form method="POST" action="{{ route('instructor.courses.roster.restore', [$course, $entry]) }}" class="d-inline">
                                                 @csrf
@@ -232,18 +248,6 @@
                                             <div class="text-end mt-1"><button type="submit" class="btn btn-sm btn-danger">Mark as dropped</button></div>
                                         </form>
 
-                                        @if (! $entry->user && $notOnRoster->isNotEmpty())
-                                            <form method="POST" action="{{ route('instructor.courses.roster.link', [$course, $entry]) }}" class="d-flex gap-2 justify-content-end mt-2" x-show="linking" x-cloak>
-                                                @csrf
-                                                <label class="visually-hidden" for="link-{{ $entry->id }}">Member</label>
-                                                <select id="link-{{ $entry->id }}" name="user_id" class="form-select form-select-sm" style="width: 16rem" required>
-                                                    @foreach ($notOnRoster as $enrollment)
-                                                        <option value="{{ $enrollment->user_id }}">{{ $enrollment->user->name }} ({{ $enrollment->user->email }})</option>
-                                                    @endforeach
-                                                </select>
-                                                <button type="submit" class="btn btn-sm btn-accent">Link</button>
-                                            </form>
-                                        @endif
                                     </td>
                                 @endif
                             </tr>

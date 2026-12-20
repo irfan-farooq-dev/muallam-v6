@@ -51,13 +51,16 @@ class InstructorScheduleController extends Controller
     {
         abort_if($course->isSelfPaced(), 404);
 
+        // The slots before the change, so a new room or end time reaches the classes made from them.
+        $previousSlots = $this->scheduler->slotDetails($course->timetableSlots()->get());
+
         DB::transaction(function () use ($request, $course): void {
             $course->forceFill(['academic_term_id' => $request->validated('academic_term_id')])->save();
             $course->timetableSlots()->delete();
             $course->timetableSlots()->createMany($request->validated('slots'));
         });
 
-        $counts = $this->scheduler->sync($course);
+        $counts = $this->scheduler->sync($course, $previousSlots);
 
         return redirect()->route('instructor.courses.schedule', $course)->with('success', 'Timetable saved. '.$this->describe($counts));
     }

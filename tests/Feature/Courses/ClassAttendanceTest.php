@@ -66,20 +66,20 @@ class ClassAttendanceTest extends TestCase
         $this->actingAs($instructor)->get(route('instructor.courses.attendance.take', [$this->course, $first]))
             ->assertOk()->assertSee('Attendance: Tuesday 13 October 2026');
         $this->actingAs($instructor)->put(route('instructor.courses.attendance.record', [$this->course, $first]), ['marks' => [
-            $this->fatima->id => 'present', $this->saad->id => 'absent', $this->ayesha->id => 'late',
+            $this->fatima->id => 'present', $this->saad->id => 'absent', $this->ayesha->id => 'leave',
         ]])->assertRedirect(route('instructor.courses.attendance', $this->course))
             ->assertSessionHas('success', 'Attendance saved for Tuesday 13 Oct: 3 students.');
 
         // Ayesha was dropped on the 14th: NA on the 15th, and a mark sent for her is ignored.
         $this->actingAs($instructor)->get(route('instructor.courses.attendance.take', [$this->course, $second]))->assertSee('NA');
         $this->actingAs($instructor)->put(route('instructor.courses.attendance.record', [$this->course, $second]), ['marks' => [
-            $this->fatima->id => 'late', $this->saad->id => 'present', $this->ayesha->id => 'present',
+            $this->fatima->id => 'leave', $this->saad->id => 'present', $this->ayesha->id => 'present',
         ]]);
         $this->assertSame(5, ClassAttendance::count());
 
         // Retaking replaces the marks.
         $this->actingAs($instructor)->put(route('instructor.courses.attendance.record', [$this->course, $second]), ['marks' => [
-            $this->fatima->id => 'late', $this->saad->id => 'absent',
+            $this->fatima->id => 'leave', $this->saad->id => 'absent',
         ]]);
         $this->assertSame(AttendanceMark::Absent, $second->attendances()->where('course_roster_entry_id', $this->saad->id)->sole()->status);
 
@@ -102,7 +102,7 @@ class ClassAttendanceTest extends TestCase
         ClassAttendance::factory()->for($first, 'classSession')->for($this->fatima, 'rosterEntry')->create(['status' => 'present']);
         ClassAttendance::factory()->for($first, 'classSession')->for($this->saad, 'rosterEntry')->create(['status' => 'absent']);
         ClassAttendance::factory()->for($first, 'classSession')->for($this->ayesha, 'rosterEntry')->create(['status' => 'present']);
-        ClassAttendance::factory()->for($second, 'classSession')->for($this->fatima, 'rosterEntry')->create(['status' => 'late']);
+        ClassAttendance::factory()->for($second, 'classSession')->for($this->fatima, 'rosterEntry')->create(['status' => 'leave']);
         ClassAttendance::factory()->for($second, 'classSession')->for($this->saad, 'rosterEntry')->create(['status' => 'present']);
 
         $response = $this->actingAs($this->course->instructor)->get(route('instructor.courses.attendance.export', $this->course));
@@ -126,7 +126,7 @@ class ClassAttendanceTest extends TestCase
             'Total Lectures|3',
             'Conducted Lectures|2',
             'Sr No|Roll No|Name|13/10/2026|15/10/2026|No. of Presents|%',
-            '1|BITF23M001|FATIMA MUSHARAF|P|L|2|100',
+            '1|BITF23M001|FATIMA MUSHARAF|P|L|1|50',
             "2|BITF23M003|'=SAAD ZUBAIR|A|P|1|50",
             '3|BITF23M005|PAKEEZA AYESHA|P|NA|1|100',
         ], $lines);
@@ -139,14 +139,14 @@ class ClassAttendanceTest extends TestCase
         $this->saad->forceFill(['user_id' => $student->id])->save();
         $first = $this->classOn('2026-10-13');
         $second = $this->classOn('2026-10-15');
-        ClassAttendance::factory()->for($first, 'classSession')->for($this->saad, 'rosterEntry')->create(['status' => 'absent']);
-        ClassAttendance::factory()->for($second, 'classSession')->for($this->saad, 'rosterEntry')->create(['status' => 'late']);
+        ClassAttendance::factory()->for($first, 'classSession')->for($this->saad, 'rosterEntry')->create(['status' => 'leave']);
+        ClassAttendance::factory()->for($second, 'classSession')->for($this->saad, 'rosterEntry')->create(['status' => 'present']);
         ClassAttendance::factory()->for($second, 'classSession')->for($this->fatima, 'rosterEntry')->create(['status' => 'present']);
 
         $this->actingAs($student)->get(route('classroom.schedule', $this->course))
-            ->assertOk()->assertSee('Your attendance')->assertSee('1 of 2 classes')->assertSee('50%')->assertSee('Late');
+            ->assertOk()->assertSee('Your attendance')->assertSee('1 of 2 classes')->assertSee('50%')->assertSee('Leave');
 
-        // Clearing a class takes it off the sheet.
+        // Leave counts as absent. Clearing a class takes it off the sheet.
         $this->actingAs($this->course->instructor)->delete(route('instructor.courses.attendance.clear', [$this->course, $first]));
         $this->actingAs($student)->get(route('classroom.schedule', $this->course))->assertSee('1 of 1 classes')->assertSee('100%');
     }

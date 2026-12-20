@@ -30,17 +30,21 @@ class InstructorRosterController extends Controller
         abort_if($course->isSelfPaced(), 404);
 
         $entries = $course->rosterEntries()->with('user:id,name,email')->get();
+        // Members in the course who are not on the roster (e.g. joined with another email).
+        $notOnRoster = $course->enrollments()
+            ->whereIn('status', [EnrollmentStatus::Approved, EnrollmentStatus::Pending])
+            ->whereNotIn('user_id', $entries->pluck('user_id')->filter()->all())
+            ->with('user:id,name,email')
+            ->get();
+        $unmatchedEntries = $entries->filter(fn (CourseRosterEntry $entry): bool => $entry->user_id === null && ! $entry->isDropped())->values();
 
         return view('courses.instructor.roster', [
             'course' => $course,
             'entries' => $entries,
             'editing' => $entries->firstWhere('id', $request->integer('edit')),
-            // Members in the course who are not on the roster (e.g. joined with another email).
-            'notOnRoster' => $course->enrollments()
-                ->whereIn('status', [EnrollmentStatus::Approved, EnrollmentStatus::Pending])
-                ->whereNotIn('user_id', $entries->pluck('user_id')->filter()->all())
-                ->with('user:id,name,email')
-                ->get(),
+            'notOnRoster' => $notOnRoster,
+            'unmatchedEntries' => $unmatchedEntries,
+            'suggestions' => $this->roster->suggestMatches($notOnRoster, $unmatchedEntries),
             'canEdit' => Gate::allows('update', $course),
         ]);
     }
@@ -108,22 +112,26 @@ class InstructorRosterController extends Controller
     }
 
     /**
-     * Links a row to a member who joined with a different email.
+     * Matches a member who joined with a different email to their roster row.
      */
-    public function link(Request $request, Course $course, CourseRosterEntry $rosterEntry): RedirectResponse
+    public function match(Request $request, Course $course): RedirectResponse
     {
         Gate::authorize('update', $course);
 
-        $validated = $request->validateWithBag('entry', ['user_id' => ['required', 'integer']]);
+        $validated = $request->validateWithBag('entry', [
+            'user_id' => ['required', 'integer'],
+            'roster_entry_id' => ['required', 'integer'],
+        ], ['roster_entry_id.required' => 'Choose the roll number.']);
+        $entry = $course->rosterEntries()->whereKey($validated['roster_entry_id'])->whereNull('user_id')->firstOrFail();
         $enrollment = $course->enrollments()
             ->where('user_id', $validated['user_id'])
             ->whereIn('status', [EnrollmentStatus::Approved, EnrollmentStatus::Pending])
             ->firstOrFail();
         abort_if($course->rosterEntries()->where('user_id', $enrollment->user_id)->exists(), 409, 'That member is already on the roster.');
 
-        $rosterEntry->forceFill(['user_id' => $enrollment->user_id])->save();
+        $entry->forceFill(['user_id' => $enrollment->user_id])->save();
 
-        return redirect()->route('instructor.courses.roster', $course)->with('success', "Linked {$rosterEntry->roll_number} to {$enrollment->user->name}.");
+        return redirect()->route('instructor.courses.roster', $course)->with('success', "{$enrollment->user->name} is matched to {$entry->roll_number}.");
     }
 
     public function drop(Request $request, Course $course, CourseRosterEntry $rosterEntry): RedirectResponse

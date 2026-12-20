@@ -124,6 +124,20 @@ class ClassScheduleTest extends TestCase
         $this->assertSame(['2026-09-10', '2026-09-17', '2026-09-24'], $thursdays->map(fn ($session) => $session->held_on->toDateString())->values()->all(), 'Past classes stay.');
     }
 
+    public function test_a_new_room_or_end_time_reaches_the_classes_unless_set_by_hand(): void
+    {
+        $this->saveTimetable([['weekday' => 2, 'starts_at' => '12:15', 'ends_at' => '14:15', 'room' => '1']]);
+        $byHand = $this->course->classSessions()->where('status', 'scheduled')->firstOrFail();
+        $byHand->update(['room' => 'Lab 3']);
+
+        $this->saveTimetable([['weekday' => 2, 'starts_at' => '12:15', 'ends_at' => '14:00', 'room' => 'Room 1']]);
+
+        $sessions = $this->course->classSessions()->get();
+        $this->assertSame(['Lab 3', 'Room 1'], $sessions->pluck('room')->unique()->sort()->values()->all());
+        $this->assertSame(1, $sessions->where('room', 'Lab 3')->count());
+        $this->assertSame(['14:00:00'], $sessions->pluck('ends_at')->unique()->values()->all());
+    }
+
     public function test_make_up_classes_and_lessons(): void
     {
         $this->saveTimetable();

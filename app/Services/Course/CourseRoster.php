@@ -8,6 +8,7 @@ use App\Models\Course\CourseEnrollment;
 use App\Models\Course\CourseRosterEntry;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -58,6 +59,40 @@ class CourseRoster
                 $linkedUserIds[] = $enrollment->user_id;
             }
         }
+    }
+
+    /**
+     * The roster row each unmatched member most likely is, by name (only fairly close matches; each row offered once).
+     *
+     * @param  Collection<int, CourseEnrollment>  $members
+     * @param  Collection<int, CourseRosterEntry>  $entries
+     * @return array<int, int> user id => roster entry id
+     */
+    public function suggestMatches(Collection $members, Collection $entries): array
+    {
+        $normalize = fn (string $name): string => trim((string) preg_replace('/[^A-Z ]+/', '', mb_strtoupper(preg_replace('/\s+/', ' ', $name))));
+        $pairs = [];
+
+        foreach ($members as $member) {
+            foreach ($entries as $entry) {
+                similar_text($normalize((string) $member->user?->name), $normalize($entry->name), $percent);
+
+                if ($percent >= 70) {
+                    $pairs[] = [$percent, $member->user_id, $entry->id];
+                }
+            }
+        }
+
+        usort($pairs, fn (array $a, array $b): int => $b[0] <=> $a[0]);
+        $suggestions = [];
+
+        foreach ($pairs as [, $userId, $entryId]) {
+            if (! isset($suggestions[$userId]) && ! in_array($entryId, $suggestions, true)) {
+                $suggestions[$userId] = $entryId;
+            }
+        }
+
+        return $suggestions;
     }
 
     /**

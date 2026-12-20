@@ -6,6 +6,7 @@ use App\Enums\Course\ClassSessionStatus;
 use App\Models\Course\AcademicTerm;
 use App\Models\Course\Course;
 use App\Models\Course\CourseClassSession;
+use App\Models\Course\CourseTimetableSlot;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -19,21 +20,24 @@ use Illuminate\Support\Facades\DB;
  * - when an event is added or removed later, those classes are cancelled or restored;
  * - timetable classes that no longer fit (a slot removed, the term shortened) are deleted if they are still to
  *   come; past ones stay;
- * - make-up classes, classes the instructor moved and classes they called off themselves are left alone.
+ * - make-up classes, classes the instructor moved and classes they called off themselves are left alone;
+ * - when a slot's room or end time changes, its classes (past ones too) follow, unless the instructor set that
+ *   class's room or end time by hand.
  */
 class ClassScheduler
 {
     /**
+     * @param  array<string, array{room: string|null, ends_at: string}>  $previousSlots  slotDetails() from before the timetable changed
      * @return array{created: int, cancelled: int, restored: int, removed: int}
      */
-    public function sync(Course $course): array
+    public function sync(Course $course, array $previousSlots = []): array
     {
         $course->load(['academicTerm.events', 'timetableSlots']);
         $counts = ['created' => 0, 'cancelled' => 0, 'restored' => 0, 'removed' => 0];
         $wanted = $this->timetableTimes($course);
         $blockedDays = $course->academicTerm?->blockedDays() ?? [];
 
-        DB::transaction(function () use ($course, $wanted, $blockedDays, &$counts): void {
+        DB::transaction(function () use ($course, $wanted, $blockedDays, $previousSlots, &$counts): void {
             $existing = $course->classSessions()->whereNotNull('timetable_at')->get()
                 ->keyBy(fn (CourseClassSession $session): string => $session->timetable_at->format('Y-m-d H:i'));
 
@@ -56,6 +60,8 @@ class ClassScheduler
                     continue;
                 }
 
+                $this->followSlotChanges($session, $slot, $previousSlots[self::slotKey($slot['at'])] ?? null);
+
                 if ($blockedBy !== null && ! $session->isCancelled()) {
                     $this->applyBlock($session, $blockedBy);
                     $session->save();
@@ -77,6 +83,49 @@ class ClassScheduler
         });
 
         return $counts;
+    }
+
+    /**
+     * Each slot's room and end time, keyed by weekday and start ("2 12:15").
+     *
+     * @param  Collection<int, CourseTimetableSlot>  $slots
+     * @return array<string, array{room: string|null, ends_at: string}>
+     */
+    public function slotDetails(Collection $slots): array
+    {
+        return $slots->mapWithKeys(fn (CourseTimetableSlot $slot): array => [
+            $slot->weekday.' '.substr((string) $slot->starts_at, 0, 5) => ['room' => $slot->room, 'ends_at' => (string) $slot->ends_at],
+        ])->all();
+    }
+
+    private static function slotKey(CarbonImmutable $at): string
+    {
+        return $at->dayOfWeekIso.' '.$at->format('H:i');
+    }
+
+    /**
+     * A class still showing the slot's old room or end time takes the new one; one changed by hand keeps its own.
+     *
+     * @param  array{at: CarbonImmutable, starts_at: string, ends_at: string, room: string|null}  $slot
+     * @param  array{room: string|null, ends_at: string}|null  $previous
+     */
+    private function followSlotChanges(CourseClassSession $session, array $slot, ?array $previous): void
+    {
+        if ($previous === null) {
+            return;
+        }
+
+        if ($session->room === $previous['room'] && $slot['room'] !== $previous['room']) {
+            $session->room = $slot['room'];
+        }
+
+        if ((string) $session->ends_at === $previous['ends_at'] && $slot['ends_at'] !== $previous['ends_at']) {
+            $session->ends_at = $slot['ends_at'];
+        }
+
+        if ($session->isDirty()) {
+            $session->save();
+        }
     }
 
     /**
