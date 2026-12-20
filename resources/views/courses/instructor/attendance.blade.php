@@ -96,14 +96,14 @@
                             <th scope="col" class="text-center">%</th>
                         </tr>
                     </thead>
-                    <tbody>
+                    <tbody data-sheet-tooltips>
                         @foreach ($sheet['rows'] as $row)
                             @php($dropped = $row['entry']->isDropped())
-                            <tr @class(['text-secondary' => $dropped, \App\Services\Course\CourseAttendance::absencesLevel($row)])
-                                title="{{ $row['entry']->name }} · {{ $row['entry']->roll_number }}" data-sheet-row="{{ $row['entry']->roll_number }}">
-                                <td>{{ $loop->iteration }}</td>
-                                <td class="font-monospace">{{ $row['entry']->roll_number }}</td>
-                                <td>
+                            @php($student = $row['entry']->name.' · '.$row['entry']->roll_number)
+                            <tr @class(['text-secondary' => $dropped, \App\Services\Course\CourseAttendance::absencesLevel($row)]) data-sheet-row="{{ $row['entry']->roll_number }}">
+                                <td title="{{ $student }}">{{ $loop->iteration }}</td>
+                                <td class="font-monospace" title="{{ $student }}">{{ $row['entry']->roll_number }}</td>
+                                <td title="{{ $student }}">
                                     {{ $row['entry']->name }}
                                     @if ($dropped)
                                         <span class="badge bg-label-secondary ms-1">Dropped</span>
@@ -112,11 +112,11 @@
                                 @foreach ($conducted as $class)
                                     @php($mark = $row['marks'][$class->id] ?? null)
                                     <td @class(['text-center', 'text-'.($mark?->tone() ?? 'secondary')])
-                                        title="{{ $row['entry']->name }} · {{ $row['entry']->roll_number }} · {{ $class->held_on->format('D j M') }}{{ $mark ? ': '.$mark->label() : '' }}">{{ $mark?->code() ?? '–' }}</td>
+                                        title="{{ $student }} · {{ $class->held_on->format('D j M') }}{{ $mark ? ': '.$mark->label() : '' }}">{{ $mark?->code() ?? '–' }}</td>
                                 @endforeach
-                                <td class="text-center">{{ $dropped ? '–' : $row['presents'] }}</td>
-                                <td class="text-center" data-absences>{{ $dropped ? '–' : $row['absences'] }}</td>
-                                <td @class(['text-center fw-semibold', 'text-danger' => $row['percent'] !== null && $row['percent'] < 75])>
+                                <td class="text-center" title="{{ $student }}">{{ $dropped ? '–' : $row['presents'] }}</td>
+                                <td class="text-center" title="{{ $student }}" data-absences>{{ $dropped ? '–' : $row['absences'] }}</td>
+                                <td @class(['text-center fw-semibold', 'text-danger' => $row['percent'] !== null && $row['percent'] < 75]) title="{{ $student }}">
                                     {{ $row['percent'] === null ? '–' : \App\Services\Course\CourseAttendance::percentLabel($row['percent']) }}
                                 </td>
                             </tr>
@@ -132,3 +132,10 @@
         @endif
     </div>
 @endsection
+
+@push('scripts')
+    <script>
+        // One tooltip handler for the whole sheet: each cell names the student (and the class date and mark).
+        document.querySelectorAll('[data-sheet-tooltips]').forEach((sheet) => new bootstrap.Tooltip(sheet, { selector: 'td[title]', container: 'body' }));
+    </script>
+@endpush

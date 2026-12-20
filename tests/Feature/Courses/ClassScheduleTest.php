@@ -129,8 +129,12 @@ class ClassScheduleTest extends TestCase
         $this->saveTimetable([['weekday' => 2, 'starts_at' => '12:15', 'ends_at' => '14:15', 'room' => '1']]);
         $byHand = $this->course->classSessions()->where('status', 'scheduled')->firstOrFail();
         $byHand->update(['room' => 'Lab 3']);
+        // A class added from an attendance import on that slot's day and time follows it too.
+        $imported = $this->course->classSessions()->create(['held_on' => '2026-08-25', 'starts_at' => '12:15:00', 'ends_at' => '14:15:00', 'room' => '1']);
 
         $this->saveTimetable([['weekday' => 2, 'starts_at' => '12:15', 'ends_at' => '14:00', 'room' => 'Room 1']]);
+
+        $this->assertSame(['Room 1', '14:00:00'], [$imported->fresh()->room, (string) $imported->fresh()->ends_at]);
 
         $sessions = $this->course->classSessions()->get();
         $this->assertSame(['Lab 3', 'Room 1'], $sessions->pluck('room')->unique()->sort()->values()->all());

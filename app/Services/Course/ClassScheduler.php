@@ -72,6 +72,8 @@ class ClassScheduler
                 }
             }
 
+            $this->followSlotChangesOffTimetable($course, $previousSlots);
+
             $today = CarbonImmutable::today();
 
             foreach ($existing as $session) {
@@ -104,9 +106,32 @@ class ClassScheduler
     }
 
     /**
+     * Classes not made from the timetable (make-up classes, ones added by an attendance import) on a slot's weekday
+     * and start time follow that slot's new room and end time too.
+     *
+     * @param  array<string, array{room: string|null, ends_at: string}>  $previousSlots
+     */
+    private function followSlotChangesOffTimetable(Course $course, array $previousSlots): void
+    {
+        if ($previousSlots === []) {
+            return;
+        }
+
+        $slots = $this->slotDetails($course->timetableSlots);
+
+        foreach ($course->classSessions()->whereNull('timetable_at')->get() as $session) {
+            $key = $session->held_on->dayOfWeekIso.' '.substr((string) $session->starts_at, 0, 5);
+
+            if (isset($slots[$key])) {
+                $this->followSlotChanges($session, ['room' => $slots[$key]['room'], 'ends_at' => $slots[$key]['ends_at']], $previousSlots[$key] ?? null);
+            }
+        }
+    }
+
+    /**
      * A class still showing the slot's old room or end time takes the new one; one changed by hand keeps its own.
      *
-     * @param  array{at: CarbonImmutable, starts_at: string, ends_at: string, room: string|null}  $slot
+     * @param  array{room: string|null, ends_at: string}  $slot
      * @param  array{room: string|null, ends_at: string}|null  $previous
      */
     private function followSlotChanges(CourseClassSession $session, array $slot, ?array $previous): void

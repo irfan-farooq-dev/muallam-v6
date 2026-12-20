@@ -25,9 +25,9 @@ class CourseAttendance
     /**
      * Absences at which a student's row on the sheet is highlighted: lightly from WARNING, darker from HIGH.
      */
-    public const ABSENCES_WARNING = 6;
+    public const ABSENCES_WARNING = 7;
 
-    public const ABSENCES_HIGH = 8;
+    public const ABSENCES_HIGH = 9;
 
     /**
      * @return array{
