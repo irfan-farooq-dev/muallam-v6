@@ -598,6 +598,39 @@ a:hover {
     text-transform: uppercase;
 }
 
+/*
+ * Attendance sheet: striped rows, and students with many absences highlighted (see CourseAttendance).
+ * Overlays of the danger colour, so they work on the light and the dark theme.
+ */
+.attendance-sheet {
+    --bs-table-striped-bg: rgba(var(--bs-emphasis-color-rgb), 0.04);
+    --bs-table-hover-bg: rgba(var(--bs-emphasis-color-rgb), 0.07);
+}
+
+.attendance-sheet tr.absences-warning > * {
+    --bs-table-bg-state: rgba(var(--bs-danger-rgb), 0.12);
+}
+
+.attendance-sheet tr.absences-high > * {
+    --bs-table-bg-state: rgba(var(--bs-danger-rgb), 0.26);
+}
+
+.attendance-key {
+    display: inline-block;
+    width: 0.85rem;
+    height: 0.85rem;
+    border-radius: 0.2rem;
+    vertical-align: -0.1rem;
+}
+
+.attendance-key.absences-warning {
+    background-color: rgba(var(--bs-danger-rgb), 0.12);
+}
+
+.attendance-key.absences-high {
+    background-color: rgba(var(--bs-danger-rgb), 0.26);
+}
+
 .member-area .form-control,
 .member-area .form-select {
     border-color: #d9dee3;

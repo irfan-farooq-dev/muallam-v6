@@ -96,6 +96,22 @@ class ClassAttendanceTest extends TestCase
         $this->actingAs(User::factory()->create())->get(route('instructor.courses.attendance', $this->course))->assertForbidden();
     }
 
+    public function test_rows_with_many_absences_are_highlighted(): void
+    {
+        foreach (range(1, 8) as $day) {
+            $class = $this->classOn(sprintf('2026-10-%02d', $day));
+            ClassAttendance::factory()->for($class, 'classSession')->for($this->fatima, 'rosterEntry')->create(['status' => 'absent']);
+            ClassAttendance::factory()->for($class, 'classSession')->for($this->saad, 'rosterEntry')->create(['status' => $day <= 6 ? 'leave' : 'present']);
+        }
+
+        $this->actingAs($this->course->instructor)->get(route('instructor.courses.attendance', $this->course))
+            ->assertOk()
+            ->assertSee('class="absences-high"', false)
+            ->assertSeeInOrder(['class="absences-warning"', 'title="=SAAD ZUBAIR · BITF23M003"'], false)
+            ->assertSee('title="FATIMA MUSHARAF · BITF23M001 · Thu 1 Oct: Absent"', false)
+            ->assertSee('8 or more absences');
+    }
+
     public function test_the_csv_follows_the_university_layout(): void
     {
         $first = $this->classOn('2026-10-13');

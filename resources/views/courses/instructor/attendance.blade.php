@@ -82,7 +82,7 @@
             <div class="card-body text-secondary">No students on the roster yet.</div>
         @else
             <div class="table-responsive">
-                <table class="table table-sm table-bordered align-middle mb-0 small text-nowrap">
+                <table class="table table-sm table-bordered table-striped table-hover attendance-sheet align-middle mb-0 small text-nowrap">
                     <thead>
                         <tr>
                             <th scope="col">Sr.</th>
@@ -99,7 +99,8 @@
                     <tbody>
                         @foreach ($sheet['rows'] as $row)
                             @php($dropped = $row['entry']->isDropped())
-                            <tr @class(['text-secondary' => $dropped]) data-sheet-row="{{ $row['entry']->roll_number }}">
+                            <tr @class(['text-secondary' => $dropped, \App\Services\Course\CourseAttendance::absencesLevel($row)])
+                                title="{{ $row['entry']->name }} · {{ $row['entry']->roll_number }}" data-sheet-row="{{ $row['entry']->roll_number }}">
                                 <td>{{ $loop->iteration }}</td>
                                 <td class="font-monospace">{{ $row['entry']->roll_number }}</td>
                                 <td>
@@ -110,7 +111,8 @@
                                 </td>
                                 @foreach ($conducted as $class)
                                     @php($mark = $row['marks'][$class->id] ?? null)
-                                    <td @class(['text-center', 'text-'.($mark?->tone() ?? 'secondary')])>{{ $mark?->code() ?? '–' }}</td>
+                                    <td @class(['text-center', 'text-'.($mark?->tone() ?? 'secondary')])
+                                        title="{{ $row['entry']->name }} · {{ $row['entry']->roll_number }} · {{ $class->held_on->format('D j M') }}{{ $mark ? ': '.$mark->label() : '' }}">{{ $mark?->code() ?? '–' }}</td>
                                 @endforeach
                                 <td class="text-center">{{ $dropped ? '–' : $row['presents'] }}</td>
                                 <td class="text-center" data-absences>{{ $dropped ? '–' : $row['absences'] }}</td>
@@ -122,7 +124,11 @@
                     </tbody>
                 </table>
             </div>
-            <div class="card-body small text-secondary pt-2">Below 75% is shown in red.</div>
+            <div class="card-body small text-secondary pt-2 d-flex flex-wrap gap-3">
+                <span>Below 75% is shown in red.</span>
+                <span><span class="attendance-key absences-warning me-1"></span>{{ \App\Services\Course\CourseAttendance::ABSENCES_WARNING }}–{{ \App\Services\Course\CourseAttendance::ABSENCES_HIGH - 1 }} absences</span>
+                <span><span class="attendance-key absences-high me-1"></span>{{ \App\Services\Course\CourseAttendance::ABSENCES_HIGH }} or more absences</span>
+            </div>
         @endif
     </div>
 @endsection

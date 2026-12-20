@@ -23,6 +23,13 @@ use Illuminate\Support\Facades\DB;
 class CourseAttendance
 {
     /**
+     * Absences at which a student's row on the sheet is highlighted: lightly from WARNING, darker from HIGH.
+     */
+    public const ABSENCES_WARNING = 6;
+
+    public const ABSENCES_HIGH = 8;
+
+    /**
      * @return array{
      *     classes: Collection<int, CourseClassSession>,
      *     planned: int,
@@ -149,6 +156,21 @@ class CourseAttendance
         }
 
         return array_map(fn (array $row): array => array_map(self::safeCell(...), $row), $rows);
+    }
+
+    /**
+     * The highlight class of a row on the sheet: "absences-high", "absences-warning" or null.
+     *
+     * @param  array{entry: CourseRosterEntry, absences: int}  $row
+     */
+    public static function absencesLevel(array $row): ?string
+    {
+        return match (true) {
+            $row['entry']->isDropped() => null,
+            $row['absences'] >= self::ABSENCES_HIGH => 'absences-high',
+            $row['absences'] >= self::ABSENCES_WARNING => 'absences-warning',
+            default => null,
+        };
     }
 
     public static function markCode(?AttendanceMark $mark): string
