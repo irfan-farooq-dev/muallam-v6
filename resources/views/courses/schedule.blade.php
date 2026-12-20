@@ -79,7 +79,7 @@
                 </div>
             @endif
 
-            @if ($myAttendance && $myAttendance['classes']->isNotEmpty())
+            @if ($myAttendance && $myAttendance['classes']->isNotEmpty() && ! $myAttendance['row']['entry']->isDropped())
                 @php($myRow = $myAttendance['row'])
                 <details class="card mt-3" data-my-attendance>
                     <summary class="card-header d-flex flex-wrap align-items-center gap-2">
@@ -98,8 +98,6 @@
                                 <span class="me-auto">{{ $class->held_on->format('D j M Y') }}</span>
                                 @if ($mark instanceof \App\Enums\Course\AttendanceMark)
                                     <span class="badge bg-label-{{ $mark->tone() }}">{{ $mark->label() }}</span>
-                                @elseif ($mark)
-                                    <span class="badge bg-label-secondary">NA</span>
                                 @else
                                     <span class="text-secondary">Not marked</span>
                                 @endif

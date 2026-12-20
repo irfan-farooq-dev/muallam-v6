@@ -13,9 +13,9 @@
     @php($conducted = $sheet['classes'])
 
     <p class="text-secondary mb-4">
-        Take attendance for each class from the roster: P (present), A (absent) or L (leave, counts as absent). Students
-        dropped from the class show NA from their drop date. A class counts as conducted once its attendance is taken;
-        each student's % is their presents out of the conducted classes they were marked for.
+        Take attendance for each class from the roster: P (present), A (absent) or L (leave, counts as absent). Dropped
+        students need no attendance and show dashes. A class counts as conducted once its attendance is taken; each
+        student's % is their presents out of the conducted classes they were marked for.
     </p>
 
     @unless ($hasRoster)
@@ -33,7 +33,7 @@
                     <p class="small text-secondary">
                         The university's sheet saved as CSV: <strong>Roll No.</strong>, Name, one column per class date (e.g. 08/09/2026) with
                         P, A, L or NA, then No. of Presents and % (ignored; worked out again). You see what will be saved before anything changes.
-                        A date with no class on the schedule gets a new class.
+                        A date with no class on the schedule gets a new class. A student with NA on 2 or more dates is marked as dropped.
                     </p>
                     <input type="file" name="file" accept=".csv,text/csv,text/plain" required aria-label="Attendance CSV file"
                            @class(['form-control', 'is-invalid' => $errors->getBag('attendanceImport')->has('file')])>
@@ -92,22 +92,28 @@
                                 <th scope="col" class="text-center" title="{{ $class->held_on->format('l j F Y') }}">{{ $class->held_on->format('d/m') }}</th>
                             @endforeach
                             <th scope="col" class="text-center">Presents</th>
+                            <th scope="col" class="text-center">Absences</th>
                             <th scope="col" class="text-center">%</th>
                         </tr>
                     </thead>
                     <tbody>
                         @foreach ($sheet['rows'] as $row)
-                            <tr @class(['text-secondary' => $row['entry']->isDropped()]) data-sheet-row="{{ $row['entry']->roll_number }}">
+                            @php($dropped = $row['entry']->isDropped())
+                            <tr @class(['text-secondary' => $dropped]) data-sheet-row="{{ $row['entry']->roll_number }}">
                                 <td>{{ $loop->iteration }}</td>
                                 <td class="font-monospace">{{ $row['entry']->roll_number }}</td>
-                                <td>{{ $row['entry']->name }}</td>
+                                <td>
+                                    {{ $row['entry']->name }}
+                                    @if ($dropped)
+                                        <span class="badge bg-label-secondary ms-1">Dropped</span>
+                                    @endif
+                                </td>
                                 @foreach ($conducted as $class)
                                     @php($mark = $row['marks'][$class->id] ?? null)
-                                    <td @class(['text-center', 'text-'.($mark instanceof \App\Enums\Course\AttendanceMark ? $mark->tone() : 'secondary')])>
-                                        {{ \App\Services\Course\CourseAttendance::markCode($mark) ?: '–' }}
-                                    </td>
+                                    <td @class(['text-center', 'text-'.($mark?->tone() ?? 'secondary')])>{{ $mark?->code() ?? '–' }}</td>
                                 @endforeach
-                                <td class="text-center">{{ $row['presents'] }}</td>
+                                <td class="text-center">{{ $dropped ? '–' : $row['presents'] }}</td>
+                                <td class="text-center" data-absences>{{ $dropped ? '–' : $row['absences'] }}</td>
                                 <td @class(['text-center fw-semibold', 'text-danger' => $row['percent'] !== null && $row['percent'] < 75])>
                                     {{ $row['percent'] === null ? '–' : \App\Services\Course\CourseAttendance::percentLabel($row['percent']) }}
                                 </td>

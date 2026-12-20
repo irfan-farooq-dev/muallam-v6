@@ -12,7 +12,7 @@
     @php
         $marks = collect($marks)->map(fn ($mark) => $mark instanceof \App\Enums\Course\AttendanceMark ? $mark->value : $mark)->all();
         $isNew = $marks === [];
-        $active = $entries->reject(fn ($entry) => $entry->isDroppedBy($classSession->held_on));
+        $active = $entries->reject(fn ($entry) => $entry->isDropped());
         $initial = $active->mapWithKeys(fn ($entry) => [$entry->id => old('marks.'.$entry->id, $marks[$entry->id] ?? ($isNew ? 'present' : ''))])->all();
     @endphp
 
@@ -57,13 +57,13 @@
                     </thead>
                     <tbody>
                         @foreach ($entries as $entry)
-                            <tr data-take-row="{{ $entry->roll_number }}">
+                            <tr @class(['text-secondary' => $entry->isDropped()]) data-take-row="{{ $entry->roll_number }}">
                                 <td>{{ $loop->iteration }}</td>
                                 <td class="font-monospace small">{{ $entry->roll_number }}</td>
                                 <td>{{ $entry->name }}</td>
                                 <td class="text-end text-nowrap">
-                                    @if ($entry->isDroppedBy($classSession->held_on))
-                                        <span class="badge bg-label-secondary" title="Dropped {{ $entry->dropped_on->format('j M Y') }}">NA</span>
+                                    @if ($entry->isDropped())
+                                        <span class="badge bg-label-secondary" title="Dropped {{ $entry->dropped_on->format('j M Y') }}">Dropped</span>
                                     @else
                                         <div class="btn-group btn-group-sm" role="radiogroup" aria-label="Attendance of {{ $entry->name }}">
                                             @foreach (\App\Enums\Course\AttendanceMark::cases() as $mark)

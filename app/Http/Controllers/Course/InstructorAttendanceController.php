@@ -132,7 +132,8 @@ class InstructorAttendanceController extends Controller
 
         return redirect()->route('instructor.courses.attendance', $course)->with('success', "Attendance imported for {$counts['classes']} "
             .str('class')->plural($counts['classes']).' ('.$counts['marks'].' marks)'
-            .($counts['created'] > 0 ? '; '.$counts['created'].' '.str('class')->plural($counts['created']).' added that were not on the schedule' : '').'.');
+            .($counts['created'] > 0 ? '; '.$counts['created'].' '.str('class')->plural($counts['created']).' added that were not on the schedule' : '')
+            .($counts['dropped'] > 0 ? '; '.$counts['dropped'].' '.str('student')->plural($counts['dropped']).' marked as dropped' : '').'.');
     }
 
     private static function importKey(Course $course): string

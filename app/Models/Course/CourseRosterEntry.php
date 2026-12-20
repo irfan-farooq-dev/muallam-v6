@@ -4,7 +4,6 @@ namespace App\Models\Course;
 
 use App\Models\User;
 use App\Services\Course\ActivityMarks;
-use Carbon\CarbonInterface;
 use Database\Factories\Course\CourseRosterEntryFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -15,7 +14,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 /**
  * A student on a university class's roster (from the university's list): roll number, name and email. Students
  * are on it before they sign up; when a member with that email joins the course, the row is linked to them.
- * Dropped students keep their row (attendance shows NA from the drop date).
+ * Dropped students keep their row; they need no attendance (their row on the sheet shows dashes).
  */
 #[Fillable(['roll_number', 'name', 'email'])]
 class CourseRosterEntry extends Model
@@ -71,14 +70,6 @@ class CourseRosterEntry extends Model
     public function attendances(): HasMany
     {
         return $this->hasMany(ClassAttendance::class);
-    }
-
-    /**
-     * NA on the attendance sheet: dropped on or before that day.
-     */
-    public function isDroppedBy(CarbonInterface $day): bool
-    {
-        return $this->dropped_on !== null && $this->dropped_on->lte($day);
     }
 
     public function isDropped(): bool

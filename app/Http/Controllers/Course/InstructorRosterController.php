@@ -146,7 +146,8 @@ class InstructorRosterController extends Controller
 
         $this->roster->drop($rosterEntry, CarbonImmutable::parse($validated['dropped_on']), Str::squish((string) ($validated['drop_reason'] ?? '')) ?: null, $request->boolean('remove_from_classroom'));
 
-        return redirect()->route('instructor.courses.roster', $course)->with('success', "{$rosterEntry->name} is marked as dropped.");
+        return redirect()->route('instructor.courses.roster', $course)->withFragment(self::rowAnchor($rosterEntry))
+            ->with('success', "{$rosterEntry->name} is marked as dropped.");
     }
 
     public function restore(Course $course, CourseRosterEntry $rosterEntry): RedirectResponse
@@ -155,7 +156,8 @@ class InstructorRosterController extends Controller
 
         $this->roster->restore($rosterEntry);
 
-        return redirect()->route('instructor.courses.roster', $course)->with('success', "{$rosterEntry->name} is back in the class.");
+        return redirect()->route('instructor.courses.roster', $course)->withFragment(self::rowAnchor($rosterEntry))
+            ->with('success', "{$rosterEntry->name} is back in the class.");
     }
 
     public function destroy(Course $course, CourseRosterEntry $rosterEntry): RedirectResponse
@@ -165,5 +167,13 @@ class InstructorRosterController extends Controller
         $rosterEntry->delete();
 
         return redirect()->route('instructor.courses.roster', $course)->with('success', "{$rosterEntry->name} removed from the roster.");
+    }
+
+    /**
+     * The student's row on the roster, so the page comes back where the instructor was.
+     */
+    public static function rowAnchor(CourseRosterEntry $entry): string
+    {
+        return 'roster-entry-'.$entry->id;
     }
 }

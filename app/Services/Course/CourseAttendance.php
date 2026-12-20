@@ -13,22 +13,20 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Class attendance for university classes: marks per roster student (P, A, L; NA from the day a student was
- * dropped), the attendance sheet, and the CSV in the university's layout.
+ * Class attendance for university classes: marks per roster student (P, A, L), the attendance sheet, and the CSV
+ * in the university's layout. Dropped students need no attendance: their row shows dashes and no %.
  *
  * A class counts as conducted once its attendance is taken. A student's % is their presents (leave counts as
- * absent) out of the conducted classes they were marked for, so NA classes and classes before they were on the
- * roster don't count against them.
+ * absent) out of the conducted classes they were marked for, so classes before they were on the roster don't
+ * count against them.
  */
 class CourseAttendance
 {
-    public const NOT_APPLICABLE = 'NA';
-
     /**
      * @return array{
      *     classes: Collection<int, CourseClassSession>,
      *     planned: int,
-     *     rows: list<array{entry: CourseRosterEntry, marks: array<int, AttendanceMark|string|null>, presents: int, counted: int, percent: float|null}>
+     *     rows: list<array{entry: CourseRosterEntry, marks: array<int, AttendanceMark|null>, presents: int, absences: int, counted: int, percent: float|null}>
      * }
      */
     public function sheet(Course $course): array
@@ -54,7 +52,7 @@ class CourseAttendance
     /**
      * The student's own row (for the classroom), or null when they are not on the roster.
      *
-     * @return array{classes: Collection<int, CourseClassSession>, row: array{entry: CourseRosterEntry, marks: array<int, AttendanceMark|string|null>, presents: int, counted: int, percent: float|null}}|null
+     * @return array{classes: Collection<int, CourseClassSession>, row: array{entry: CourseRosterEntry, marks: array<int, AttendanceMark|null>, presents: int, absences: int, counted: int, percent: float|null}}|null
      */
     public function forStudent(Course $course, User $user): ?array
     {
@@ -74,7 +72,7 @@ class CourseAttendance
     }
 
     /**
-     * Saves one class's marks. Students dropped by that day get none (NA).
+     * Saves one class's marks. Dropped students get none.
      *
      * @param  array<int|string, string>  $marks  roster entry id => AttendanceMark value
      */
@@ -83,11 +81,11 @@ class CourseAttendance
         $entries = CourseRosterEntry::query()->where('course_id', $classSession->course_id)->get()->keyBy('id');
         $now = now();
         $rows = [];
-        $notApplicable = [];
+        $dropped = [];
 
         foreach ($entries as $entry) {
-            if ($entry->isDroppedBy($classSession->held_on)) {
-                $notApplicable[] = $entry->id;
+            if ($entry->isDropped()) {
+                $dropped[] = $entry->id;
 
                 continue;
             }
@@ -105,9 +103,9 @@ class CourseAttendance
             }
         }
 
-        DB::transaction(function () use ($classSession, $rows, $notApplicable): void {
-            if ($notApplicable !== []) {
-                $classSession->attendances()->whereIn('course_roster_entry_id', $notApplicable)->delete();
+        DB::transaction(function () use ($classSession, $rows, $dropped): void {
+            if ($dropped !== []) {
+                $classSession->attendances()->whereIn('course_roster_entry_id', $dropped)->delete();
             }
 
             ClassAttendance::query()->upsert($rows, ['course_class_session_id', 'course_roster_entry_id'], ['status', 'updated_at']);
@@ -118,7 +116,7 @@ class CourseAttendance
 
     /**
      * The university's attendance sheet as CSV rows: the class details, then Sr No, Roll No, Name, one column per
-     * conducted class (P, A, L or NA), No. of Presents and %.
+     * conducted class (P, A or L), No. of Presents, No. of Absences and %. Dropped students: empty cells, % "Dropped".
      *
      * @return list<list<string|int>>
      */
@@ -135,24 +133,27 @@ class CourseAttendance
             array_merge(
                 ['Sr No', 'Roll No', 'Name'],
                 $sheet['classes']->map(fn (CourseClassSession $class): string => $class->held_on->format('d/m/Y'))->all(),
-                ['No. of Presents', '%'],
+                ['No. of Presents', 'No. of Absences', '%'],
             ),
         );
 
         foreach ($sheet['rows'] as $index => $row) {
+            $dropped = $row['entry']->isDropped();
             $rows[] = array_merge(
                 [$index + 1, $row['entry']->roll_number, $row['entry']->name],
                 $sheet['classes']->map(fn (CourseClassSession $class): string => self::markCode($row['marks'][$class->id] ?? null))->all(),
-                [$row['presents'], $row['percent'] === null ? '' : self::percentLabel($row['percent'])],
+                $dropped
+                    ? ['', '', 'Dropped']
+                    : [$row['presents'], $row['absences'], $row['percent'] === null ? '' : self::percentLabel($row['percent'])],
             );
         }
 
         return array_map(fn (array $row): array => array_map(self::safeCell(...), $row), $rows);
     }
 
-    public static function markCode(AttendanceMark|string|null $mark): string
+    public static function markCode(?AttendanceMark $mark): string
     {
-        return $mark instanceof AttendanceMark ? $mark->code() : (string) $mark;
+        return $mark?->code() ?? '';
     }
 
     /**
@@ -179,7 +180,7 @@ class CourseAttendance
     /**
      * @param  Collection<int, CourseClassSession>  $classes
      * @param  array<int, AttendanceMark>  $marks  class id => mark
-     * @return array{entry: CourseRosterEntry, marks: array<int, AttendanceMark|string|null>, presents: int, counted: int, percent: float|null}
+     * @return array{entry: CourseRosterEntry, marks: array<int, AttendanceMark|null>, presents: int, absences: int, counted: int, percent: float|null}
      */
     private function row(CourseRosterEntry $entry, Collection $classes, array $marks): array
     {
@@ -188,13 +189,7 @@ class CourseAttendance
         $counted = 0;
 
         foreach ($classes as $class) {
-            if ($entry->isDroppedBy($class->held_on)) {
-                $cells[$class->id] = self::NOT_APPLICABLE;
-
-                continue;
-            }
-
-            $mark = $marks[$class->id] ?? null;
+            $mark = $entry->isDropped() ? null : ($marks[$class->id] ?? null);
             $cells[$class->id] = $mark;
 
             if ($mark !== null) {
@@ -207,6 +202,7 @@ class CourseAttendance
             'entry' => $entry,
             'marks' => $cells,
             'presents' => $presents,
+            'absences' => $counted - $presents,
             'counted' => $counted,
             'percent' => $counted > 0 ? round($presents / $counted * 100, 2) : null,
         ];

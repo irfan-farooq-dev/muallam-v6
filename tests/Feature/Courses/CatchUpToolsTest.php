@@ -14,6 +14,7 @@ use App\Models\Course\CourseEnrollment;
 use App\Models\Course\CourseRosterEntry;
 use App\Models\Course\CourseTimetableSlot;
 use App\Models\User;
+use App\Services\Course\AttendanceImport;
 use App\Services\Course\CourseResults;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
@@ -152,14 +153,17 @@ class CatchUpToolsTest extends TestCase
         $sheet = "Sr. No.,Roll No.,Name,08/09/2026,10/09/2026,15/09/2026,05/01/2027,No. of Presents,Present Percentage (%)\n"
             ."1,BITF23M001,FATIMA MUSHARAF,P,A,L,P,1,33\n"
             ."2,BITF23M007,ALI HAMZA,P,x,NA,,1,100\n"
-            ."3,BITF23M099,NOT LISTED,P,P,P,,3,100\n";
+            ."3,BITF23M099,NOT LISTED,P,P,P,,3,100\n"
+            ."4,BITF23M011,USMAN TARIQ,P,NA,N/A,,1,100\n";
+        $usman = CourseRosterEntry::factory()->for($this->course)->create(['roll_number' => 'BITF23M011', 'name' => 'USMAN TARIQ']);
 
         $this->actingAs($this->instructor)->post(route('instructor.courses.attendance.import.read', $this->course), ['file' => $this->csv($sheet)])
             ->assertRedirect(route('instructor.courses.attendance.import', $this->course));
 
         $this->actingAs($this->instructor)->get(route('instructor.courses.attendance.import', $this->course))
             ->assertOk()
-            ->assertSee('2</strong> students matched by roll number', false)
+            ->assertSee('3</strong> students matched by roll number', false)
+            ->assertSee('BITF23M011 USMAN TARIQ')
             ->assertSee('of which 1 are not on the schedule')
             ->assertSee('Dates still to come are skipped: 5 Jan 2027')
             ->assertSee('Not on the roster, skipped: BITF23M099')
@@ -167,7 +171,10 @@ class CatchUpToolsTest extends TestCase
         $this->assertSame(1, ClassAttendance::count(), 'Nothing is saved before confirming.');
 
         $this->actingAs($this->instructor)->put(route('instructor.courses.attendance.import.save', $this->course))
-            ->assertSessionHas('success', 'Attendance imported for 3 classes (4 marks); 1 class added that were not on the schedule.');
+            ->assertSessionHas('success', 'Attendance imported for 3 classes (4 marks); 1 class added that were not on the schedule; 1 student marked as dropped.');
+
+        // NA on 2 or more dates: dropped from the first NA date, with no marks.
+        $this->assertSame(['2026-09-10', AttendanceImport::DROPOUT_REASON], [$usman->fresh()->dropped_on->toDateString(), $usman->fresh()->drop_reason]);
 
         $marks = ClassAttendance::with('classSession')->get()->mapWithKeys(fn (ClassAttendance $mark): array => [
             $mark->rosterEntry->roll_number.' '.$mark->classSession->held_on->toDateString() => $mark->status,

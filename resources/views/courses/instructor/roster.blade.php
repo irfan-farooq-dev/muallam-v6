@@ -191,7 +191,7 @@
                     </thead>
                     <tbody>
                         @foreach ($entries as $entry)
-                            <tr @class(['text-secondary' => $entry->isDropped()]) data-roster-entry="{{ $entry->id }}">
+                            <tr @class(['text-secondary' => $entry->isDropped()]) id="{{ \App\Http\Controllers\Course\InstructorRosterController::rowAnchor($entry) }}" style="scroll-margin-top: 6rem" data-roster-entry="{{ $entry->id }}">
                                 <td>{{ $loop->iteration }}</td>
                                 <td class="text-nowrap font-monospace small">{{ $entry->roll_number }}</td>
                                 <td>

@@ -48,7 +48,7 @@ class ClassAttendanceTest extends TestCase
         return CourseClassSession::factory()->for($this->course)->create(['held_on' => $date]);
     }
 
-    public function test_the_instructor_takes_attendance_and_dropped_students_are_na(): void
+    public function test_the_instructor_takes_attendance_and_dropped_students_need_none(): void
     {
         $instructor = $this->course->instructor;
         $first = $this->classOn('2026-10-13');
@@ -68,14 +68,15 @@ class ClassAttendanceTest extends TestCase
         $this->actingAs($instructor)->put(route('instructor.courses.attendance.record', [$this->course, $first]), ['marks' => [
             $this->fatima->id => 'present', $this->saad->id => 'absent', $this->ayesha->id => 'leave',
         ]])->assertRedirect(route('instructor.courses.attendance', $this->course))
-            ->assertSessionHas('success', 'Attendance saved for Tuesday 13 Oct: 3 students.');
+            ->assertSessionHas('success', 'Attendance saved for Tuesday 13 Oct: 2 students.');
 
-        // Ayesha was dropped on the 14th: NA on the 15th, and a mark sent for her is ignored.
-        $this->actingAs($instructor)->get(route('instructor.courses.attendance.take', [$this->course, $second]))->assertSee('NA');
+        // Ayesha is dropped: no marks on any class, before or after her drop date, and a mark sent for her is ignored.
+        $this->actingAs($instructor)->get(route('instructor.courses.attendance.take', [$this->course, $second]))->assertSee('Dropped');
         $this->actingAs($instructor)->put(route('instructor.courses.attendance.record', [$this->course, $second]), ['marks' => [
             $this->fatima->id => 'leave', $this->saad->id => 'present', $this->ayesha->id => 'present',
         ]]);
-        $this->assertSame(5, ClassAttendance::count());
+        $this->assertSame(4, ClassAttendance::count());
+        $this->assertSame(0, $this->ayesha->attendances()->count());
 
         // Retaking replaces the marks.
         $this->actingAs($instructor)->put(route('instructor.courses.attendance.record', [$this->course, $second]), ['marks' => [
@@ -84,7 +85,8 @@ class ClassAttendanceTest extends TestCase
         $this->assertSame(AttendanceMark::Absent, $second->attendances()->where('course_roster_entry_id', $this->saad->id)->sole()->status);
 
         $this->actingAs($instructor)->get(route('instructor.courses.attendance', $this->course))
-            ->assertSee('2 of 4 classes conducted')->assertSee('Below 75% is shown in red.');
+            ->assertSee('2 of 4 classes conducted')->assertSee('Below 75% is shown in red.')->assertSee('Absences')
+            ->assertSeeInOrder(['data-sheet-row="BITF23M003"', 'data-absences>2</td>', 'data-sheet-row="BITF23M005"', 'Dropped', 'data-absences>–</td>'], false);
 
         // Future and called-off classes can't be taken; marks must be P, A or L.
         $this->actingAs($instructor)->get(route('instructor.courses.attendance.take', [$this->course, $future]))->assertNotFound();
@@ -125,10 +127,10 @@ class ClassAttendanceTest extends TestCase
             'Days|Tuesday, Thursday',
             'Total Lectures|3',
             'Conducted Lectures|2',
-            'Sr No|Roll No|Name|13/10/2026|15/10/2026|No. of Presents|%',
-            '1|BITF23M001|FATIMA MUSHARAF|P|L|1|50',
-            "2|BITF23M003|'=SAAD ZUBAIR|A|P|1|50",
-            '3|BITF23M005|PAKEEZA AYESHA|P|NA|1|100',
+            'Sr No|Roll No|Name|13/10/2026|15/10/2026|No. of Presents|No. of Absences|%',
+            '1|BITF23M001|FATIMA MUSHARAF|P|L|1|1|50',
+            "2|BITF23M003|'=SAAD ZUBAIR|A|P|1|1|50",
+            '3|BITF23M005|PAKEEZA AYESHA|||||Dropped',
         ], $lines);
     }
 

@@ -14,17 +14,23 @@ use Illuminate\Support\Facades\DB;
 /**
  * Importing attendance from the university's sheet (CSV): Sr. No., Roll No., Name, one column per class date
  * with P, A, L or NA, then No. of Presents and % (ignored; worked out again). Read first for a preview, then
- * saved: each date goes to that day's class, or a new make-up class when there is none.
+ * saved: each date goes to that day's class, or a new make-up class when there is none. A student with NA on
+ * DROPOUT_NA_COUNT or more dates has dropped out and is marked as dropped from their first NA date.
  */
 class AttendanceImport
 {
-    public function __construct(private CourseAttendance $attendance) {}
+    public const DROPOUT_NA_COUNT = 2;
+
+    public const DROPOUT_REASON = 'NA on 2 or more dates in the imported attendance';
+
+    public function __construct(private CourseAttendance $attendance, private CourseRoster $roster) {}
 
     /**
      * @return array{
      *     dates: list<array{date: string, class: string|null, future: bool}>,
      *     students: int,
      *     marks: array<int, array<string, string>>,
+     *     dropouts: array<int, array{roll: string, name: string, on: string}>,
      *     unknown: list<string>,
      *     unclear: list<string>,
      *     errors: list<string>
@@ -32,7 +38,7 @@ class AttendanceImport
      */
     public function read(Course $course, string $path): array
     {
-        $result = ['dates' => [], 'students' => 0, 'marks' => [], 'unknown' => [], 'unclear' => [], 'errors' => []];
+        $result = ['dates' => [], 'students' => 0, 'marks' => [], 'dropouts' => [], 'unknown' => [], 'unclear' => [], 'errors' => []];
         $rows = CsvFile::read($path);
         $headingRow = collect($rows)->search(fn (array $row): bool => collect($row)->contains(fn (string $cell): bool => (bool) preg_match('/roll/i', $cell)));
 
@@ -82,16 +88,24 @@ class AttendanceImport
             }
 
             $result['students']++;
+            $notApplicableDates = [];
 
             foreach ($dateColumns as $index => $date) {
                 $cell = trim((string) ($row[$index] ?? ''));
                 $mark = self::mark($cell);
 
-                if ($mark === false) {
+                if (self::isNotApplicable($cell)) {
+                    $notApplicableDates[] = $date;
+                } elseif ($mark === false) {
                     $result['unclear'][] = "{$roll} on ".CarbonImmutable::parse($date)->format('j M').": “{$cell}”";
                 } elseif ($mark !== null) {
                     $result['marks'][$entry->id][$date] = $mark->value;
                 }
+            }
+
+            if (! $entry->isDropped() && count($notApplicableDates) >= self::DROPOUT_NA_COUNT) {
+                $result['dropouts'][$entry->id] = ['roll' => $entry->roll_number, 'name' => $entry->name, 'on' => min($notApplicableDates)];
+                unset($result['marks'][$entry->id]);
             }
         }
 
@@ -99,16 +113,24 @@ class AttendanceImport
     }
 
     /**
-     * Saves a read sheet. Future dates are skipped.
+     * Saves a read sheet: drops the students who dropped out, then saves the marks. Future dates are skipped.
      *
-     * @param  array{dates: list<array{date: string, class: string|null, future: bool}>, marks: array<int, array<string, string>>}  $sheet
-     * @return array{classes: int, created: int, marks: int}
+     * @param  array{dates: list<array{date: string, class: string|null, future: bool}>, marks: array<int, array<string, string>>, dropouts?: array<int, array{roll: string, name: string, on: string}>}  $sheet
+     * @return array{classes: int, created: int, marks: int, dropped: int}
      */
     public function save(Course $course, array $sheet): array
     {
-        $counts = ['classes' => 0, 'created' => 0, 'marks' => 0];
+        $counts = ['classes' => 0, 'created' => 0, 'marks' => 0, 'dropped' => 0];
 
         DB::transaction(function () use ($course, $sheet, &$counts): void {
+            $dropouts = $sheet['dropouts'] ?? [];
+            $entries = $course->rosterEntries()->whereKey(array_keys($dropouts))->whereNull('dropped_on')->get();
+
+            foreach ($entries as $entry) {
+                $this->roster->drop($entry, CarbonImmutable::parse($dropouts[$entry->id]['on']), self::DROPOUT_REASON, false);
+                $counts['dropped']++;
+            }
+
             foreach ($sheet['dates'] as $date) {
                 if ($date['future']) {
                     continue;
@@ -156,6 +178,11 @@ class AttendanceImport
             'room' => $slot?->room,
             'note' => 'Added from an attendance import',
         ]);
+    }
+
+    private static function isNotApplicable(string $cell): bool
+    {
+        return in_array(strtolower($cell), ['na', 'n/a', 'n.a', 'n.a.'], true);
     }
 
     /**

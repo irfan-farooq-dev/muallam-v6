@@ -13,6 +13,7 @@
         $toSave = collect($sheet['dates'])->reject(fn ($date) => $date['future']);
         $newClasses = $toSave->whereNull('class')->count();
         $markCount = collect($sheet['marks'])->sum(fn ($byDate) => count($byDate));
+        $dropouts = $sheet['dropouts'] ?? [];
     @endphp
 
     <h2 class="h5 mb-3">Check the attendance import</h2>
@@ -25,6 +26,13 @@
             </li>
             @if (collect($sheet['dates'])->where('future', true)->isNotEmpty())
                 <li class="list-group-item text-warning">Dates still to come are skipped: {{ collect($sheet['dates'])->where('future', true)->map(fn ($date) => \Carbon\CarbonImmutable::parse($date['date'])->format('j M Y'))->implode(', ') }}.</li>
+            @endif
+            @if ($dropouts !== [])
+                <li class="list-group-item" data-import-dropouts>
+                    <strong>{{ count($dropouts) }}</strong> {{ \Illuminate\Support\Str::plural('student', count($dropouts)) }} with NA on {{ \App\Services\Course\AttendanceImport::DROPOUT_NA_COUNT }} or more dates
+                    will be marked as dropped (from their first NA date) and need no attendance:
+                    {{ collect($dropouts)->map(fn ($dropout) => $dropout['roll'].' '.$dropout['name'])->implode(', ') }}.
+                </li>
             @endif
             @if ($sheet['unknown'] !== [])
                 <li class="list-group-item text-warning" data-import-unknown>Not on the roster, skipped: {{ implode(', ', $sheet['unknown']) }}.</li>
@@ -69,7 +77,7 @@
     <form method="POST" action="{{ route('instructor.courses.attendance.import.save', $course) }}" class="d-flex gap-2">
         @csrf
         @method('PUT')
-        <button type="submit" class="btn btn-accent" @disabled($markCount === 0)><i class="bi bi-check2 me-1"></i>Save attendance</button>
+        <button type="submit" class="btn btn-accent" @disabled($markCount === 0 && $dropouts === [])><i class="bi bi-check2 me-1"></i>Save attendance</button>
         <a href="{{ route('instructor.courses.attendance', $course) }}" class="btn btn-outline-secondary">Cancel</a>
     </form>
     <p class="small text-secondary mt-2">Saving replaces marks already taken for these students on these dates; other marks stay.</p>

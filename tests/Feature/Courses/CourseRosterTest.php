@@ -107,13 +107,14 @@ class CourseRosterTest extends TestCase
 
         $this->actingAs($instructor)->post(route('instructor.courses.roster.drop', [$this->course, $entry]), [
             'dropped_on' => '2026-10-15', 'drop_reason' => 'Withdrew', 'remove_from_classroom' => '1',
-        ]);
+        ])->assertRedirect(route('instructor.courses.roster', $this->course).'#roster-entry-'.$entry->id);
 
         $this->assertSame(['2026-10-15', 'Withdrew'], [$entry->fresh()->dropped_on->toDateString(), $entry->fresh()->drop_reason]);
         $this->assertSame(EnrollmentStatus::Dropped, $this->course->enrollments()->sole()->status);
         $this->actingAs($instructor)->get(route('instructor.courses.roster', $this->course))->assertSee('Dropped 15 Oct 2026');
 
-        $this->actingAs($instructor)->post(route('instructor.courses.roster.restore', [$this->course, $entry]));
+        $this->actingAs($instructor)->post(route('instructor.courses.roster.restore', [$this->course, $entry]))
+            ->assertRedirect(route('instructor.courses.roster', $this->course).'#roster-entry-'.$entry->id);
         $this->assertNull($entry->fresh()->dropped_on);
         $this->assertSame(EnrollmentStatus::Approved, $this->course->enrollments()->sole()->status);
     }
