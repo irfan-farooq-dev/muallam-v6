@@ -119,6 +119,7 @@
                                 <td class="text-end text-nowrap">
                                     @if ($hasRoster && $canEdit)
                                         <a href="{{ route('instructor.courses.activities.marks', [$course, $activity]) }}" class="btn btn-sm btn-accent" title="Enter marks for the class"><i class="bi bi-grid-3x3-gap me-1"></i>Marks</a>
+                                        <a href="{{ route('instructor.courses.activities.samples', [$course, $activity]) }}" class="btn btn-sm btn-outline-accent" title="Sample papers: highest, average, lowest" aria-label="Sample papers of {{ $activity->title }}"><i class="bi bi-images"></i></a>
                                     @endif
                                     <a href="{{ route('instructor.courses.activities.submissions', [$course, $activity]) }}" class="btn btn-sm btn-outline-accent" title="{{ $activity->requires_submission ? 'See handed-in work and grade it' : 'Grade' }}"><i class="bi bi-check2-square"></i></a>
                                     @if ($canEdit)

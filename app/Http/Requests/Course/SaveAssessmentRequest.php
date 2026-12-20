@@ -48,7 +48,7 @@ class SaveAssessmentRequest extends FormRequest
             'weight' => ['required', 'numeric', 'gt:0', 'max:100'],
             'activity_type' => [Rule::requiredIf($kind === AssessmentKind::Activities), 'nullable', 'string', 'max:50'],
             'weigh_by_marks' => ['boolean'],
-            'drop_lowest' => ['nullable', 'integer', 'min:0', 'max:20'],
+            'count_best' => ['nullable', 'integer', 'min:1', 'max:50'],
             'out_of' => [Rule::requiredIf($kind === AssessmentKind::Exam), 'nullable', 'numeric', 'gt:0', 'max:1000'],
         ];
     }
@@ -108,7 +108,7 @@ class SaveAssessmentRequest extends FormRequest
             'weight' => $this->validated('weight'),
             'activity_type' => $kind === AssessmentKind::Activities ? $this->validated('activity_type') : null,
             'weigh_by_marks' => ! $isExam && $this->boolean('weigh_by_marks'),
-            'drop_lowest' => $isExam ? 0 : (int) $this->validated('drop_lowest'),
+            'count_best' => $isExam ? null : ($this->validated('count_best') ?: null),
             'out_of' => $isExam ? $this->validated('out_of') : null,
         ];
     }

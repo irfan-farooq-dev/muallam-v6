@@ -720,7 +720,7 @@ A part of a university class's marks scheme (Results tab), worth `weight` of 100
 | weight | decimal(5,2) | the parts add up to at most 100 |
 | activity_type | varchar(50), null | activities: the `course_activities.activity_type` it counts (case-insensitive) |
 | weigh_by_marks | boolean, default false | activities, quizzes: count by marks instead of each item equally |
-| drop_lowest | tinyint unsigned, default 0 | activities, quizzes: lowest N per student left out |
+| count_best | tinyint unsigned, null | activities, quizzes: only each student's best N count (null: all) |
 | out_of | decimal(6,2), null | exam: the paper's total; marks are scaled to the weight |
 | sort_order | smallint unsigned | |
 | created_at, updated_at | timestamps | |
@@ -783,6 +783,21 @@ Index: `(course_id, sort_order)`.
 | created_at, updated_at | timestamps | |
 
 Unique `(course_activity_id, user_id)`; unique `(course_activity_id, course_roster_entry_id)`.
+
+### activity_sample_papers
+
+| Column | Type | Notes |
+|---|---|---|
+| id | bigint PK | |
+| course_activity_id | FK course_activities, cascade on delete | |
+| course_roster_entry_id | FK course_roster_entries, null, null on delete | whose paper it is |
+| position | varchar(10) | `SamplePosition`: highest, average, lowest |
+| file_path | varchar(500) | private disk; hidden from JSON |
+| original_name | varchar(255) | |
+| mime_type | varchar(100), null | |
+| created_at, updated_at | timestamps | |
+
+Index: `(course_activity_id, position)`. Several files (pages) per position; one student per position.
 
 ## Laravel default tables
 

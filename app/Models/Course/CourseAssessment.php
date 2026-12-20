@@ -14,13 +14,13 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * One part of a university class's marks scheme, worth `weight` of the total (the parts add up to 100).
  *
  * - Activities: the course's published activities of `activity_type`. Each item counts equally (a 10-mark lab
- *   and a 50-mark lab both count as one lab), or by marks with `weigh_by_marks`; the lowest `drop_lowest` items
- *   are left out.
+ *   and a 50-mark lab both count as one lab), or by marks with `weigh_by_marks`; with `count_best` only each student's best
+ *   N items count (e.g. best 5 of 7 quizzes).
  * - Online quizzes: the course's published quizzes (Quizzes tab), each student's best submitted attempt; the
- *   same counting and dropping as activities.
+ *   same counting and best-N rule as activities.
  * - Exam: marks entered per roster student "out of" `out_of`, scaled to the weight.
  */
-#[Fillable(['name', 'weight', 'activity_type', 'weigh_by_marks', 'drop_lowest', 'out_of', 'sort_order'])]
+#[Fillable(['name', 'weight', 'activity_type', 'weigh_by_marks', 'count_best', 'out_of', 'sort_order'])]
 class CourseAssessment extends Model
 {
     /** @use HasFactory<CourseAssessmentFactory> */
@@ -37,7 +37,7 @@ class CourseAssessment extends Model
             'kind' => AssessmentKind::class,
             'weight' => 'decimal:2',
             'weigh_by_marks' => 'boolean',
-            'drop_lowest' => 'integer',
+            'count_best' => 'integer',
             'out_of' => 'decimal:2',
             'sort_order' => 'integer',
         ];
@@ -70,7 +70,7 @@ class CourseAssessment extends Model
     }
 
     /**
-     * "Assignment · each counts equally · lowest 1 dropped", "out of 50".
+     * "Assignment · each counts equally · best 5 count", "out of 50".
      */
     public function ruleLabel(): string
     {
@@ -81,7 +81,7 @@ class CourseAssessment extends Model
         return implode(' · ', array_filter([
             $this->kind === AssessmentKind::OnlineQuizzes ? 'online quizzes (best attempt)' : 'activities of type “'.$this->activity_type.'”',
             $this->weigh_by_marks ? 'counted by marks' : 'each counts equally',
-            $this->drop_lowest > 0 ? 'lowest '.$this->drop_lowest.' dropped' : null,
+            $this->count_best ? 'best '.$this->count_best.' count' : null,
         ]));
     }
 

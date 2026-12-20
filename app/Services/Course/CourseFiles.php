@@ -2,6 +2,7 @@
 
 namespace App\Services\Course;
 
+use App\Models\Course\ActivitySamplePaper;
 use App\Models\Course\ActivitySubmission;
 use App\Models\Course\Course;
 use App\Models\Course\CourseActivity;
@@ -73,6 +74,20 @@ class CourseFiles
     }
 
     /**
+     * A photo or PDF of a sample paper, seen only by the instructor and admins.
+     *
+     * @return array{file_path: string, original_name: string, mime_type: string|null}
+     */
+    public function storeSamplePaper(Course $course, UploadedFile $file): array
+    {
+        return [
+            'file_path' => $file->storeAs("courses/{$course->getKey()}/samples", Str::uuid().'.'.$this->extension($file), self::DISK),
+            'original_name' => Str::limit($this->safeName($file->getClientOriginalName()), 250, ''),
+            'mime_type' => $file->getClientMimeType(),
+        ];
+    }
+
+    /**
      * Instructors' PDFs (lesson notes, worksheets) get the site's watermark and footer; students' files are left alone.
      */
     private function stampIfPdf(string $path, string $extension): bool
@@ -119,6 +134,7 @@ class CourseFiles
             ->pluck('file_path')
             ->merge(CourseActivity::whereBelongsTo($course)->pluck('attachment_path'))
             ->merge(ActivitySubmission::whereIn('course_activity_id', CourseActivity::whereBelongsTo($course)->select('id'))->pluck('file_path'))
+            ->merge(ActivitySamplePaper::whereIn('course_activity_id', CourseActivity::whereBelongsTo($course)->select('id'))->pluck('file_path'))
             ->merge(CourseEnrollment::whereBelongsTo($course)->pluck('payment_proof_path'))
             ->filter()
             ->values()

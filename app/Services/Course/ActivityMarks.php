@@ -2,6 +2,7 @@
 
 namespace App\Services\Course;
 
+use App\Enums\Course\SamplePosition;
 use App\Enums\Course\SubmissionStatus;
 use App\Models\Course\ActivitySubmission;
 use App\Models\Course\Course;
@@ -45,6 +46,42 @@ class ActivityMarks
         }
 
         return $found;
+    }
+
+    /**
+     * The students whose papers make good samples: the highest marks, the one nearest the class average and the
+     * lowest (dropped students left out; ties go to the first roll number). Fewer when few are graded.
+     *
+     * @param  Collection<int, CourseRosterEntry>  $entries
+     * @return array{average: float|null, picks: array<string, array{entry: CourseRosterEntry, marks: float}>}
+     */
+    public function samplePicks(CourseActivity $activity, Collection $entries): array
+    {
+        $graded = collect($this->forEntries($activity, $entries))
+            ->filter(fn (ActivitySubmission $submission): bool => $submission->status === SubmissionStatus::Graded && $submission->obtained_marks !== null)
+            ->map(fn (ActivitySubmission $submission, int $entryId): array => ['entry' => $entries->firstWhere('id', $entryId), 'marks' => (float) $submission->obtained_marks])
+            ->reject(fn (array $pick): bool => $pick['entry']->isDropped())
+            ->sortBy(fn (array $pick): string => $pick['entry']->roll_number)
+            ->values();
+
+        if ($graded->isEmpty()) {
+            return ['average' => null, 'picks' => []];
+        }
+
+        $average = $graded->avg('marks');
+        $highest = $graded->sortByDesc('marks')->first();
+        $lowest = $graded->sortBy('marks')->first();
+        $others = $graded->reject(fn (array $pick): bool => $pick['entry']->is($highest['entry']) || $pick['entry']->is($lowest['entry']));
+        $middle = ($others->isNotEmpty() ? $others : $graded)->sortBy(fn (array $pick): float => abs($pick['marks'] - $average))->first();
+
+        return [
+            'average' => round($average, 2),
+            'picks' => array_filter([
+                SamplePosition::Highest->value => $highest,
+                SamplePosition::Average->value => $graded->count() > 2 ? $middle : null,
+                SamplePosition::Lowest->value => $graded->count() > 1 ? $lowest : null,
+            ]),
+        ];
     }
 
     /**

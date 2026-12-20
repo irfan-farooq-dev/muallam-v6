@@ -40,6 +40,7 @@ use App\Http\Controllers\Course\InstructorQuizController;
 use App\Http\Controllers\Course\InstructorQuizQuestionController;
 use App\Http\Controllers\Course\InstructorResultsController;
 use App\Http\Controllers\Course\InstructorRosterController;
+use App\Http\Controllers\Course\InstructorSamplePapersController;
 use App\Http\Controllers\Course\InstructorScheduleController;
 use App\Http\Controllers\Course\InstructorStudentsController;
 use App\Http\Controllers\Course\InstructorSyllabusController;
@@ -241,6 +242,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
             Route::get('courses/{course}/results', 'show')->name('courses.results');
             Route::get('courses/{course}/results/export', 'export')->name('courses.results.export');
             Route::post('courses/{course}/results/university-scheme', 'universityScheme')->name('courses.results.university-scheme');
+            Route::post('courses/{course}/results/suggest-weights', 'suggestWeights')->name('courses.results.suggest-weights');
             Route::put('courses/{course}/results/visibility', 'visibility')->name('courses.results.visibility');
             Route::post('courses/{course}/results/parts', 'store')->name('courses.results.store');
             Route::put('courses/{course}/results/parts/{assessment}', 'update')->name('courses.results.update');
@@ -332,6 +334,13 @@ Route::middleware(['auth', 'verified'])->group(function () {
             Route::post('courses/{course}/activities/import-marks', 'import')->name('courses.activities.import-marks');
             Route::get('courses/{course}/activities/{activity}/marks', 'edit')->name('courses.activities.marks');
             Route::put('courses/{course}/activities/{activity}/marks', 'update')->name('courses.activities.marks.update');
+        });
+
+        Route::scopeBindings()->controller(InstructorSamplePapersController::class)->group(function () {
+            Route::get('courses/{course}/activities/{activity}/samples', 'show')->name('courses.activities.samples');
+            Route::post('courses/{course}/activities/{activity}/samples', 'store')->name('courses.activities.samples.store');
+            Route::get('courses/{course}/activities/{activity}/samples/{samplePaper}', 'file')->name('courses.activities.samples.file');
+            Route::delete('courses/{course}/activities/{activity}/samples/{samplePaper}', 'destroy')->name('courses.activities.samples.destroy');
         });
         Route::post('course-categories', [InstructorCourseController::class, 'suggestCategory'])
             ->middleware('throttle:10,60')->name('course-categories.suggest');

@@ -93,13 +93,38 @@ class CourseResultsTest extends TestCase
         // Best of the assignments only, then counted by marks.
         $assignments = $parts->firstWhere('name', 'Assignments');
         $this->actingAs($instructor)->put(route('instructor.courses.results.update', [$this->course, $assignments]), [
-            'name' => 'Assignments', 'weight' => 12.5, 'activity_type' => 'Assignment', 'drop_lowest' => 1,
+            'name' => 'Assignments', 'weight' => 12.5, 'activity_type' => 'Assignment', 'count_best' => 1,
         ]);
         $this->assertContains('1|BITF23M001|FATIMA MUSHARAF|10|9.38|28||19.38|47.38', $this->csvLines());
         $this->actingAs($instructor)->put(route('instructor.courses.results.update', [$this->course, $assignments]), [
             'name' => 'Assignments', 'weight' => 12.5, 'activity_type' => 'Assignment', 'weigh_by_marks' => '1',
         ]);
         $this->assertContains('1|BITF23M001|FATIMA MUSHARAF|6.88|9.38|28||16.26|44.26', $this->csvLines());
+    }
+
+    public function test_suggested_weights_share_the_sessional_equally_or_by_item_count(): void
+    {
+        $instructor = $this->course->instructor;
+        $assignments = CourseAssessment::factory()->for($this->course)->create(['name' => 'Assignments', 'weight' => 15, 'activity_type' => 'Assignment']);
+        $labs = CourseAssessment::factory()->for($this->course)->create(['name' => 'Labs', 'weight' => 10, 'activity_type' => 'Lab']);
+        CourseAssessment::factory()->for($this->course)->exam('Final', 75, 100)->create();
+
+        $this->actingAs($instructor)->get(route('instructor.courses.results', $this->course))
+            ->assertSee('Not sure how to share the sessional 25?')
+            ->assertSee('Assignments 12.5, Labs 12.5')
+            ->assertSee('Assignments 16.67, Labs 8.33');
+
+        $this->actingAs($instructor)->post(route('instructor.courses.results.suggest-weights', $this->course), ['mode' => 'by_count'])
+            ->assertSessionHas('success', 'Sessional weights shared by how many items each part has.');
+        $this->assertSame(['16.67', '8.33'], [$assignments->fresh()->weight, $labs->fresh()->weight]);
+
+        // Counting only the best assignment makes it one item each.
+        $assignments->update(['count_best' => 1]);
+        $this->actingAs($instructor)->post(route('instructor.courses.results.suggest-weights', $this->course), ['mode' => 'by_count']);
+        $this->assertSame(['12.50', '12.50'], [$assignments->fresh()->weight, $labs->fresh()->weight]);
+        $this->assertSame('activities of type “Assignment” · each counts equally · best 1 count', $assignments->fresh()->ruleLabel());
+
+        $this->actingAs(User::factory()->create())->post(route('instructor.courses.results.suggest-weights', $this->course), ['mode' => 'equal'])->assertForbidden();
     }
 
     public function test_the_scheme_adds_up_to_at_most_100(): void
@@ -114,7 +139,7 @@ class CourseResultsTest extends TestCase
         $this->actingAs($instructor)->post(route('instructor.courses.results.store', $this->course), ['kind' => 'exam', 'name' => 'Viva', 'weight' => 5])
             ->assertSessionHasErrorsIn('assessment', ['out_of']);
         $this->actingAs($instructor)->post(route('instructor.courses.results.store', $this->course), [
-            'kind' => 'activities', 'name' => 'Quizzes', 'weight' => 25, 'activity_type' => 'Quiz', 'drop_lowest' => 1,
+            'kind' => 'activities', 'name' => 'Quizzes', 'weight' => 25, 'activity_type' => 'Quiz', 'count_best' => 5,
         ])->assertSessionHasNoErrors();
 
         $this->assertSame(['Final', 'Midterm', 'Quizzes'], $this->course->assessments()->pluck('name')->all());

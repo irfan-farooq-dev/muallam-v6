@@ -88,6 +88,46 @@
                     </tbody>
                 </table>
             </div>
+            @if ($canEdit && $suggested)
+                @php
+                    $sessionalParts = $assessments->reject->isExam();
+                    $describe = fn (array $weights) => $sessionalParts->map(fn ($part) => $part->name.' '.$number($weights[$part->id] ?? 0))->implode(', ');
+                @endphp
+                <details class="card-body border-top" data-suggest-weights>
+                    <summary class="small fw-semibold">Not sure how to share the sessional {{ $number($suggested['total']) }}? Suggest weights</summary>
+                    <div class="row g-3 mt-1">
+                        <div class="col-md-6">
+                            <div class="border rounded p-3 h-100">
+                                <div class="fw-semibold">Equally per part</div>
+                                <div class="small text-secondary mb-2">Each part weighs the same, however many items it has. {{ $describe($suggested['equal']) }}.</div>
+                                <form method="POST" action="{{ route('instructor.courses.results.suggest-weights', $course) }}">
+                                    @csrf
+                                    <input type="hidden" name="mode" value="equal">
+                                    <button type="submit" class="btn btn-sm btn-outline-accent">Use these</button>
+                                </form>
+                            </div>
+                        </div>
+                        <div class="col-md-6">
+                            <div class="border rounded p-3 h-100">
+                                <div class="fw-semibold">By how many items each part has</div>
+                                @if ($suggested['by_count'] === [])
+                                    <div class="small text-secondary">Add some activities or quizzes first.</div>
+                                @else
+                                    <div class="small text-secondary mb-2">
+                                        Every item weighs about the same ({{ $sessionalParts->map(fn ($part) => $part->name.': '.$suggested['items'][$part->id])->implode(', ') }}). {{ $describe($suggested['by_count']) }}.
+                                    </div>
+                                    <form method="POST" action="{{ route('instructor.courses.results.suggest-weights', $course) }}">
+                                        @csrf
+                                        <input type="hidden" name="mode" value="by_count">
+                                        <button type="submit" class="btn btn-sm btn-outline-accent">Use these</button>
+                                    </form>
+                                @endif
+                            </div>
+                        </div>
+                    </div>
+                    <div class="small text-secondary mt-2">Only the sessional parts change; the total stays {{ $number($suggested['total']) }}. Items count from the best N where you set it.</div>
+                </details>
+            @endif
         @endif
     </div>
 
@@ -157,13 +197,13 @@
                             <label class="form-check-label" for="part-by-marks">Count them by their marks</label>
                         </div>
                         <div class="option-help">Off: each one counts the same (a 10-mark and a 50-mark lab weigh alike). On: a 50-mark lab counts five times a 10-mark one.</div>
-                        <label for="part-drop" class="form-label fw-semibold mt-3">Leave out the lowest</label>
+                        <label for="part-best" class="form-label fw-semibold mt-3">Count only the best</label>
                         <div class="d-flex align-items-center gap-2">
-                            <input type="number" id="part-drop" name="drop_lowest" min="0" max="20" value="{{ old('drop_lowest', $editing?->drop_lowest ?? 0) }}"
-                                   @class(['form-control', 'is-invalid' => $partErrors->has('drop_lowest')]) style="width: 6rem">
-                            <span class="small text-secondary">per student (e.g. best 4 of 5 quizzes: 1)</span>
+                            <input type="number" id="part-best" name="count_best" min="1" max="50" value="{{ old('count_best', $editing?->count_best) }}" placeholder="all"
+                                   @class(['form-control', 'is-invalid' => $partErrors->has('count_best')]) style="width: 6rem">
+                            <span class="small text-secondary">per student, e.g. 5 for "best 5 of 7 quizzes". Empty counts them all.</span>
                         </div>
-                        <div class="field-error">{{ $partErrors->first('drop_lowest') }}</div>
+                        <div class="field-error">{{ $partErrors->first('count_best') }}</div>
                     </div>
                     <div class="col-12">
                         <button type="submit" class="btn btn-accent">{{ $editing ? 'Save' : 'Add to scheme' }}</button>

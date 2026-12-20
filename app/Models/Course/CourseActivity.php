@@ -74,6 +74,14 @@ class CourseActivity extends Model
         return $this->hasMany(ActivitySubmission::class);
     }
 
+    /**
+     * @return HasMany<ActivitySamplePaper, $this>
+     */
+    public function samplePapers(): HasMany
+    {
+        return $this->hasMany(ActivitySamplePaper::class)->orderBy('id');
+    }
+
     public function isPastDue(): bool
     {
         return $this->due_at !== null && $this->due_at->isPast();

@@ -113,7 +113,7 @@ class InstructorActivityController extends Controller
     {
         Gate::authorize('update', $course);
 
-        $paths = $activity->submissions()->pluck('file_path')->push($activity->attachment_path);
+        $paths = $activity->submissions()->pluck('file_path')->merge($activity->samplePapers()->pluck('file_path'))->push($activity->attachment_path);
         $activity->delete();
         $this->files->delete($paths);
 

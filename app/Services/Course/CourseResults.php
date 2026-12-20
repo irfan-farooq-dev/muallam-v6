@@ -70,6 +70,71 @@ class CourseResults
     }
 
     /**
+     * Two ways to share the current sessional weight among the sessional categories: equally, or by how many
+     * items each has (counting only the best N where set). Rounded to 2 places; the last part takes the rounding.
+     *
+     * @return array{equal: array<int, float>, by_count: array<int, float>, items: array<int, int>, total: float}|null
+     */
+    public function suggestedWeights(Course $course): ?array
+    {
+        $categories = $course->assessments()->get()->reject(fn (CourseAssessment $part): bool => $part->isExam())->values();
+
+        if ($categories->count() < 2) {
+            return null;
+        }
+
+        $total = round((float) $categories->sum('weight'), 2);
+        $activityTypes = $course->activities()->where('is_published', true)->pluck('activity_type')
+            ->map(fn (string $type): string => mb_strtolower(trim($type)))->countBy();
+        $quizCount = $course->quizzes()->where('is_published', true)->count();
+        $items = $categories->mapWithKeys(function (CourseAssessment $part) use ($activityTypes, $quizCount): array {
+            $count = $part->kind === AssessmentKind::OnlineQuizzes ? $quizCount : (int) $activityTypes->get(mb_strtolower(trim((string) $part->activity_type)), 0);
+
+            return [$part->id => $part->count_best ? min($count, $part->count_best) : $count];
+        });
+
+        return [
+            'equal' => self::share($total, $categories->mapWithKeys(fn (CourseAssessment $part): array => [$part->id => 1])->all()),
+            'by_count' => $items->sum() > 0 ? self::share($total, $items->all()) : [],
+            'items' => $items->all(),
+            'total' => $total,
+        ];
+    }
+
+    /**
+     * @param  'equal'|'by_count'  $mode
+     */
+    public function applySuggestedWeights(Course $course, string $mode): bool
+    {
+        $weights = $this->suggestedWeights($course)[$mode] ?? [];
+
+        foreach ($weights as $id => $weight) {
+            $course->assessments()->whereKey($id)->update(['weight' => $weight]);
+        }
+
+        return $weights !== [];
+    }
+
+    /**
+     * @param  array<int, int>  $parts  id => how many shares
+     * @return array<int, float>
+     */
+    private static function share(float $total, array $parts): array
+    {
+        $shares = array_sum($parts);
+        $weights = [];
+        $given = 0.0;
+        $lastId = array_key_last($parts);
+
+        foreach ($parts as $id => $count) {
+            $weights[$id] = $id === $lastId ? round($total - $given, 2) : round($total * $count / $shares, 2);
+            $given += $weights[$id];
+        }
+
+        return $weights;
+    }
+
+    /**
      * @return array{
      *     assessments: Collection<int, CourseAssessment>,
      *     weight: float,
@@ -361,9 +426,9 @@ class CourseResults
 
         $counted = count($items);
 
-        if ($category->drop_lowest > 0 && $counted > $category->drop_lowest) {
-            usort($items, fn (array $a, array $b): int => $a['obtained'] / $a['total'] <=> $b['obtained'] / $b['total']);
-            $items = array_slice($items, $category->drop_lowest);
+        if ($category->count_best && $counted > $category->count_best) {
+            usort($items, fn (array $a, array $b): int => $b['obtained'] / $b['total'] <=> $a['obtained'] / $a['total']);
+            $items = array_slice($items, 0, $category->count_best);
         }
 
         $fraction = $category->weigh_by_marks
@@ -372,7 +437,7 @@ class CourseResults
 
         return [
             'score' => round(min(1, $fraction) * (float) $category->weight, 2),
-            'detail' => trans_choice('{1} 1 item|[2,*] :count items', $counted).($counted > count($items) ? ', '.($counted - count($items)).' dropped' : '').($note !== null ? ', '.$note : ''),
+            'detail' => trans_choice('{1} 1 item|[2,*] :count items', $counted).($counted > count($items) ? ', best '.count($items).' counted' : '').($note !== null ? ', '.$note : ''),
             'pending' => $pending,
         ];
     }

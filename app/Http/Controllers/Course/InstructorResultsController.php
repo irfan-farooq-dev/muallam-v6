@@ -37,6 +37,7 @@ class InstructorResultsController extends Controller
             'editing' => $sheet['assessments']->firstWhere('id', $request->integer('edit')),
             'activityTypes' => $course->activities()->pluck('activity_type')->map(fn (string $type): string => trim($type))->unique(fn (string $type): string => mb_strtolower($type))->values(),
             'hasRoster' => $course->rosterEntries()->exists(),
+            'suggested' => $this->results->suggestedWeights($course),
             'canEdit' => Gate::allows('update', $course),
         ]);
     }
@@ -49,6 +50,21 @@ class InstructorResultsController extends Controller
         $this->results->useUniversityScheme($course);
 
         return redirect()->route('instructor.courses.results', $course)->with('success', 'Marks scheme added: Sessional 25, Midterm 35, Final 40. Set what each exam is out of.');
+    }
+
+    /**
+     * Shares the sessional weight among its categories equally or by how many items each has.
+     */
+    public function suggestWeights(Request $request, Course $course): RedirectResponse
+    {
+        Gate::authorize('update', $course);
+        $mode = $request->validate(['mode' => ['required', 'in:equal,by_count']])['mode'];
+
+        abort_unless($this->results->applySuggestedWeights($course, $mode), 409);
+
+        return redirect()->route('instructor.courses.results', $course)->with('success', $mode === 'equal'
+            ? 'Sessional weights shared equally.'
+            : 'Sessional weights shared by how many items each part has.');
     }
 
     public function store(SaveAssessmentRequest $request, Course $course): RedirectResponse
