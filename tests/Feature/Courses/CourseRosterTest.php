@@ -216,4 +216,32 @@ class CourseRosterTest extends TestCase
         $this->actingAs($instructor)->post($url, ['member_email' => $late->email, 'member_roll_number' => 'TEST001'])->assertSessionHasErrorsIn('member', 'member_roll_number');
         $this->assertFalse($this->course->isEnrolledBy($late));
     }
+
+    public function test_a_member_who_has_not_joined_is_told_how_instead_of_access_denied(): void
+    {
+        $student = User::factory()->create(['email' => 'bitf23m008@pucit.edu.pk']);
+        $url = route('classroom.attendance', $this->course);
+
+        // Not invited: no title, no code. A wrong code comes back to the same page.
+        $this->actingAs($student)->get($url)->assertForbidden()
+            ->assertSee("You haven't joined this course yet", false)->assertSee('bitf23m008@pucit.edu.pk')
+            ->assertDontSee('Cloud Computing')->assertDontSee('CC2026')->assertDontSee('Access denied');
+        $this->actingAs($student)->from($url)->followingRedirects()->post(route('courses.enroll', $this->course), ['join_code' => 'WRONG'])
+            ->assertSee('That join code is not right.');
+
+        // The join link was opened before: the code is filled in.
+        $this->actingAs($student)->get(route('courses.show', ['course' => $this->course, 'code' => 'CC2026']))->assertOk();
+        $this->actingAs($student)->get($url)->assertSee('Cloud Computing')->assertSee('value="CC2026"', false);
+
+        $this->course->forceFill(['join_email_domain' => 'other.edu.pk'])->save();
+        $this->actingAs($student)->get($url)->assertSee('Join with your other.edu.pk email address');
+        $this->course->forceFill(['join_email_domain' => null])->save();
+
+        $enrollment = CourseEnrollment::factory()->for($this->course)->for($student)->create(['status' => EnrollmentStatus::Pending]);
+        $this->actingAs($student)->get($url)->assertForbidden()->assertSee('Your request is waiting');
+        $enrollment->forceFill(['status' => EnrollmentStatus::Dropped])->save();
+        $this->actingAs($student)->get($url)->assertForbidden()->assertSee("You're not in this class any more", false);
+        $enrollment->forceFill(['status' => EnrollmentStatus::Approved])->save();
+        $this->actingAs($student)->get($url)->assertOk();
+    }
 }

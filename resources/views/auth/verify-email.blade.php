@@ -17,6 +17,9 @@
                                 We sent a verification link to <strong>{{ auth()->user()->email }}</strong>.
                                 Click the link in that email to verify your address. It expires in {{ config('auth.verification.expire', 60) }} minutes.
                             </p>
+                            @if ($joinsCourse)
+                                <p class="mb-4">The link then takes you back to the course, so you can join it.</p>
+                            @endif
 
                             <form method="POST" action="{{ route('verification.send') }}" x-data="{ submitting: false }" @submit="submitting = true">
                                 @csrf

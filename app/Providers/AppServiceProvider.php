@@ -5,6 +5,7 @@ namespace App\Providers;
 use App\Models\Category;
 use App\Models\Post;
 use App\Services\AssetVersions;
+use App\Support\JoinReturn;
 use Illuminate\Auth\Notifications\ResetPassword;
 use Illuminate\Auth\Notifications\VerifyEmail;
 use Illuminate\Cache\RateLimiting\Limit;
@@ -13,6 +14,7 @@ use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Pagination\Paginator;
 use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Facades\View;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Validation\Rules\Password;
@@ -39,6 +41,13 @@ class AppServiceProvider extends ServiceProvider
 
         View::composer('partials.header', fn ($view) => $view->with('navCategories', Category::forNavigation()));
         View::composer('partials.category-sidebar', fn ($view) => $view->with('sidebarCategories', Category::forNavigation()));
+
+        // The framework's link, plus the course page to go back to for someone who signed up to join a course.
+        VerifyEmail::createUrlUsing(fn (object $notifiable): string => URL::temporarySignedRoute(
+            'verification.verify',
+            now()->addMinutes((int) config('auth.verification.expire', 60)),
+            array_filter(['id' => $notifiable->getKey(), 'hash' => sha1($notifiable->getEmailForVerification()), 'next' => JoinReturn::path()]),
+        ));
 
         VerifyEmail::toMailUsing(fn (object $notifiable, string $url): MailMessage => (new MailMessage)
             ->subject('Verify your Muallam email address')

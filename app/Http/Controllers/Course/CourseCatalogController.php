@@ -11,6 +11,7 @@ use App\Services\Course\CoursePricing;
 use App\Services\Course\CourseProgress;
 use App\Services\Course\CourseRatings;
 use App\Services\Payments\StripeCheckout;
+use App\Support\JoinReturn;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -70,6 +71,7 @@ class CourseCatalogController extends Controller
         abort_unless(Gate::allows('view', $course), 404);
         // Invite-only (a university class): only for people invited with the join link or code, and those in it.
         abort_unless($course->isOpenTo($request->user(), (string) $request->query('code', '')), 404);
+        JoinReturn::remember($request, $course);
 
         $enrollment = $request->user() ? $course->enrollments()->whereBelongsTo($request->user())->first() : null;
 

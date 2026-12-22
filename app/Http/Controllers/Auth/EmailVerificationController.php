@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
+use App\Support\JoinReturn;
 use Illuminate\Foundation\Auth\EmailVerificationRequest;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -19,7 +20,7 @@ class EmailVerificationController extends Controller
             return redirect()->route('dashboard');
         }
 
-        return view('auth.verify-email');
+        return view('auth.verify-email', ['joinsCourse' => JoinReturn::path() !== null]);
     }
 
     /**
@@ -27,13 +28,18 @@ class EmailVerificationController extends Controller
      */
     public function verify(EmailVerificationRequest $request): RedirectResponse
     {
+        // Signed up to join a course: back to its page (the link carries it, for people who open it in another browser).
+        $joinPath = JoinReturn::safe($request->query('next')) ?? JoinReturn::path();
+        JoinReturn::forget();
+        $next = redirect()->to($joinPath ?? route('dashboard'));
+
         if ($request->user()->hasVerifiedEmail()) {
-            return redirect()->route('dashboard')->with('info', 'Your email address is already verified.');
+            return $next->with('info', 'Your email address is already verified.');
         }
 
         $request->fulfill();
 
-        return redirect()->route('dashboard')->with('success', 'Thanks! Your email address is now verified.');
+        return $next->with('success', 'Thanks! Your email address is now verified.'.($joinPath !== null ? ' One more step: join the course.' : ''));
     }
 
     public function send(Request $request): RedirectResponse

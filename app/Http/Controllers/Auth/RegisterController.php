@@ -7,6 +7,7 @@ use App\Http\Requests\Auth\RegisterRequest;
 use App\Models\User;
 use App\Services\Notifier;
 use App\Services\UserSlugGenerator;
+use App\Support\JoinReturn;
 use Illuminate\Auth\Events\Registered;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\RedirectResponse;
@@ -35,7 +36,8 @@ class RegisterController extends Controller
         Auth::login($user);
         $request->session()->regenerate();
 
-        return redirect()->route('dashboard')
+        // Someone who came to join a course has to verify first; the verification link then opens the course.
+        return redirect()->route(JoinReturn::path() !== null ? 'verification.notice' : 'dashboard')
             ->with('success', "Welcome to Muallam, {$user->name}! We've sent a verification link to {$user->email}.");
     }
 
