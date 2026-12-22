@@ -6,11 +6,13 @@ use App\Enums\Course\EnrollmentStatus;
 use App\Models\Course\Course;
 use App\Models\Course\CourseEnrollment;
 use App\Models\Course\CourseRosterEntry;
+use App\Models\User;
 use App\Support\CsvFile;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 /**
  * A university class's roster: importing the university's list (CSV), linking rows to the members who join, and
@@ -21,48 +23,137 @@ class CourseRoster
     public const IMPORT_ROWS_MAX = 1000;
 
     /**
-     * Links a joining student to their roster row (same email), unless the row is already someone else's.
+     * Links a joining student to their roster row: the row with their email, or with the roll number their
+     * university email starts with. Rows that are already someone else's stay as they are.
      */
     public function linkEnrollment(CourseEnrollment $enrollment): void
     {
-        $email = CourseRosterEntry::normalizeEmail($enrollment->user?->email);
-
-        if ($email === null || in_array($enrollment->status, [EnrollmentStatus::Rejected, EnrollmentStatus::Cancelled], true)) {
+        if ($enrollment->user === null || in_array($enrollment->status, [EnrollmentStatus::Rejected, EnrollmentStatus::Cancelled], true)
+            || CourseRosterEntry::query()->where('course_id', $enrollment->course_id)->where('user_id', $enrollment->user_id)->exists()) {
             return;
         }
 
-        $entry = CourseRosterEntry::query()
-            ->where('course_id', $enrollment->course_id)
-            ->where('email', $email)
-            ->whereNull('user_id')
-            ->first();
-
-        if ($entry !== null && ! CourseRosterEntry::query()->where('course_id', $enrollment->course_id)->where('user_id', $enrollment->user_id)->exists()) {
-            $entry->forceFill(['user_id' => $enrollment->user_id])->save();
-        }
+        $this->entryForEmail($enrollment->course, $enrollment->user->email, $enrollment->course->rosterEntries()->whereNull('user_id')->get())
+            ?->forceFill(['user_id' => $enrollment->user_id])->save();
     }
 
     /**
-     * Links every unlinked row to an enrolled member with the same email (after an import or an edit).
+     * Links every enrolled member who isn't matched yet, by email first and then by roll number.
      */
-    public function linkAll(Course $course): void
+    public function linkAll(Course $course): int
     {
-        $enrolled = $course->enrollments()
+        $members = $course->enrollments()
             ->whereNotIn('status', [EnrollmentStatus::Rejected, EnrollmentStatus::Cancelled])
+            ->whereNotIn('user_id', $course->rosterEntries()->whereNotNull('user_id')->select('user_id'))
             ->with('user:id,email')
             ->get()
-            ->filter(fn (CourseEnrollment $enrollment): bool => $enrollment->user !== null)
-            ->keyBy(fn (CourseEnrollment $enrollment): string => (string) CourseRosterEntry::normalizeEmail($enrollment->user->email));
-        $linkedUserIds = $course->rosterEntries()->whereNotNull('user_id')->pluck('user_id')->all();
+            ->filter(fn (CourseEnrollment $enrollment): bool => $enrollment->user !== null);
 
-        foreach ($course->rosterEntries()->whereNull('user_id')->whereNotNull('email')->get() as $entry) {
-            $enrollment = $enrolled->get($entry->email);
+        if ($members->isEmpty()) {
+            return 0;
+        }
 
-            if ($enrollment !== null && ! in_array($enrollment->user_id, $linkedUserIds, true)) {
-                $entry->forceFill(['user_id' => $enrollment->user_id])->save();
-                $linkedUserIds[] = $enrollment->user_id;
+        $entries = $course->rosterEntries()->whereNull('user_id')->get()->keyBy('id');
+        $linked = 0;
+
+        // Emails on the list go first, so a roll number never takes a row that is someone's by email.
+        foreach ([false, true] as $byRollNumber) {
+            foreach ($members as $key => $enrollment) {
+                $entry = $this->entryForEmail($course, $enrollment->user->email, $entries, $byRollNumber);
+
+                if ($entry !== null) {
+                    $entry->forceFill(['user_id' => $enrollment->user_id])->save();
+                    $entries->forget($entry->id);
+                    $members->forget($key);
+                    $linked++;
+                }
             }
         }
+
+        return $linked;
+    }
+
+    /**
+     * The roster row of an email address: the row with that email or, for a university email such as
+     * bitf23m001@pucit.edu.pk, the row with roll number BITF23M001.
+     *
+     * @param  Collection<int, CourseRosterEntry>  $entries
+     */
+    public function entryForEmail(Course $course, string $email, Collection $entries, bool $byRollNumber = true): ?CourseRosterEntry
+    {
+        $email = (string) CourseRosterEntry::normalizeEmail($email);
+        $entry = $entries->first(fn (CourseRosterEntry $entry): bool => $entry->email !== null && $entry->email === $email);
+
+        if ($entry !== null || ! $byRollNumber || ! $this->isUniversityEmail($course, $email)) {
+            return $entry;
+        }
+
+        $plain = fn (string $rollNumber): string => (string) preg_replace('/[^A-Z0-9]/', '', CourseRosterEntry::normalizeRollNumber($rollNumber));
+        $rollNumber = $plain(strstr($email, '@', true) ?: '');
+
+        return $rollNumber === '' ? null : $entries->first(fn (CourseRosterEntry $entry): bool => $plain($entry->roll_number) === $rollNumber);
+    }
+
+    /**
+     * Anyone can open a Gmail address with a student's roll number, so roll numbers are only read from the
+     * course's university domain or, when none is set, from academic domains (.edu, .edu.pk, .ac.uk).
+     */
+    private function isUniversityEmail(Course $course, string $email): bool
+    {
+        return $course->join_email_domain !== null
+            ? Course::emailIsInDomain($email, $course->join_email_domain)
+            : preg_match('/@([a-z0-9-]+\.)+(edu|edu\.[a-z]{2}|ac\.[a-z]{2})$/', $email) === 1;
+    }
+
+    /**
+     * The instructor adds a member to the class by their account email, whatever the joining limits. With a roll
+     * number they are also put on the roster: on that row, or on a new one.
+     *
+     * @throws ValidationException
+     */
+    public function addMember(Course $course, User $member, ?string $rollNumber, User $by): CourseEnrollment
+    {
+        return DB::transaction(function () use ($course, $member, $rollNumber, $by): CourseEnrollment {
+            $enrollment = $course->enrollments()->whereBelongsTo($member)->first() ?? new CourseEnrollment;
+
+            if ($enrollment->status !== EnrollmentStatus::Approved) {
+                if ($course->isFull()) {
+                    throw ValidationException::withMessages(['member_email' => 'The course is full. Raise the maximum number of students first.'])->errorBag('member');
+                }
+
+                $enrollment->forceFill([
+                    'course_id' => $course->getKey(),
+                    'user_id' => $member->getKey(),
+                    'status' => EnrollmentStatus::Approved,
+                    'fee_paid' => $enrollment->fee_paid ?? 0,
+                    'note' => null,
+                    'approved_at' => now(),
+                    'approved_by' => $by->getKey(),
+                ])->save();
+            }
+
+            $current = $course->rosterEntries()->where('user_id', $member->getKey())->first();
+
+            if ($rollNumber === null || $current?->roll_number === $rollNumber) {
+                return $enrollment;
+            }
+
+            $entry = $course->rosterEntries()->where('roll_number', $rollNumber)->first();
+
+            if ($current !== null || ($entry !== null && $entry->user_id !== null)) {
+                throw ValidationException::withMessages(['member_roll_number' => $current !== null
+                    ? "{$member->name} is already on the roster as {$current->roll_number}."
+                    : "{$rollNumber} is already matched to another member."])->errorBag('member');
+            }
+
+            if ($entry === null) {
+                $entry = $course->rosterEntries()->make(['roll_number' => $rollNumber, 'name' => mb_substr($member->name, 0, CourseRosterEntry::NAME_MAX)]);
+            }
+
+            $entry->forceFill(['user_id' => $member->getKey()])->save();
+
+            return $enrollment;
+        });
     }
 
     /**

@@ -149,4 +149,71 @@ class CourseRosterTest extends TestCase
             ->assertSessionHasErrorsIn('entry', 'roll_number');
         $this->actingAs(User::factory()->create())->get(route('instructor.courses.roster', $this->course))->assertForbidden();
     }
+
+    public function test_a_university_email_that_starts_with_the_roll_number_is_matched(): void
+    {
+        $entry = CourseRosterEntry::factory()->for($this->course)->create(['roll_number' => 'BITF23M008', 'email' => null]);
+        $gmail = User::factory()->create(['email' => 'bitf23m008@gmail.com']);
+        $student = User::factory()->create(['name' => 'bitf23m008', 'email' => 'bitf23m008@pucit.edu.pk']);
+
+        // Anyone can open such a Gmail address: not matched.
+        $this->actingAs($gmail)->post(route('courses.enroll', $this->course), ['join_code' => 'CC2026']);
+        $this->assertNull($entry->fresh()->user_id);
+
+        $this->course->forceFill(['roster_only' => true])->save();
+        $this->actingAs($student)->post(route('courses.enroll', $this->course), ['join_code' => 'CC2026'])->assertSessionHasNoErrors();
+        $this->assertTrue($entry->fresh()->user->is($student));
+    }
+
+    public function test_students_who_joined_earlier_are_matched_when_a_page_opens(): void
+    {
+        $students = collect(['bitf23m001', 'bitf23m002', 'bitf23m003'])->map(function (string $roll): User {
+            $student = User::factory()->create(['email' => $roll.'@pucit.edu.pk']);
+            CourseEnrollment::factory()->for($this->course)->for($student)->approved()->create();
+
+            return $student;
+        });
+        $entries = $students->map(fn (User $student, int $index) => CourseRosterEntry::factory()->for($this->course)->create(['roll_number' => 'BITF23M00'.($index + 1), 'email' => null]));
+
+        $this->actingAs($students[0])->get(route('classroom.attendance', $this->course))->assertOk()->assertDontSee('data-not-matched', false);
+        $this->assertTrue($entries[0]->fresh()->user->is($students[0]));
+        $this->assertNull($entries[1]->fresh()->user_id);
+
+        $this->actingAs($this->course->instructor)->get(route('instructor.courses.roster', $this->course))->assertOk()->assertDontSee('data-not-on-roster', false);
+        $this->assertTrue($entries[1]->fresh()->user->is($students[1]));
+        $this->assertTrue($entries[2]->fresh()->user->is($students[2]));
+
+        // With a domain set, only that university counts.
+        $this->course->forceFill(['join_email_domain' => 'pucit.edu.pk'])->save();
+        $other = User::factory()->create(['email' => 'bitf23m004@other.edu.pk']);
+        CourseEnrollment::factory()->for($this->course)->for($other)->approved()->create();
+        $fourth = CourseRosterEntry::factory()->for($this->course)->create(['roll_number' => 'BITF23M004', 'email' => null]);
+        $this->actingAs($this->course->instructor)->get(route('instructor.courses.attendance', $this->course))->assertSee('data-unmatched-students', false);
+        $this->assertNull($fourth->fresh()->user_id);
+    }
+
+    public function test_the_instructor_adds_a_member_by_email(): void
+    {
+        $instructor = $this->course->instructor;
+        $this->course->forceFill(['roster_only' => true])->save();
+        $test = User::factory()->create(['name' => 'Test Student', 'email' => 'irfan.test@pucit.edu.pk']);
+        $url = route('instructor.courses.roster.members', $this->course);
+
+        $this->actingAs($instructor)->post($url, ['member_email' => 'nobody@pucit.edu.pk'])->assertSessionHasErrorsIn('member', 'member_email');
+        $this->actingAs($instructor)->post($url, ['member_email' => $instructor->email])->assertSessionHasErrorsIn('member', 'member_email');
+        $this->actingAs($test)->post($url, ['member_email' => $test->email])->assertForbidden();
+
+        $this->actingAs($instructor)->post($url, ['member_email' => 'Irfan.Test@pucit.edu.pk', 'member_roll_number' => 'test001'])
+            ->assertSessionHasNoErrors()->assertSessionHas('success', 'Test Student is in the class.');
+        $this->assertTrue($this->course->isEnrolledBy($test));
+        $this->assertSame(1, $test->notifications()->count());
+        $entry = $this->course->rosterEntries()->sole();
+        $this->assertSame(['TEST001', 'Test Student', $test->id], [$entry->roll_number, $entry->name, $entry->user_id]);
+        $this->actingAs($test)->get(route('classroom.attendance', $this->course))->assertOk()->assertDontSee('data-not-matched', false);
+
+        // A roll number that is someone else's is refused, and nobody is enrolled half-way.
+        $late = User::factory()->create();
+        $this->actingAs($instructor)->post($url, ['member_email' => $late->email, 'member_roll_number' => 'TEST001'])->assertSessionHasErrorsIn('member', 'member_roll_number');
+        $this->assertFalse($this->course->isEnrolledBy($late));
+    }
 }

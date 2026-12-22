@@ -272,6 +272,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
             Route::post('courses/{course}/roster/import', 'import')->name('courses.roster.import');
             Route::post('courses/{course}/roster', 'store')->name('courses.roster.store');
             Route::post('courses/{course}/roster/match', 'match')->name('courses.roster.match');
+            Route::post('courses/{course}/roster/members', 'addMember')->middleware('throttle:20,1')->name('courses.roster.members');
             Route::put('courses/{course}/roster/{rosterEntry}', 'update')->name('courses.roster.update');
             Route::post('courses/{course}/roster/{rosterEntry}/drop', 'drop')->name('courses.roster.drop');
             Route::post('courses/{course}/roster/{rosterEntry}/restore', 'restore')->name('courses.roster.restore');

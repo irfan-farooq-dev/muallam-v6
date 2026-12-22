@@ -10,6 +10,7 @@ use App\Models\Course\Course;
 use App\Models\Course\CourseClassSession;
 use App\Services\Course\AttendanceImport;
 use App\Services\Course\CourseAttendance;
+use App\Services\Course\CourseRoster;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -24,12 +25,14 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
  */
 class InstructorAttendanceController extends Controller
 {
-    public function __construct(private CourseAttendance $attendance, private AttendanceImport $import) {}
+    public function __construct(private CourseAttendance $attendance, private AttendanceImport $import, private CourseRoster $roster) {}
 
     public function show(Course $course): View
     {
         Gate::authorize('manage', $course);
         abort_if($course->isSelfPaced(), 404);
+
+        $this->roster->linkAll($course);
 
         return view('courses.instructor.attendance', [
             'course' => $course,

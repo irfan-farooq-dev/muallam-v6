@@ -7,6 +7,7 @@ use App\Enums\Course\CourseDeliveryMode;
 use App\Enums\Course\CourseStatus;
 use App\Enums\Course\EnrollmentStatus;
 use App\Models\User;
+use App\Services\Course\CourseRoster;
 use Database\Factories\Course\CourseFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Scope;
@@ -165,7 +166,7 @@ class Course extends Model
             return "Join with your {$this->join_email_domain} email address: sign in with that account, or change your email in your profile.";
         }
 
-        if ($this->roster_only && ! $this->rosterEntries()->where('email', $email)->whereNull('dropped_on')->exists()) {
+        if ($this->roster_only && app(CourseRoster::class)->entryForEmail($this, $email, $this->rosterEntries()->whereNull('dropped_on')->get()) === null) {
             return 'Only students on the class list can join, and '.$user->email.' is not on it. Ask your instructor to add it.';
         }
 

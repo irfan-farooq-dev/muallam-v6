@@ -7,12 +7,15 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Course\SaveRosterEntryRequest;
 use App\Models\Course\Course;
 use App\Models\Course\CourseRosterEntry;
+use App\Models\User;
 use App\Services\Course\CourseRoster;
+use App\Services\Notifier;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
 /**
@@ -28,6 +31,9 @@ class InstructorRosterController extends Controller
     {
         Gate::authorize('manage', $course);
         abort_if($course->isSelfPaced(), 404);
+
+        // Members who joined before their row was there, or before roll numbers were read from emails.
+        $this->roster->linkAll($course);
 
         $entries = $course->rosterEntries()->with('user:id,name,email')->get();
         // Members in the course who are not on the roster (e.g. joined with another email).
@@ -132,6 +138,41 @@ class InstructorRosterController extends Controller
         $entry->forceFill(['user_id' => $enrollment->user_id])->save();
 
         return redirect()->route('instructor.courses.roster', $course)->with('success', "{$enrollment->user->name} is matched to {$entry->roll_number}.");
+    }
+
+    /**
+     * Adds a member to the class by their account email (e.g. a late student, or the instructor's own test account).
+     */
+    public function addMember(Request $request, Course $course, Notifier $notifier): RedirectResponse
+    {
+        Gate::authorize('update', $course);
+        abort_if($course->isSelfPaced(), 404);
+        abort_unless($course->isListed(), 409, 'Students can be added once the course is approved.');
+
+        $request->merge([
+            'member_email' => CourseRosterEntry::normalizeEmail($request->input('member_email')),
+            'member_roll_number' => CourseRosterEntry::normalizeRollNumber((string) $request->input('member_roll_number')) ?: null,
+        ]);
+        $validated = $request->validateWithBag('member', [
+            'member_email' => ['required', 'email', 'max:255'],
+            'member_roll_number' => ['nullable', 'string', 'max:'.CourseRosterEntry::ROLL_NUMBER_MAX],
+        ], ['member_email.required' => 'Enter the email of their Muallam account.']);
+        $member = User::query()->where('email', $validated['member_email'])->first();
+
+        if ($member === null || $course->isTaughtBy($member)) {
+            throw ValidationException::withMessages(['member_email' => $member === null
+                ? 'No Muallam account has this email. Ask them to sign up first.'
+                : 'This account teaches the course. Use another account.'])->errorBag('member');
+        }
+
+        $wasEnrolled = $course->isEnrolledBy($member);
+        $enrollment = $this->roster->addMember($course, $member, $validated['member_roll_number'], $request->user());
+
+        if (! $wasEnrolled) {
+            $notifier->enrollmentApproved($enrollment);
+        }
+
+        return redirect()->route('instructor.courses.roster', $course)->with('success', "{$member->name} is in the class.");
     }
 
     public function drop(Request $request, Course $course, CourseRosterEntry $rosterEntry): RedirectResponse

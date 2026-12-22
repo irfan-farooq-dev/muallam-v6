@@ -18,7 +18,7 @@
 
     <p class="text-secondary mb-4">
         The class list from the university. Students are on it before they sign up; when someone joins the course with
-        an email on the list, they are matched to their row. Attendance and result sheets follow this list and its roll numbers.
+        an email on the list, or a university email that starts with their roll number (bitf23m001@pucit.edu.pk), they are matched to their row. Attendance and result sheets follow this list and its roll numbers.
     </p>
 
     @if (session('importErrors'))
@@ -72,7 +72,7 @@
                                 <input class="form-check-input" type="checkbox" role="switch" id="roster_only" name="roster_only" value="1" @checked(old('roster_only', $course->roster_only))>
                                 <label class="form-check-label" for="roster_only">Only students on the roster can join</label>
                             </div>
-                            <div class="option-help">Their account email must match the email on the roster.</div>
+                            <div class="option-help">Their account email must be on the roster, or be a university email that starts with a roll number on it.</div>
                             <button type="submit" class="btn btn-outline-accent mt-3">Save</button>
                         </form>
                         @if ($course->isInviteOnly())
@@ -82,6 +82,35 @@
                 </div>
             </div>
         </div>
+
+        @php($memberErrors = $errors->getBag('member'))
+        <details class="card mb-4" data-add-member @if ($memberErrors->any()) open @endif>
+            <summary class="card-header"><span class="h6"><i class="bi bi-person-plus me-1"></i>Add someone who has a Muallam account</span></summary>
+            <div class="card-body">
+                <form method="POST" action="{{ route('instructor.courses.roster.members', $course) }}" class="row g-3 align-items-start">
+                    @csrf
+                    <div class="col-sm-6">
+                        <label for="member_email" class="form-label fw-semibold">Account email</label>
+                        <input type="email" id="member_email" name="member_email" maxlength="255" required value="{{ old('member_email') }}"
+                               @class(['form-control', 'is-invalid' => $memberErrors->has('member_email')])>
+                        <div class="field-error">{{ $memberErrors->first('member_email') }}</div>
+                    </div>
+                    <div class="col-sm-4">
+                        <label for="member_roll_number" class="form-label fw-semibold">Roll No <span class="text-secondary fw-normal">(optional)</span></label>
+                        <input type="text" id="member_roll_number" name="member_roll_number" maxlength="{{ \App\Models\Course\CourseRosterEntry::ROLL_NUMBER_MAX }}" value="{{ old('member_roll_number') }}"
+                               @class(['form-control', 'is-invalid' => $memberErrors->has('member_roll_number')]) placeholder="e.g. TEST001">
+                        <div class="field-error">{{ $memberErrors->first('member_roll_number') }}</div>
+                    </div>
+                    <div class="col-12">
+                        <div class="option-help mt-0">
+                            They join at once, without the join code. With a roll number they also get a row on the roster, which attendance needs.
+                            To see the class as a student, add your own second account as TEST001; its row also shows on the attendance and result sheets until you remove it.
+                        </div>
+                        <button type="submit" class="btn btn-accent mt-3">Add to the class</button>
+                    </div>
+                </form>
+            </div>
+        </details>
 
         <div class="card mb-4" id="entry-form" x-data="{ open: @js($editing !== null || $entryErrors->any()) }">
             <div class="card-header d-flex align-items-center justify-content-between">
@@ -128,7 +157,7 @@
         <div class="card mb-4 border-warning" data-not-on-roster>
             <div class="card-header">
                 <h3 class="card-title mb-0">Joined but not matched ({{ $notOnRoster->count() }})</h3>
-                <div class="small text-secondary mt-1">These members joined with an email that isn't on the roster. Tell us which roll number each one is, or add them if they aren't on the university list.</div>
+                <div class="small text-secondary mt-1">Neither the email these members joined with nor its roll number is on the roster. Tell us which roll number each one is, or add them if they aren't on the university list.</div>
             </div>
             <ul class="list-group list-group-flush">
                 @foreach ($notOnRoster as $enrollment)

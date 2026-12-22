@@ -25,7 +25,7 @@ class CourseEnrollment extends Model
     use HasFactory;
 
     /**
-     * A student joining a university class is linked to their row on the class roster (same email).
+     * A student joining a university class is linked to their row on the class roster (see CourseRoster).
      */
     protected static function booted(): void
     {
