@@ -24,6 +24,13 @@
         </div>
     @endunless
 
+    @if ($hasRoster && $unmatchedCount > 0)
+        <div class="alert alert-warning" data-unmatched-students>
+            {{ trans_choice('{1} 1 student who joined is|[2,*] :count students who joined are', $unmatchedCount) }} not matched to a roll number, so they can't see their attendance.
+            <a href="{{ route('instructor.courses.roster', $course) }}">Match them on the Roster tab</a>.
+        </div>
+    @endif
+
     @if ($hasRoster && $canEdit)
         <details class="card mb-4" data-attendance-import @if ($errors->getBag('attendanceImport')->any()) open @endif>
             <summary class="card-header"><span class="h6"><i class="bi bi-upload me-1"></i>Import attendance from a spreadsheet</span></summary>
@@ -82,21 +89,32 @@
             <div class="card-body text-secondary">No students on the roster yet.</div>
         @else
             <div class="table-responsive">
-                <table class="table table-sm table-bordered table-striped table-hover attendance-sheet align-middle mb-0 small text-nowrap">
+                <table class="table table-sm table-bordered table-striped table-hover attendance-sheet align-middle mb-0 small text-nowrap" data-sheet-tooltips>
                     <thead>
                         <tr>
                             <th scope="col">Sr.</th>
                             <th scope="col">Roll No</th>
                             <th scope="col">Name</th>
                             @foreach ($conducted as $class)
-                                <th scope="col" class="text-center" title="{{ $class->held_on->format('l j F Y') }}">{{ $class->held_on->format('d/m') }}</th>
+                                @php($classActivities = $sheet['activities'][$class->id] ?? [])
+                                <th scope="col" @class(['text-center', 'has-activity' => $classActivities !== []])
+                                    data-tip="{{ $class->held_on->format('l j F Y') }}{{ $classActivities === [] ? '' : ' · '.collect($classActivities)->map(fn ($activity) => $activity->activity_type.': '.$activity->title.($activity->is_published ? '' : ' (draft)'))->implode(' · ') }}">
+                                    {{ $class->held_on->format('d/m') }}
+                                    @if ($classActivities !== [])
+                                        <span class="d-block">
+                                            @foreach ($classActivities as $activity)
+                                                <i class="bi {{ $activity->typeIcon() }}" aria-hidden="true"></i><span class="visually-hidden">{{ $activity->activity_type }}</span>
+                                            @endforeach
+                                        </span>
+                                    @endif
+                                </th>
                             @endforeach
                             <th scope="col" class="text-center">Presents</th>
                             <th scope="col" class="text-center">Absences</th>
                             <th scope="col" class="text-center">%</th>
                         </tr>
                     </thead>
-                    <tbody data-sheet-tooltips>
+                    <tbody>
                         @foreach ($sheet['rows'] as $row)
                             @php($dropped = $row['entry']->isDropped())
                             @php($student = $row['entry']->name.' · '.$row['entry']->roll_number)
@@ -111,7 +129,7 @@
                                 </td>
                                 @foreach ($conducted as $class)
                                     @php($mark = $row['marks'][$class->id] ?? null)
-                                    <td @class(['text-center', 'text-'.($mark?->tone() ?? 'secondary')])
+                                    <td @class(['text-center', 'text-'.($mark?->tone() ?? 'secondary'), 'has-activity' => isset($sheet['activities'][$class->id])])
                                         data-tip="{{ $student }} · {{ $class->held_on->format('D j M') }}{{ $mark ? ': '.$mark->label() : '' }}">{{ $mark?->code() ?? '–' }}</td>
                                 @endforeach
                                 <td class="text-center" data-tip="{{ $student }}">{{ $dropped ? '–' : $row['presents'] }}</td>
@@ -126,6 +144,7 @@
             </div>
             <div class="card-body small text-secondary pt-2 d-flex flex-wrap gap-3">
                 <span>Below 75% is shown in red.</span>
+                @include('courses.partials.activity-key', ['activitiesByClass' => $sheet['activities']])
                 <span><span class="attendance-key absences-warning me-1"></span>{{ \App\Services\Course\CourseAttendance::ABSENCES_WARNING }}–{{ \App\Services\Course\CourseAttendance::ABSENCES_HIGH - 1 }} absences</span>
                 <span><span class="attendance-key absences-high me-1"></span>{{ \App\Services\Course\CourseAttendance::ABSENCES_HIGH }} or more absences</span>
             </div>
@@ -133,36 +152,4 @@
     </div>
 @endsection
 
-@push('scripts')
-    <script>
-        // One tooltip at a time on the sheet, shown on hover and removed as soon as the pointer leaves its cell:
-        // each cell names the student (and the class date and mark).
-        document.querySelectorAll('[data-sheet-tooltips]').forEach((sheet) => {
-            let activeCell = null;
-            let activeTip = null;
-            const hide = () => {
-                activeTip?.dispose();
-                activeTip = null;
-                activeCell = null;
-            };
-
-            sheet.addEventListener('mouseover', (event) => {
-                const cell = event.target.closest('td[data-tip]');
-
-                if (cell === activeCell) {
-                    return;
-                }
-
-                hide();
-
-                if (cell && sheet.contains(cell)) {
-                    activeCell = cell;
-                    activeTip = new bootstrap.Tooltip(cell, { title: cell.dataset.tip, trigger: 'manual', container: 'body', animation: false });
-                    activeTip.show();
-                }
-            });
-            sheet.addEventListener('mouseleave', hide);
-            window.addEventListener('scroll', hide, { passive: true });
-        });
-    </script>
-@endpush
+@include('courses.partials.attendance-tooltips')

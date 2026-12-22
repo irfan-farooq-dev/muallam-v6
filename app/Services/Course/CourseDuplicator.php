@@ -16,7 +16,7 @@ use Illuminate\Support\Str;
  * quizzes), e.g. a university class and a public self-paced version of it, or next semester's class.
  *
  * Not copied: students, payments, promo codes, reviews, Q&A, updates, certificates, and anything tied to dates
- * (start and end dates, lesson times and meeting links, activity due times). Files are copied, so deleting one
+ * (start and end dates, lesson times and meeting links, activity classes and due times). Files are copied, so deleting one
  * course never touches the other's files.
  */
 class CourseDuplicator
@@ -112,7 +112,7 @@ class CourseDuplicator
     {
         foreach ($source->activities as $activity) {
             /** @var CourseActivity $newActivity */
-            $newActivity = $activity->replicate(['course_id', 'due_at']);
+            $newActivity = $activity->replicate(['course_id', 'course_class_session_id', 'due_at']);
             $newActivity->course()->associate($course);
             $newActivity->course_section_id = $sectionIds[$activity->course_section_id] ?? null;
 

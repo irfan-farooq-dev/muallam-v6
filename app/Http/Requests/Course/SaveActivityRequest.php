@@ -14,7 +14,7 @@ use Illuminate\Validation\Rule;
 
 /**
  * Creating or editing an activity: any label (Assignment, Lab, Quiz, Viva...), instructions, marks, an optional
- * section, linked post (the instructor's own, not a draft) and attachment, a due time in the instructor's time zone, and how
+ * section, the class it is held in, linked post (the instructor's own, not a draft) and attachment, a due time in the instructor's time zone, and how
  * students hand in: on the website, through an outside link (e.g. a Google Form), or not online.
  */
 class SaveActivityRequest extends FormRequest
@@ -35,6 +35,7 @@ class SaveActivityRequest extends FormRequest
             'title' => Str::squish((string) $this->input('title')),
             'instructions' => trim((string) $this->input('instructions')) ?: null,
             'course_section_id' => $this->input('course_section_id') ?: null,
+            'course_class_session_id' => $this->input('course_class_session_id') ?: null,
             'post_id' => $this->input('post_id') ?: null,
             'due_at' => $this->input('due_at') ?: null,
             'hand_in' => $this->input('hand_in', $this->boolean('requires_submission') ? 'online' : 'none'),
@@ -58,6 +59,7 @@ class SaveActivityRequest extends FormRequest
             'title' => ['required', 'string', 'max:255'],
             'instructions' => ['nullable', 'string', 'max:20000'],
             'course_section_id' => ['nullable', 'integer', Rule::exists('course_sections', 'id')->where('course_id', $course->getKey())],
+            'course_class_session_id' => ['nullable', 'integer', Rule::exists('course_class_sessions', 'id')->where('course_id', $course->getKey())],
             'post_id' => ['nullable', 'integer', Rule::exists('posts', 'id')->where(
                 fn ($query) => $query->where('user_id', $course->instructor_id)->where('status', '!=', PostStatus::Draft->value),
             )],
@@ -86,6 +88,7 @@ class SaveActivityRequest extends FormRequest
             'activity_type.required' => 'Choose or type the kind of activity, e.g. Assignment.',
             'post_id.exists' => "Choose one of your own posts (drafts can't be linked).",
             'course_section_id.exists' => 'Choose one of this course\'s sections.',
+            'course_class_session_id.exists' => 'Choose one of this course\'s classes.',
             'attachment.mimes' => 'Attach a PDF, Word, PowerPoint, Excel, CSV, text, ZIP or image file.',
             'submission_link.required' => 'Paste the link students use to hand in, e.g. your Google Form.',
             'submission_link.url' => 'Enter a full link starting with https://.',
@@ -116,7 +119,7 @@ class SaveActivityRequest extends FormRequest
     public function activityAttributes(): array
     {
         return [
-            ...$this->safe()->only(['activity_type', 'title', 'instructions', 'course_section_id', 'post_id', 'total_marks', 'allow_late', 'is_published']),
+            ...$this->safe()->only(['activity_type', 'title', 'instructions', 'course_section_id', 'course_class_session_id', 'post_id', 'total_marks', 'allow_late', 'is_published']),
             'requires_submission' => $this->validated('hand_in') === 'online',
             'submission_link' => $this->validated('hand_in') === 'link' ? $this->validated('submission_link') : null,
             'due_at' => $this->dueAt(),

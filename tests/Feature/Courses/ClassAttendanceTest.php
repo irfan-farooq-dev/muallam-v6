@@ -5,6 +5,7 @@ namespace Tests\Feature\Courses;
 use App\Enums\Course\AttendanceMark;
 use App\Models\Course\ClassAttendance;
 use App\Models\Course\Course;
+use App\Models\Course\CourseActivity;
 use App\Models\Course\CourseClassSession;
 use App\Models\Course\CourseEnrollment;
 use App\Models\Course\CourseRosterEntry;
@@ -162,10 +163,79 @@ class ClassAttendanceTest extends TestCase
         ClassAttendance::factory()->for($second, 'classSession')->for($this->fatima, 'rosterEntry')->create(['status' => 'present']);
 
         $this->actingAs($student)->get(route('classroom.schedule', $this->course))
-            ->assertOk()->assertSee('Your attendance')->assertSee('1 of 2 classes')->assertSee('50%')->assertSee('Leave');
+            ->assertOk()->assertSee('Your attendance')->assertSee('1 of 2 classes')->assertSee('50%')
+            ->assertSee(route('classroom.attendance', $this->course));
+        $this->actingAs($student)->get(route('classroom.show', $this->course))->assertOk()->assertSee('data-my-attendance', false)->assertSee('1 of 2 classes');
+        $this->actingAs($student)->get(route('classroom.attendance', $this->course))
+            ->assertOk()->assertSee('=SAAD ZUBAIR')->assertDontSee('FATIMA')->assertSee('Attendance 50%')->assertSee('below 75%')
+            ->assertSeeInOrder(['October 2026', 'tile-warning', '13', 'Leave', 'tile-success', '15', 'Present', 'Thu 15 Oct 2026', 'Tue 13 Oct 2026'], false);
 
         // Leave counts as absent. Clearing a class takes it off the sheet.
         $this->actingAs($this->course->instructor)->delete(route('instructor.courses.attendance.clear', [$this->course, $first]));
         $this->actingAs($student)->get(route('classroom.schedule', $this->course))->assertSee('1 of 1 classes')->assertSee('100%');
+    }
+
+    public function test_students_not_matched_to_the_roster_are_told_and_the_instructor_is_warned(): void
+    {
+        $student = User::factory()->create();
+        CourseEnrollment::factory()->for($this->course)->for($student)->approved()->create();
+        ClassAttendance::factory()->for($this->classOn('2026-10-13'), 'classSession')->for($this->saad, 'rosterEntry')->create(['status' => 'present']);
+
+        $this->actingAs($student)->get(route('classroom.attendance', $this->course))
+            ->assertOk()->assertSee('matched to the class list yet')->assertSee($student->email)->assertDontSee('SAAD');
+        $this->actingAs($this->course->instructor)->get(route('instructor.courses.attendance', $this->course))
+            ->assertSee('1 student who joined is')->assertSee(route('instructor.courses.roster', $this->course));
+
+        // Matched: the warning goes and the attendance shows.
+        $this->saad->forceFill(['user_id' => $student->id])->save();
+        $this->actingAs($student)->get(route('classroom.attendance', $this->course))->assertSee('Attendance 100%');
+        $this->actingAs($this->course->instructor)->get(route('instructor.courses.attendance', $this->course))->assertDontSee('data-unmatched-students', false);
+
+        // A dropped student sees no marks; the instructor goes to the full sheet; others can't look.
+        $this->saad->forceFill(['dropped_on' => '2026-10-14'])->save();
+        $this->actingAs($student)->get(route('classroom.attendance', $this->course))->assertSee('marked as dropped')->assertDontSee('data-attendance-chart', false);
+        $this->actingAs($this->course->instructor)->get(route('classroom.attendance', $this->course))->assertRedirect(route('instructor.courses.attendance', $this->course));
+        $this->actingAs(User::factory()->create())->get(route('classroom.attendance', $this->course))->assertForbidden();
+    }
+
+    public function test_dates_with_activities_are_highlighted(): void
+    {
+        $student = User::factory()->create();
+        CourseEnrollment::factory()->for($this->course)->for($student)->approved()->create();
+        $this->saad->forceFill(['user_id' => $student->id])->save();
+        $lab = $this->classOn('2026-10-13');
+        $due = $this->classOn('2026-10-15');
+        $plain = $this->classOn('2026-10-19');
+
+        foreach ([$lab, $due, $plain] as $class) {
+            ClassAttendance::factory()->for($class, 'classSession')->for($this->saad, 'rosterEntry')->create(['status' => 'present']);
+        }
+
+        // The chosen class wins over the due day; without one the class on the due day is used.
+        CourseActivity::factory()->for($this->course)->create(['activity_type' => 'Lab', 'title' => 'EC2 basics', 'course_class_session_id' => $lab->id, 'due_at' => '2026-10-19 10:00']);
+        CourseActivity::factory()->for($this->course)->create(['activity_type' => 'Assignment', 'title' => 'Cloud report', 'due_at' => '2026-10-15 18:00']);
+        CourseActivity::factory()->for($this->course)->create(['activity_type' => 'Quiz', 'title' => 'Secret quiz', 'course_class_session_id' => $plain->id, 'is_published' => false]);
+
+        $this->actingAs($student)->get(route('classroom.attendance', $this->course))
+            ->assertOk()->assertSeeInOrder(['Assignment: Cloud report', 'Lab: EC2 basics'])->assertSee('bi-pc-display')->assertDontSee('Secret quiz');
+        $this->actingAs($this->course->instructor)->get(route('instructor.courses.attendance', $this->course))
+            ->assertSee('data-tip="Tuesday 13 October 2026 · Lab: EC2 basics"', false)
+            ->assertSee('data-tip="Thursday 15 October 2026 · Assignment: Cloud report"', false)
+            ->assertSee('data-tip="Monday 19 October 2026 · Quiz: Secret quiz (draft)"', false);
+    }
+
+    public function test_the_instructor_chooses_the_class_of_an_activity(): void
+    {
+        $instructor = $this->course->instructor;
+        $class = $this->classOn('2026-10-13');
+        $other = CourseClassSession::factory()->create();
+        $data = ['activity_type' => 'Lab', 'title' => 'EC2 basics', 'total_marks' => 10, 'hand_in' => 'none', 'is_published' => 1];
+
+        $this->actingAs($instructor)->get(route('instructor.courses.activities.create', $this->course))->assertOk()->assertSee('Held in class on')->assertSee('Tue 13 Oct 2026');
+        $this->actingAs($instructor)->post(route('instructor.courses.activities.store', $this->course), [...$data, 'course_class_session_id' => $other->id])
+            ->assertSessionHasErrors('course_class_session_id');
+        $this->actingAs($instructor)->post(route('instructor.courses.activities.store', $this->course), [...$data, 'course_class_session_id' => $class->id])
+            ->assertSessionHas('success', "“EC2 basics” is added (it was already held or due, so students weren't notified).");
+        $this->assertSame($class->id, $this->course->activities()->sole()->course_class_session_id);
     }
 }

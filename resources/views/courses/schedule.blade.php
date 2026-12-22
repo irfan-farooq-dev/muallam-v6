@@ -81,8 +81,8 @@
 
             @if ($myAttendance && $myAttendance['classes']->isNotEmpty() && ! $myAttendance['row']['entry']->isDropped())
                 @php($myRow = $myAttendance['row'])
-                <details class="card mt-3" data-my-attendance>
-                    <summary class="card-header d-flex flex-wrap align-items-center gap-2">
+                <a href="{{ route('classroom.attendance', $course) }}" class="card mt-3 text-reset text-decoration-none" data-my-attendance>
+                    <span class="card-body d-flex flex-wrap align-items-center gap-2">
                         <span class="h6 mb-0 me-auto">Your attendance</span>
                         <span class="small">
                             {{ $myRow['presents'] }} of {{ $myRow['counted'] }} classes
@@ -90,21 +90,9 @@
                                 · <span @class(['fw-semibold', 'text-danger' => $myRow['percent'] < 75])>{{ \App\Services\Course\CourseAttendance::percentLabel($myRow['percent']) }}%</span>
                             @endif
                         </span>
-                    </summary>
-                    <ul class="list-group list-group-flush small">
-                        @foreach ($myAttendance['classes']->reverse() as $class)
-                            @php($mark = $myRow['marks'][$class->id] ?? null)
-                            <li class="list-group-item d-flex gap-2">
-                                <span class="me-auto">{{ $class->held_on->format('D j M Y') }}</span>
-                                @if ($mark instanceof \App\Enums\Course\AttendanceMark)
-                                    <span class="badge bg-label-{{ $mark->tone() }}">{{ $mark->label() }}</span>
-                                @else
-                                    <span class="text-secondary">Not marked</span>
-                                @endif
-                            </li>
-                        @endforeach
-                    </ul>
-                </details>
+                        <span class="small text-secondary">See each day<i class="bi bi-arrow-right ms-1"></i></span>
+                    </span>
+                </a>
             @endif
 
             @if ($course->academicTerm && $course->academicTerm->events->isNotEmpty())

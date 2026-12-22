@@ -16,7 +16,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * A task the instructor sets: any label (Assignment, Lab, Quiz, Viva...), marks, a due time and optional submission.
  */
 #[Fillable([
-    'course_section_id', 'post_id', 'activity_type', 'title', 'instructions', 'total_marks',
+    'course_section_id', 'course_class_session_id', 'post_id', 'activity_type', 'title', 'instructions', 'total_marks',
     'requires_submission', 'submission_link', 'due_at', 'allow_late', 'is_published', 'sort_order',
 ])]
 #[Hidden(['attachment_path'])]
@@ -59,6 +59,16 @@ class CourseActivity extends Model
     }
 
     /**
+     * The class it is held in, if the instructor chose one (highlighted on the attendance sheet).
+     *
+     * @return BelongsTo<CourseClassSession, $this>
+     */
+    public function classSession(): BelongsTo
+    {
+        return $this->belongsTo(CourseClassSession::class, 'course_class_session_id');
+    }
+
+    /**
      * @return BelongsTo<Post, $this>
      */
     public function post(): BelongsTo
@@ -85,6 +95,32 @@ class CourseActivity extends Model
     public function isPastDue(): bool
     {
         return $this->due_at !== null && $this->due_at->isPast();
+    }
+
+    /**
+     * Recorded afterwards: its due time has passed or, without one, its class was on an earlier day.
+     */
+    public function wasAlreadyHeld(): bool
+    {
+        return $this->due_at !== null ? $this->isPastDue() : (bool) $this->classSession?->held_on->lt(today());
+    }
+
+    /**
+     * The Bootstrap icon for its type (free text, so matched by word).
+     */
+    public function typeIcon(): string
+    {
+        $type = mb_strtolower($this->activity_type);
+
+        return match (true) {
+            preg_match('/\blabs?\b/', $type) === 1 => 'bi-pc-display',
+            str_contains($type, 'quiz') => 'bi-patch-question',
+            str_contains($type, 'assignment') => 'bi-file-earmark-text',
+            str_contains($type, 'viva') => 'bi-mic',
+            str_contains($type, 'project') => 'bi-kanban',
+            str_contains($type, 'presentation') => 'bi-easel',
+            default => 'bi-star',
+        };
     }
 
     protected function contentCourseId(): ?int

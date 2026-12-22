@@ -21,6 +21,9 @@
                     @if ($hasSchedule)
                         <a href="{{ route('classroom.schedule', $course) }}" class="btn btn-sm btn-outline-accent" data-classroom-schedule><i class="bi bi-calendar-week me-1"></i>Schedule</a>
                     @endif
+                    @if ($hasAttendance)
+                        <a href="{{ route('classroom.attendance', $course) }}" class="btn btn-sm btn-outline-accent" data-classroom-attendance><i class="bi bi-person-check me-1"></i>Attendance</a>
+                    @endif
                     <a href="{{ route('classroom.questions.index', $course) }}" class="btn btn-sm btn-outline-accent" data-classroom-qa><i class="bi bi-chat-square-text me-1"></i>Q&amp;A</a>
                     @if ($canManage)
                         <a href="{{ route('instructor.courses.syllabus', $course) }}" class="btn btn-sm btn-outline-accent"><i class="bi bi-list-ol me-1"></i>Edit syllabus</a>
@@ -114,6 +117,19 @@
                             </div>
                         @endif
                     </nav>
+                    @if ($hasAttendance && $tracksProgress)
+                        <a href="{{ route('classroom.attendance', $course) }}" class="card mt-3 text-reset text-decoration-none" data-my-attendance>
+                            <span class="card-body d-flex flex-wrap align-items-center gap-2">
+                                <span class="h6 mb-0 me-auto"><i class="bi bi-person-check me-1"></i>Your attendance</span>
+                                @if ($myAttendance && $myAttendance['row']['percent'] !== null)
+                                    <span @class(['fw-semibold', 'text-danger' => $myAttendance['row']['percent'] < 75])>{{ \App\Services\Course\CourseAttendance::percentLabel($myAttendance['row']['percent']) }}%</span>
+                                    <span class="small text-secondary w-100">{{ $myAttendance['row']['presents'] }} of {{ $myAttendance['row']['counted'] }} classes. See each day</span>
+                                @else
+                                    <span class="small text-secondary">View</span>
+                                @endif
+                            </span>
+                        </a>
+                    @endif
                     @if ($nextClasses->isNotEmpty())
                         <div class="card mt-3" data-next-classes>
                             <div class="card-body">

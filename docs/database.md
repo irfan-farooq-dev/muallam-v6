@@ -746,6 +746,7 @@ Indexes: unique `(course_assessment_id, course_roster_entry_id)`; `course_roster
 | id | bigint PK | |
 | course_id | FK courses, cascade on delete | |
 | course_section_id | FK course_sections, null, null on delete | |
+| course_class_session_id | FK course_class_sessions, null, null on delete | the class it is held in; highlighted on the attendance sheet |
 | post_id | FK posts, null, null on delete | |
 | activity_type | varchar(50) | free label: Assignment, Lab, Quiz, Viva, ... |
 | title | varchar(255) | |

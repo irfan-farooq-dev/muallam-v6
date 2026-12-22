@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Course;
 
 use App\Enums\Course\AttendanceMark;
 use App\Enums\Course\ClassSessionStatus;
+use App\Enums\Course\EnrollmentStatus;
 use App\Http\Controllers\Controller;
 use App\Models\Course\Course;
 use App\Models\Course\CourseClassSession;
@@ -41,6 +42,11 @@ class InstructorAttendanceController extends Controller
                 ->get()
                 ->reverse()
                 ->values(),
+            // Students who joined but aren't matched to a roster row: they can't see their attendance.
+            'unmatchedCount' => $course->enrollments()
+                ->where('status', EnrollmentStatus::Approved)
+                ->whereNotIn('user_id', $course->rosterEntries()->whereNotNull('user_id')->select('user_id'))
+                ->count(),
             'hasRoster' => $course->rosterEntries()->exists(),
             'canEdit' => Gate::allows('update', $course),
         ]);

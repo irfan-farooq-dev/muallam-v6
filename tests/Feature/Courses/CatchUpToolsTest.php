@@ -133,7 +133,7 @@ class CatchUpToolsTest extends TestCase
 
         $this->actingAs($this->instructor)->post(route('instructor.courses.activities.store', $this->course), $input)->assertSessionHasErrors('submission_link');
         $this->actingAs($this->instructor)->post(route('instructor.courses.activities.store', $this->course), $input + ['submission_link' => 'https://forms.gle/abc123', 'due_at' => '2026-10-01T23:59'])
-            ->assertSessionHas('success', '“Cloud report” is added (its due time has passed, so students weren\'t notified).');
+            ->assertSessionHas('success', '“Cloud report” is added (it was already held or due, so students weren\'t notified).');
 
         $activity = CourseActivity::sole();
         $this->assertSame(['https://forms.gle/abc123', false], [$activity->submission_link, $activity->requires_submission]);

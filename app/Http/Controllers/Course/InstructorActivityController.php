@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Course;
 
+use App\Enums\Course\ClassSessionStatus;
 use App\Enums\Course\EnrollmentStatus;
 use App\Enums\Course\SubmissionStatus;
 use App\Enums\PostStatus;
@@ -65,8 +66,8 @@ class InstructorActivityController extends Controller
 
         $activity->save();
 
-        // An activity already held (due time passed) is being recorded afterwards: students aren't notified.
-        $notifies = $activity->is_published && ! $activity->isPastDue();
+        // An activity already held is being recorded afterwards: students aren't notified.
+        $notifies = $activity->is_published && ! $activity->wasAlreadyHeld();
 
         if ($notifies) {
             $this->notifier->activityPublished($activity);
@@ -74,7 +75,7 @@ class InstructorActivityController extends Controller
 
         return redirect()->route('instructor.courses.activities.index', $course)->with('success', match (true) {
             $notifies => "“{$activity->title}” is published; your students were notified.",
-            $activity->is_published => "“{$activity->title}” is added (its due time has passed, so students weren't notified).",
+            $activity->is_published => "“{$activity->title}” is added (it was already held or due, so students weren't notified).",
             default => "“{$activity->title}” saved. Students can't see it until you publish it.",
         });
     }
@@ -102,7 +103,7 @@ class InstructorActivityController extends Controller
 
         $activity->save();
 
-        if ($activity->is_published && ! $wasPublished && ! $activity->isPastDue()) {
+        if ($activity->is_published && ! $wasPublished && ! $activity->wasAlreadyHeld()) {
             $this->notifier->activityPublished($activity);
         }
 
@@ -215,6 +216,9 @@ class InstructorActivityController extends Controller
             'course' => $course,
             'activity' => $activity,
             'sections' => $course->sections()->get(['id', 'title']),
+            'classes' => $course->isSelfPaced() ? collect() : $course->classSessions()
+                ->where(fn ($query) => $query->where('status', ClassSessionStatus::Scheduled)->orWhere('id', $activity->course_class_session_id))
+                ->get(['id', 'held_on', 'starts_at', 'ends_at']),
             'posts' => $course->instructor->posts()->where('status', '!=', PostStatus::Draft)->latest('updated_at')->get(['id', 'title', 'status']),
             'typeSuggestions' => SaveActivityRequest::TYPE_SUGGESTIONS,
         ]);

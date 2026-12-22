@@ -69,6 +69,20 @@
                         <div class="field-error">{{ $errors->first('post_id') }}</div>
                     </div>
 
+                    @if ($classes->isNotEmpty())
+                        <div class="col-12">
+                            <label for="course_class_session_id" class="form-label fw-semibold">Held in class on <span class="text-secondary fw-normal">(optional)</span></label>
+                            <select id="course_class_session_id" name="course_class_session_id" @class(['form-select', 'is-invalid' => $errors->has('course_class_session_id')])>
+                                <option value="">No particular class</option>
+                                @foreach ($classes as $class)
+                                    <option value="{{ $class->id }}" @selected((string) old('course_class_session_id', $activity->course_class_session_id) === (string) $class->id)>{{ $class->held_on->format('D j M Y') }}, {{ $class->timeLabel() }}</option>
+                                @endforeach
+                            </select>
+                            <div class="field-error">{{ $errors->first('course_class_session_id') }}</div>
+                            <div class="option-help">Highlights that date on the attendance sheet and on your students' attendance page. Without a class, the class on its due day is highlighted.</div>
+                        </div>
+                    @endif
+
                     <div class="col-12">
                         <span class="form-label fw-semibold d-block">Attachment <span class="text-secondary fw-normal">(optional, e.g. a worksheet or starter files)</span></span>
                         @if ($activity->attachment_path)
@@ -125,7 +139,7 @@
                                    @class(['form-control', 'is-invalid' => $errors->has('submission_link')]) placeholder="https://forms.gle/...">
                             <div class="field-error">{{ $errors->first('submission_link') }}</div>
                         </div>
-                        <div class="option-help">You give marks the same way in every case, also from the marks grid or a CSV import. An activity whose due time has passed is added quietly, without notifying students.</div>
+                        <div class="option-help">You give marks the same way in every case, also from the marks grid or a CSV import. An activity already held or due is added quietly, without notifying students.</div>
                     </div>
                     <div class="col-12" x-show="handIn === 'online'">
                         <div class="form-check form-switch">

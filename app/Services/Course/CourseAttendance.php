@@ -6,6 +6,7 @@ use App\Enums\Course\AttendanceMark;
 use App\Enums\Course\ClassSessionStatus;
 use App\Models\Course\ClassAttendance;
 use App\Models\Course\Course;
+use App\Models\Course\CourseActivity;
 use App\Models\Course\CourseClassSession;
 use App\Models\Course\CourseRosterEntry;
 use App\Models\User;
@@ -32,6 +33,7 @@ class CourseAttendance
     /**
      * @return array{
      *     classes: Collection<int, CourseClassSession>,
+     *     activities: array<int, list<CourseActivity>>,
      *     planned: int,
      *     rows: list<array{entry: CourseRosterEntry, marks: array<int, AttendanceMark|null>, presents: int, absences: int, counted: int, percent: float|null}>
      * }
@@ -47,6 +49,7 @@ class CourseAttendance
 
         return [
             'classes' => $classes,
+            'activities' => $this->activitiesByClass($course, $classes, withDrafts: true),
             'planned' => $course->classSessions()->where('status', ClassSessionStatus::Scheduled)->count(),
             'rows' => $entries->map(fn (CourseRosterEntry $entry): array => $this->row(
                 $entry,
@@ -59,7 +62,7 @@ class CourseAttendance
     /**
      * The student's own row (for the classroom), or null when they are not on the roster.
      *
-     * @return array{classes: Collection<int, CourseClassSession>, row: array{entry: CourseRosterEntry, marks: array<int, AttendanceMark|null>, presents: int, absences: int, counted: int, percent: float|null}}|null
+     * @return array{classes: Collection<int, CourseClassSession>, activities: array<int, list<CourseActivity>>, row: array{entry: CourseRosterEntry, marks: array<int, AttendanceMark|null>, presents: int, absences: int, counted: int, percent: float|null}}|null
      */
     public function forStudent(Course $course, User $user): ?array
     {
@@ -75,7 +78,11 @@ class CourseAttendance
             ->pluck('status', 'course_class_session_id')
             ->all();
 
-        return ['classes' => $classes, 'row' => $this->row($entry, $classes, $marks)];
+        return [
+            'classes' => $classes,
+            'activities' => $this->activitiesByClass($course, $classes, withDrafts: false),
+            'row' => $this->row($entry, $classes, $marks),
+        ];
     }
 
     /**
@@ -197,6 +204,29 @@ class CourseAttendance
             ->where('status', ClassSessionStatus::Scheduled)
             ->whereHas('attendances')
             ->get();
+    }
+
+    /**
+     * The labs, quizzes, assignments and other activities of each class: the class chosen on the activity, or
+     * without one the class on its due day. Classes without any are left out.
+     *
+     * @param  Collection<int, CourseClassSession>  $classes
+     * @return array<int, list<CourseActivity>> class id => activities
+     */
+    private function activitiesByClass(Course $course, Collection $classes, bool $withDrafts): array
+    {
+        $classIdsByDay = $classes->reverse()->mapWithKeys(fn (CourseClassSession $class): array => [$class->held_on->toDateString() => $class->id]);
+        $byClass = [];
+
+        foreach ($course->activities()->when(! $withDrafts, fn ($query) => $query->where('is_published', true))->get() as $activity) {
+            $classId = $activity->course_class_session_id ?? $classIdsByDay->get((string) $activity->due_at?->toDateString());
+
+            if ($classId !== null && $classes->contains('id', $classId)) {
+                $byClass[$classId][] = $activity;
+            }
+        }
+
+        return $byClass;
     }
 
     /**
