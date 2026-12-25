@@ -16,8 +16,13 @@
     <h2 class="h5 mb-1">{{ $activity->title }} <span class="text-secondary fw-normal small">{{ $activity->activity_type }} · out of {{ $total }}</span></h2>
     <p class="text-secondary small mb-3">
         Type each student's marks and save. Leave a box empty for no marks yet (work they handed in stays, waiting to be graded).
+        Tick <strong>Absent</strong> for a student who missed it (counts as 0).
         Students without an account get marks too; they see them once they join with their roster email.
     </p>
+
+    @if ($activity->marks_hidden)
+        <div class="alert alert-info small">Students can't see these marks yet. Show them from the <a href="{{ route('instructor.courses.activities.index', $course) }}">Activities</a> page.</div>
+    @endif
 
     @if ($errors->any())
         <div class="alert alert-danger small">Some marks need fixing: {{ $errors->first() }}</div>
@@ -38,6 +43,7 @@
                                 <th scope="col">Roll No</th>
                                 <th scope="col">Name</th>
                                 <th scope="col">Hand-in</th>
+                                <th scope="col" class="text-center">Absent</th>
                                 <th scope="col" class="text-end">Marks / {{ $total }}</th>
                             </tr>
                         </thead>
@@ -45,7 +51,8 @@
                             @foreach ($entries as $entry)
                                 @php
                                     $submission = $submissions[$entry->id] ?? null;
-                                    $value = old('marks.'.$entry->id, $submission?->obtained_marks !== null ? \App\Models\Course\CourseAssessment::number((float) $submission->obtained_marks) : '');
+                                    $isAbsent = $errors->any() ? old('absent.'.$entry->id) !== null : (bool) $submission?->is_absent;
+                                    $value = old('marks.'.$entry->id, $submission?->obtained_marks !== null && ! $submission->is_absent ? \App\Models\Course\CourseAssessment::number((float) $submission->obtained_marks) : '');
                                 @endphp
                                 <tr @class(['text-secondary' => $entry->isDropped()]) data-marks-row="{{ $entry->roll_number }}">
                                     <td>{{ $loop->iteration }}</td>
@@ -59,6 +66,9 @@
                                         @else
                                             <span class="text-secondary">–</span>
                                         @endif
+                                    </td>
+                                    <td class="text-center">
+                                        <input type="checkbox" class="form-check-input" name="absent[{{ $entry->id }}]" value="1" aria-label="{{ $entry->name }} was absent" @checked($isAbsent)>
                                     </td>
                                     <td class="text-end">
                                         <label class="visually-hidden" for="mark-{{ $entry->id }}">Marks of {{ $entry->name }}</label>

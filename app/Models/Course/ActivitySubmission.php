@@ -46,9 +46,27 @@ class ActivitySubmission extends Model
         return [
             'status' => SubmissionStatus::class,
             'obtained_marks' => 'decimal:2',
+            'is_absent' => 'boolean',
             'submitted_at' => 'datetime',
             'graded_at' => 'datetime',
         ];
+    }
+
+    /**
+     * What the student may see: while the activity's marks are hidden, work they handed in shows without its
+     * marks and feedback, and a mark given without any work doesn't show at all.
+     */
+    public function forStudent(CourseActivity $activity): ?self
+    {
+        if (! $activity->marks_hidden || $this->status !== SubmissionStatus::Graded) {
+            return $this;
+        }
+
+        if ($this->submitted_at === null) {
+            return null;
+        }
+
+        return (clone $this)->forceFill(['status' => SubmissionStatus::Submitted, 'obtained_marks' => null, 'is_absent' => false, 'feedback' => null]);
     }
 
     /**

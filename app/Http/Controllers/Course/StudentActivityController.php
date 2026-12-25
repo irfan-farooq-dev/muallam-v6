@@ -31,7 +31,7 @@ class StudentActivityController extends Controller
         return view('courses.activity', [
             'course' => $course->load('instructor'),
             'activity' => $activity->load(['post', 'section:id,title']),
-            'submission' => $activity->submissions()->whereBelongsTo($request->user())->first(),
+            'submission' => $activity->submissions()->whereBelongsTo($request->user())->first()?->forStudent($activity),
             'canSubmit' => $request->user()->can('submitActivity', [$course, $activity]),
             'canManage' => $request->user()->can('manage', $course),
         ]);
@@ -49,6 +49,7 @@ class StudentActivityController extends Controller
             'submission_text' => $request->validated('submission_text'),
             'status' => $activity->isPastDue() ? SubmissionStatus::Late : SubmissionStatus::Submitted,
             'submitted_at' => now(),
+            'is_absent' => false,
         ]);
 
         if ($request->boolean('remove_file') || $request->hasFile('file')) {

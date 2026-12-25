@@ -56,7 +56,7 @@
 
             @if ($myResult)
                 @php($number = fn ($value) => \App\Models\Course\CourseAssessment::number((float) $value))
-                <div class="card mt-3" data-my-result>
+                <div class="card mt-3" id="your-marks" style="scroll-margin-top: 6rem;" data-my-result>
                     <div class="card-header d-flex flex-wrap align-items-center gap-2">
                         <span class="h6 mb-0 me-auto">Your marks</span>
                         <span class="fw-semibold">{{ $myResult['row']['total'] === null ? '–' : $number($myResult['row']['total']) }} / {{ $number($myResult['weight']) }}</span>
@@ -64,9 +64,28 @@
                     <ul class="list-group list-group-flush small">
                         @foreach ($myResult['assessments'] as $part)
                             @php($cell = $myResult['row']['parts'][$part->id])
-                            <li class="list-group-item d-flex gap-2">
-                                <span class="me-auto">{{ $part->name }} <span class="text-secondary">({{ $cell['detail'] }})</span></span>
-                                <span>{{ $cell['score'] === null ? '–' : $number($cell['score']) }} / {{ $number($part->weight) }}</span>
+                            <li class="list-group-item">
+                                <div class="d-flex gap-2">
+                                    <span class="me-auto"><span class="fw-semibold">{{ $part->name }}</span> <span class="text-secondary">({{ $cell['detail'] }})</span></span>
+                                    <span class="fw-semibold text-nowrap">{{ $cell['score'] === null ? '–' : $number($cell['score']) }} / {{ $number($part->weight) }}</span>
+                                </div>
+                                @if ($cell['items'] !== [])
+                                    <ul class="list-unstyled mt-2 mb-0 ps-3">
+                                        @foreach ($cell['items'] as $item)
+                                            <li @class(['d-flex gap-2 py-1', 'text-secondary' => ! $item['counted']]) data-my-mark="{{ $item['title'] }}">
+                                                <span class="me-auto">{{ $item['title'] }}@unless ($item['counted']) <span class="badge bg-label-secondary fw-normal">Not counted</span>@endunless</span>
+                                                @if ($item['absent'])
+                                                    <span @class(['text-nowrap', 'text-danger' => $item['counted']])>Absent</span>
+                                                @else
+                                                    <span class="text-nowrap">{{ $number($item['obtained']) }} / {{ $number($item['total']) }}</span>
+                                                @endif
+                                            </li>
+                                        @endforeach
+                                    </ul>
+                                    @if ($part->count_best && collect($cell['items'])->contains('counted', false))
+                                        <div class="text-secondary ps-3 pt-1">Your best {{ $part->count_best }} count.</div>
+                                    @endif
+                                @endif
                             </li>
                         @endforeach
                         @if ($myResult['sessionalWeight'] > 0)

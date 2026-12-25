@@ -43,7 +43,11 @@
                                     @php($submission = $byActivity->get($activity->id))
                                     <td class="text-center">
                                         @if ($submission?->status === \App\Enums\Course\SubmissionStatus::Graded)
-                                            {{ $format($submission->obtained_marks) }}
+                                            @if ($submission->is_absent)
+                                                <span class="text-danger" title="Absent">A</span>
+                                            @else
+                                                {{ $format($submission->obtained_marks) }}
+                                            @endif
                                         @elseif ($submission)
                                             <span class="badge bg-label-info" title="{{ $submission->status->label() }}">{{ $submission->status === \App\Enums\Course\SubmissionStatus::Resubmit ? 'redo' : 'to grade' }}</span>
                                         @else

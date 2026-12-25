@@ -14,9 +14,13 @@
 
     <p class="text-secondary mb-4">Assignments, labs, quizzes and vivas: set the marks and due time, then grade what your {{ $studentsCount }} {{ \Illuminate\Support\Str::plural('student', $studentsCount) }} hand in.</p>
 
+    @if ($canEdit)
+        @include('courses.instructor.partials.hidden-marks', ['from' => 'activities'])
+    @endif
+
     @if (session('importErrors'))
         <div class="alert alert-warning small" data-import-errors>
-            <div class="fw-semibold mb-1">Some marks were not imported:</div>
+            <div class="fw-semibold mb-1">Columns that could not be imported:</div>
             <ul class="mb-0">
                 @foreach (session('importErrors') as $importError)
                     <li>{{ $importError }}</li>
@@ -29,21 +33,32 @@
         <details class="card mb-4" data-marks-import @if ($errors->getBag('marksImport')->any()) open @endif>
             <summary class="card-header"><span class="h6"><i class="bi bi-upload me-1"></i>Import marks from a spreadsheet</span></summary>
             <div class="card-body">
-                <form method="POST" action="{{ route('instructor.courses.activities.import-marks', $course) }}" enctype="multipart/form-data">
+                <form method="POST" action="{{ route('instructor.courses.activities.import-marks.read', $course) }}" enctype="multipart/form-data">
                     @csrf
+                    <p class="small text-secondary mb-2">
+                        Your marks sheet saved as CSV, with a <strong>Roll No.</strong> column and one column per quiz, lab, assignment or exam.
+                        Put the total marks and the date in the heading:
+                    </p>
+                    <ul class="small text-secondary">
+                        <li><code>Quiz 1 (T.M: 10) - Date: 17-09-2026</code>, <code>Lab 1 (T.M: 10) - Date: 24-09-2026</code></li>
+                        <li><code>Midterm CLO 1 (30)</code>, <code>Midterm CLO 2 (10)</code> or <code>Final (T.M: 40)</code> for exams</li>
+                    </ul>
                     <p class="small text-secondary">
-                        A CSV with a <strong>Roll No</strong> column and one column per activity, headed with its title, e.g.
-                        <code>Roll No, Name, Quiz 1 (10), Quiz 2 (10), Assignment 1 (20)</code>. The number in brackets is the activity's total.
-                        A, Abs or Absent counts as 0; empty cells are left as they are. Name, Sr. No. and total columns are ignored.
+                        “Absent” or any other words in a cell count as absent (0). You check everything before it is saved,
+                        and you can upload the corrected sheet again at any time.
                     </p>
                     <input type="file" name="file" accept=".csv,text/csv,text/plain" required aria-label="Marks CSV file"
                            @class(['form-control', 'is-invalid' => $errors->getBag('marksImport')->has('file')])>
                     <div class="field-error">{{ $errors->getBag('marksImport')->first('file') }}</div>
-                    <div class="form-check mt-2">
-                        <input class="form-check-input" type="checkbox" id="create_missing" name="create_missing" value="1" checked>
-                        <label class="form-check-label" for="create_missing">Create missing activities from columns with a total, e.g. “Quiz 3 (10)” (type Quiz, marked in class, added without notifying students)</label>
+                    <div class="form-check mt-3">
+                        <input class="form-check-input" type="checkbox" id="empty_is_absent" name="empty_is_absent" value="1" checked>
+                        <label class="form-check-label" for="empty_is_absent">Count empty cells as absent (marks already on the site stay)</label>
                     </div>
-                    <button type="submit" class="btn btn-accent mt-3"><i class="bi bi-upload me-1"></i>Import marks</button>
+                    <div class="form-check mt-1">
+                        <input class="form-check-input" type="checkbox" id="create_missing" name="create_missing" value="1" checked>
+                        <label class="form-check-label" for="create_missing">Add activities that aren't on the site yet (students aren't notified)</label>
+                    </div>
+                    <button type="submit" class="btn btn-accent mt-3">Check the sheet<i class="bi bi-arrow-right ms-1"></i></button>
                 </form>
             </div>
         </details>
@@ -92,6 +107,9 @@
                                     @unless ($activity->is_published)
                                         <span class="badge bg-label-secondary me-1">Hidden</span>
                                     @endunless
+                                    @if ($activity->marks_hidden)
+                                        <span class="badge bg-label-warning me-1">Marks not shown</span>
+                                    @endif
                                     <a href="{{ route('instructor.courses.activities.submissions', [$course, $activity]) }}" class="fw-semibold">{{ $activity->title }}</a>
                                     @if ($activity->section)
                                         <div class="small text-secondary">{{ $activity->section->title }}</div>

@@ -52,7 +52,7 @@
                             'bg-label-info' => $submission->status === \App\Enums\Course\SubmissionStatus::Submitted,
                             'bg-label-danger' => $submission->status === \App\Enums\Course\SubmissionStatus::Resubmit])>{{ $submission->status->label() }}</span>
                         @if ($submission->obtained_marks !== null)
-                            <span class="fw-semibold">{{ $format($submission->obtained_marks) }} / {{ $format($total) }}</span>
+                            <span class="fw-semibold">{{ $submission->is_absent ? 'Absent' : $format($submission->obtained_marks).' / '.$format($total) }}</span>
                         @endif
                     @endif
                 </div>
@@ -71,7 +71,7 @@
                         <div class="col-sm-3 col-lg-2">
                             <div class="input-group input-group-sm">
                                 <input type="number" name="obtained_marks" min="0" max="{{ $total }}" step="0.25" aria-label="Marks for {{ $student->name }}"
-                                       value="{{ $isThisForm ? old('obtained_marks') : ($submission?->obtained_marks !== null ? $format($submission->obtained_marks) : '') }}"
+                                       value="{{ $isThisForm ? old('obtained_marks') : ($submission?->obtained_marks !== null && ! $submission->is_absent ? $format($submission->obtained_marks) : '') }}"
                                        @class(['form-control', 'is-invalid' => $isThisForm && $gradeErrors->has('obtained_marks')])>
                                 <span class="input-group-text">/ {{ $format($total) }}</span>
                             </div>

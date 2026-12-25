@@ -17,9 +17,13 @@
         $number = fn ($value) => \App\Models\Course\CourseAssessment::number((float) $value);
     @endphp
 
+    @if ($canEdit)
+        @include('courses.instructor.partials.hidden-marks', ['from' => 'results'])
+    @endif
+
     <p class="text-secondary mb-4">
-        Set how the course is marked: sessional categories made of your activities (each activity type, e.g. Assignment
-        or Lab, is one category) or of your online quizzes, and exams whose marks you enter out of any total. Every part is scaled to its weight;
+        Set how the course is marked: sessional categories made of your activities (one activity type, e.g. Quiz,
+        or several together, e.g. Lab and Assignment) or of your online quizzes, and exams whose marks you enter out of any total. Every part is scaled to its weight;
         the parts add up to 100. In a category each activity counts equally unless you count it by marks.
     </p>
 
@@ -179,7 +183,7 @@
                     </div>
                     <div class="col-sm-4" x-show="kind === 'activities'" x-cloak>
                         <label for="part-type" class="form-label fw-semibold">Activity type</label>
-                        <input type="text" id="part-type" name="activity_type" maxlength="50" list="activity-types" value="{{ old('activity_type', $editing?->activity_type) }}"
+                        <input type="text" id="part-type" name="activity_type" maxlength="255" list="activity-types" value="{{ old('activity_type', $editing?->activity_type) }}"
                                @class(['form-control', 'is-invalid' => $partErrors->has('activity_type')]) placeholder="e.g. Assignment">
                         <datalist id="activity-types">
                             @foreach ($activityTypes as $type)
@@ -187,6 +191,7 @@
                             @endforeach
                         </datalist>
                         <div class="field-error">{{ $partErrors->first('activity_type') }}</div>
+                        <div class="option-help">Several types in one part: separate them with commas, e.g. Lab, Assignment.</div>
                     </div>
                     <div class="col-sm-4 small text-secondary" x-show="kind === 'quizzes'" x-cloak>
                         Counts every published quiz on the Quizzes tab: each student's best submitted attempt; a quiz not taken counts as 0.

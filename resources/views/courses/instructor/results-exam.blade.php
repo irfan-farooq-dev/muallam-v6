@@ -9,10 +9,12 @@
 @section('member_content')
     @include('courses.instructor.partials.tabs', ['course' => $course])
 
-    @php($outOf = \App\Models\Course\CourseAssessment::number((float) $exam->out_of))
+    @php
+        $outOf = \App\Models\Course\CourseAssessment::number((float) $exam->out_of);
+    @endphp
 
     <h2 class="h5 mb-1">{{ $exam->name }} marks</h2>
-    <p class="text-secondary small mb-3">Out of {{ $outOf }}, scaled to {{ \App\Models\Course\CourseAssessment::number((float) $exam->weight) }}. Leave a box empty for a student with no marks yet.</p>
+    <p class="text-secondary small mb-3">Out of {{ $outOf }}, scaled to {{ \App\Models\Course\CourseAssessment::number((float) $exam->weight) }}. Leave a box empty for a student with no marks yet; tick Absent for one who missed it (counts as 0).</p>
 
     @if ($errors->any())
         <div class="alert alert-danger small">Some marks need fixing: {{ $errors->first() }}</div>
@@ -32,24 +34,49 @@
                                 <th scope="col">Sr.</th>
                                 <th scope="col">Roll No</th>
                                 <th scope="col">Name</th>
-                                <th scope="col" class="text-end">Marks / {{ $outOf }}</th>
+                                <th scope="col" class="text-center">Absent</th>
+                                @forelse ($exam->breakdown ?? [] as $clo)
+                                    <th scope="col" class="text-end">{{ $clo['name'] }} / {{ \App\Models\Course\CourseAssessment::number((float) $clo['out_of']) }}</th>
+                                @empty
+                                    <th scope="col" class="text-end">Marks / {{ $outOf }}</th>
+                                @endforelse
                             </tr>
                         </thead>
                         <tbody>
                             @foreach ($entries as $entry)
-                                @php($value = old('marks.'.$entry->id, isset($marks[$entry->id]) ? \App\Models\Course\CourseAssessment::number((float) $marks[$entry->id]) : ''))
+                                @php
+                                    $mark = $marks->get($entry->id);
+                                    $isAbsent = $errors->any() ? old('absent.'.$entry->id) !== null : (bool) $mark?->is_absent;
+                                    $format = fn ($value) => $value === null || $isAbsent ? '' : \App\Models\Course\CourseAssessment::number((float) $value);
+                                @endphp
                                 <tr @class(['text-secondary' => $entry->isDropped()]) data-exam-row="{{ $entry->roll_number }}">
                                     <td>{{ $loop->iteration }}</td>
                                     <td class="font-monospace small">{{ $entry->roll_number }}</td>
                                     <td>{{ $entry->name }}@if ($entry->isDropped()) <span class="badge bg-label-secondary">Dropped</span>@endif</td>
-                                    <td class="text-end">
-                                        <label class="visually-hidden" for="mark-{{ $entry->id }}">Marks of {{ $entry->name }}</label>
-                                        <input type="number" id="mark-{{ $entry->id }}" name="marks[{{ $entry->id }}]" value="{{ $value }}" step="0.01" min="0" max="{{ (float) $exam->out_of }}"
-                                               @class(['form-control form-control-sm d-inline-block text-end', 'is-invalid' => $errors->has('marks.'.$entry->id)]) style="width: 7rem">
-                                        @error('marks.'.$entry->id)
-                                            <div class="field-error">{{ $message }}</div>
-                                        @enderror
+                                    <td class="text-center">
+                                        <input type="checkbox" class="form-check-input" name="absent[{{ $entry->id }}]" value="1" aria-label="{{ $entry->name }} was absent" @checked($isAbsent)>
                                     </td>
+                                    @if ($exam->breakdown)
+                                        @foreach ($exam->breakdown as $index => $clo)
+                                            <td class="text-end">
+                                                <input type="number" name="clo[{{ $entry->id }}][{{ $index }}]" value="{{ old('clo.'.$entry->id.'.'.$index, $format($mark?->breakdown[$clo['name']] ?? null)) }}" step="0.01" min="0" max="{{ (float) $clo['out_of'] }}"
+                                                       aria-label="{{ $clo['name'] }} marks of {{ $entry->name }}"
+                                                       @class(['form-control form-control-sm d-inline-block text-end', 'is-invalid' => $errors->has('clo.'.$entry->id.'.'.$index)]) style="width: 6rem">
+                                                @error('clo.'.$entry->id.'.'.$index)
+                                                    <div class="field-error">{{ $message }}</div>
+                                                @enderror
+                                            </td>
+                                        @endforeach
+                                    @else
+                                        <td class="text-end">
+                                            <label class="visually-hidden" for="mark-{{ $entry->id }}">Marks of {{ $entry->name }}</label>
+                                            <input type="number" id="mark-{{ $entry->id }}" name="marks[{{ $entry->id }}]" value="{{ old('marks.'.$entry->id, $format($mark?->obtained)) }}" step="0.01" min="0" max="{{ (float) $exam->out_of }}"
+                                                   @class(['form-control form-control-sm d-inline-block text-end', 'is-invalid' => $errors->has('marks.'.$entry->id)]) style="width: 7rem">
+                                            @error('marks.'.$entry->id)
+                                                <div class="field-error">{{ $message }}</div>
+                                            @enderror
+                                        </td>
+                                    @endif
                                 </tr>
                             @endforeach
                         </tbody>

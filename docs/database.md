@@ -719,10 +719,12 @@ A part of a university class's marks scheme (Results tab), worth `weight` of 100
 | kind | varchar(20) | `AssessmentKind`: activities or quizzes (sessional categories; quizzes = the online quizzes' best attempts), exam |
 | name | varchar(50) | e.g. Assignments, Midterm |
 | weight | decimal(5,2) | the parts add up to at most 100 |
-| activity_type | varchar(50), null | activities: the `course_activities.activity_type` it counts (case-insensitive) |
+| activity_type | varchar(255), null | activities: the `course_activities.activity_type` it counts (case-insensitive), or several: "Lab, Assignment" |
 | weigh_by_marks | boolean, default false | activities, quizzes: count by marks instead of each item equally |
 | count_best | tinyint unsigned, null | activities, quizzes: only each student's best N count (null: all) |
 | out_of | decimal(6,2), null | exam: the paper's total; marks are scaled to the weight |
+| breakdown | json, null | exam kept per CLO: `[{"name": "CLO 1", "out_of": 30}, ...]` |
+| marks_hidden | boolean, default false | exam: imported marks not shown to students yet |
 | sort_order | smallint unsigned | |
 | created_at, updated_at | timestamps | |
 
@@ -736,6 +738,8 @@ Index: `(course_id, sort_order)`.
 | course_assessment_id | FK course_assessments, cascade on delete | an exam part |
 | course_roster_entry_id | FK course_roster_entries, cascade on delete | |
 | obtained | decimal(6,2) | out of the exam's `out_of` |
+| is_absent | boolean, default false | missed it; `obtained` is 0 |
+| breakdown | json, null | marks per CLO: `{"CLO 1": 28.5, ...}` |
 | created_at, updated_at | timestamps | |
 
 Indexes: unique `(course_assessment_id, course_roster_entry_id)`; `course_roster_entry_id`.
@@ -759,6 +763,7 @@ Indexes: unique `(course_assessment_id, course_roster_entry_id)`; `course_roster
 | due_at | timestamp, null | UTC |
 | allow_late | boolean, default false | |
 | is_published | boolean, default false | students see published ones only |
+| marks_hidden | boolean, default false | imported marks not shown to students yet |
 | sort_order | int unsigned, default 0 | |
 | created_at, updated_at | timestamps | |
 
@@ -777,6 +782,7 @@ Index: `(course_id, sort_order)`.
 | original_name | varchar(255), null | |
 | mime_type | varchar(100), null | |
 | obtained_marks | decimal(6,2), null | |
+| is_absent | boolean, default false | missed it; `obtained_marks` is 0 |
 | feedback | text, null | |
 | status | varchar(20), default `submitted` | `SubmissionStatus`: submitted, late, graded, resubmit |
 | submitted_at | timestamp, null | updated on resubmission |

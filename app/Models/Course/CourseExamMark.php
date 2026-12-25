@@ -8,7 +8,8 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /**
- * A roster student's marks in an exam of the marks scheme (out of the exam's `out_of`).
+ * A roster student's marks in an exam of the marks scheme (out of the exam's `out_of`), with the marks of each
+ * CLO in `breakdown` ("CLO 1" => 28.5) when the exam has them.
  */
 class CourseExamMark extends Model
 {
@@ -20,7 +21,7 @@ class CourseExamMark extends Model
      */
     protected function casts(): array
     {
-        return ['obtained' => 'decimal:2'];
+        return ['obtained' => 'decimal:2', 'is_absent' => 'boolean', 'breakdown' => 'array'];
     }
 
     /**

@@ -37,6 +37,8 @@ class CourseActivity extends Model
             'requires_submission' => 'boolean',
             'allow_late' => 'boolean',
             'is_published' => 'boolean',
+            // Marks entered but not shown to students yet (after an import).
+            'marks_hidden' => 'boolean',
             'due_at' => 'datetime',
             'sort_order' => 'integer',
         ];

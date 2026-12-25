@@ -104,7 +104,11 @@
                                             <a href="{{ route('classroom.activities.show', [$course, $item]) }}" class="classroom-lecture-link">
                                                 <span class="me-auto">{{ $item->title }}</span>
                                                 @if ($mine?->status === \App\Enums\Course\SubmissionStatus::Graded)
-                                                    <small class="text-success text-nowrap">{{ rtrim(rtrim(number_format((float) $mine->obtained_marks, 2), '0'), '.') }}/{{ rtrim(rtrim(number_format((float) $item->total_marks, 2), '0'), '.') }}</small>
+                                                    @if ($mine->is_absent)
+                                                        <small class="text-danger text-nowrap">Absent</small>
+                                                    @else
+                                                        <small class="text-success text-nowrap">{{ rtrim(rtrim(number_format((float) $mine->obtained_marks, 2), '0'), '.') }}/{{ rtrim(rtrim(number_format((float) $item->total_marks, 2), '0'), '.') }}</small>
+                                                    @endif
                                                 @elseif ($mine)
                                                     <small class="text-secondary text-nowrap">{{ $mine->status->label() }}</small>
                                                 @elseif ($item->due_at)
@@ -127,6 +131,14 @@
                                 @else
                                     <span class="small text-secondary">View</span>
                                 @endif
+                            </span>
+                        </a>
+                    @endif
+                    @if ($showsMarks)
+                        <a href="{{ route('classroom.schedule', $course) }}#your-marks" class="card mt-3 text-reset text-decoration-none" data-my-marks-link>
+                            <span class="card-body d-flex align-items-center gap-2">
+                                <span class="h6 mb-0 me-auto"><i class="bi bi-award me-1"></i>Your marks</span>
+                                <span class="small text-secondary">View</span>
                             </span>
                         </a>
                     @endif

@@ -1,0 +1,310 @@
+<?php
+
+namespace Tests\Feature\Courses;
+
+use App\Enums\Course\AssessmentKind;
+use App\Models\Course\ActivitySubmission;
+use App\Models\Course\Course;
+use App\Models\Course\CourseActivity;
+use App\Models\Course\CourseAssessment;
+use App\Models\Course\CourseClassSession;
+use App\Models\Course\CourseEnrollment;
+use App\Models\Course\CourseExamMark;
+use App\Models\Course\CourseRosterEntry;
+use App\Models\User;
+use App\Services\Course\CourseResults;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Carbon;
+use Illuminate\Testing\TestResponse;
+use Tests\TestCase;
+
+class MarksImportTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private const HEADINGS = 'Roll No.,Name,Midterm CLO 1(30),Midterm CLO 2(10),Quiz 1 (T.M: 10) - Date: 17-09-2026,Quiz 2 (T.M: 20) - Date: 29-09-2026 ,,Midterm Q1,Lab 1 (T.M: 10) - Date: 24-09-2026,';
+
+    private Course $course;
+
+    private User $instructor;
+
+    private User $fatima;
+
+    /** @var array<string, CourseRosterEntry> */
+    private array $rows = [];
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        Carbon::setTestNow('2026-12-26 10:00');
+
+        $this->course = Course::factory()->enrolling()->create(['title' => 'Cloud Computing']);
+        $this->instructor = $this->course->instructor;
+        $this->fatima = User::factory()->create(['email' => 'bitf23m001@pucit.edu.pk']);
+        CourseEnrollment::factory()->for($this->course)->for($this->fatima)->approved()->create();
+
+        foreach (['BITF23M001' => 'FATIMA MUSHARAF', 'BITF23M003' => 'SAAD ZUBAIR', 'BITF23M007' => 'ALI HAMZA', 'BITF23M010' => 'FABIHA KHAN', 'BITF23M011' => 'AYESHA TANVEER'] as $roll => $name) {
+            $this->rows[$roll] = CourseRosterEntry::factory()->for($this->course)->create([
+                'roll_number' => $roll, 'name' => $name,
+                'user_id' => $roll === 'BITF23M001' ? $this->fatima->id : null,
+                'dropped_on' => $roll === 'BITF23M010' ? '2026-10-01' : null,
+            ]);
+        }
+    }
+
+    protected function tearDown(): void
+    {
+        Carbon::setTestNow();
+
+        parent::tearDown();
+    }
+
+    /**
+     * @param  list<string>  $lines
+     * @param  array<string, string>  $options
+     */
+    private function upload(array $lines, string $headings = self::HEADINGS, array $options = ['create_missing' => '1', 'empty_is_absent' => '1']): TestResponse
+    {
+        return $this->actingAs($this->instructor)->post(route('instructor.courses.activities.import-marks.read', $this->course), $options + [
+            'file' => UploadedFile::fake()->createWithContent('Marks Sheet.csv', implode("\n", [$headings, ...$lines])),
+        ]);
+    }
+
+    private function preview(): TestResponse
+    {
+        return $this->actingAs($this->instructor)->get(route('instructor.courses.activities.import-marks', $this->course));
+    }
+
+    private function save(): TestResponse
+    {
+        return $this->actingAs($this->instructor)->put(route('instructor.courses.activities.import-marks.save', $this->course));
+    }
+
+    private function show(): void
+    {
+        $this->actingAs($this->instructor)->put(route('instructor.courses.results.visibility', $this->course), ['results_visible' => '1', 'from' => 'activities'])
+            ->assertRedirect(route('instructor.courses.activities.index', $this->course));
+    }
+
+    private function mark(string $activity, string $roll): ?ActivitySubmission
+    {
+        return CourseActivity::where('title', $activity)->sole()->submissions()->where('course_roster_entry_id', $this->rows[$roll]->id)->first();
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function sampleLines(): array
+    {
+        return [
+            'BITF23M001,FATIMA MUSHARAF,28.5,9,8.5,18,,9,9,',
+            'bitf23m003,SAAD ZUBAIR,27.5,8,Absent,15,,10,SSI Visit,',
+            'BITF23M007,ALI HAMZA,25,10,8.5,,,9,25,',
+            'BITF23M010,FABIHA KHAN,0,0,,,,,,',
+            'BITF23M099,NOT LISTED,20,5,5,5,,5,5,',
+        ];
+    }
+
+    public function test_the_sheet_is_checked_before_anything_is_saved(): void
+    {
+        CourseClassSession::factory()->for($this->course)->create(['held_on' => '2026-09-17', 'starts_at' => '12:15', 'ends_at' => '14:15']);
+
+        $this->upload($this->sampleLines())->assertRedirect(route('instructor.courses.activities.import-marks', $this->course));
+
+        $this->preview()->assertOk()
+            ->assertSee('3</strong> students matched', false)
+            ->assertSee('Thu 17 Sep 2026')->assertSee('Class 12:15')
+            ->assertSee('No class on the schedule that day')
+            ->assertSeeInOrder(['Empty cells that will count as absent', 'Quiz 2', 'BITF23M007'])
+            ->assertSee('“SSI Visit”: BITF23M003 (Lab 1)')
+            ->assertSee('BITF23M007, Lab 1: “25” is not a mark from 0 to 10')
+            ->assertSee('BITF23M099')
+            ->assertSee('Dropped students, skipped: BITF23M010')
+            ->assertSee('nothing changes: BITF23M011')
+            ->assertSee('Midterm Q1')
+            ->assertSee('A marks scheme will be added')
+            ->assertSee('CLO 1 (30) + CLO 2 (10)');
+
+        $this->assertSame([0, 0, 0], [CourseActivity::count(), CourseExamMark::count(), CourseAssessment::count()]);
+    }
+
+    public function test_saving_adds_the_activities_with_dates_absences_and_the_exam_per_clo(): void
+    {
+        $class = CourseClassSession::factory()->for($this->course)->create(['held_on' => '2026-09-17']);
+        $this->upload($this->sampleLines());
+
+        $this->save()->assertSessionHas('success', '11 marks saved. New activities: Quiz 1, Quiz 2, Lab 1.');
+
+        $quiz = CourseActivity::where('title', 'Quiz 1')->sole();
+        $this->assertSame(['Quiz', '10.00', false, true, true], [$quiz->activity_type, $quiz->total_marks, $quiz->requires_submission, $quiz->is_published, $quiz->marks_hidden]);
+        $this->assertSame([$class->id, '2026-09-17'], [$quiz->course_class_session_id, $quiz->due_at->toDateString()]);
+        $this->assertSame('Lab', CourseActivity::where('title', 'Lab 1')->value('activity_type'));
+
+        $this->assertSame(['8.50', false, $this->fatima->id], [$this->mark('Quiz 1', 'BITF23M001')->obtained_marks, $this->mark('Quiz 1', 'BITF23M001')->is_absent, $this->mark('Quiz 1', 'BITF23M001')->user_id]);
+
+        foreach ([['Quiz 1', 'BITF23M003'], ['Quiz 2', 'BITF23M007'], ['Lab 1', 'BITF23M003']] as [$title, $roll]) {
+            $this->assertSame(['0.00', true], [$this->mark($title, $roll)->obtained_marks, $this->mark($title, $roll)->is_absent], "{$title} {$roll}");
+        }
+
+        // An unreadable mark, a dropped student and one missing from the sheet get nothing.
+        $this->assertNull($this->mark('Lab 1', 'BITF23M007'));
+        $this->assertNull($this->mark('Quiz 1', 'BITF23M010'));
+        $this->assertNull($this->mark('Quiz 1', 'BITF23M011'));
+
+        $this->assertSame(['Quizzes:12.50:5', 'Labs and assignments:12.50:', 'Midterm:35.00:', 'Final:40.00:'],
+            $this->course->assessments()->get()->map(fn (CourseAssessment $part): string => "{$part->name}:{$part->weight}:{$part->count_best}")->all());
+        $midterm = $this->course->assessments()->where('name', 'Midterm')->sole();
+        $this->assertSame(['40.00', 3], [$midterm->out_of, $midterm->examMarks()->count()]);
+        $fatimas = $midterm->examMarks()->where('course_roster_entry_id', $this->rows['BITF23M001']->id)->sole();
+        $this->assertSame('37.50', $fatimas->obtained);
+        $this->assertEquals(['CLO 1' => 28.5, 'CLO 2' => 9], $fatimas->breakdown);
+
+        $this->assertSame(0, $this->fatima->notifications()->count());
+        $this->save()->assertStatus(410);
+    }
+
+    public function test_a_corrected_sheet_updates_only_what_changed(): void
+    {
+        $this->upload($this->sampleLines());
+        $this->save();
+        $this->show();
+
+        // The same sheet again: nothing to do.
+        $this->upload($this->sampleLines());
+        $this->preview()->assertSee('0 new, 0 changed');
+        $this->save()->assertSessionHas('success', 'No marks changed.');
+
+        $this->upload([
+            'BITF23M001,FATIMA MUSHARAF,29.5,8,9,,,9,9,',
+            'BITF23M003,SAAD ZUBAIR,27.5,8,7,15,,10,8,',
+        ]);
+        $this->preview()
+            ->assertSee('BITF23M001, Quiz 1: 8.5 → 9')
+            ->assertSee('BITF23M003, Quiz 1: Absent → 7')
+            ->assertSee('BITF23M001, Midterm: 37.5 → 37.5 (marks per CLO)');
+        $this->save()->assertSessionHas('success', '4 marks saved.');
+
+        $this->assertSame(['7.00', false], [$this->mark('Quiz 1', 'BITF23M003')->obtained_marks, $this->mark('Quiz 1', 'BITF23M003')->is_absent]);
+        // An emptied cell doesn't take a saved mark away.
+        $this->assertSame('18.00', $this->mark('Quiz 2', 'BITF23M001')->obtained_marks);
+        $this->assertSame(3, CourseActivity::count());
+        $this->assertFalse(CourseActivity::where('marks_hidden', true)->exists(), 'Corrections to marks students see stay shown.');
+    }
+
+    public function test_students_see_their_marks_only_once_shown(): void
+    {
+        $lines = ['BITF23M001,FATIMA,8,18,Absent,5,10,9,7'];
+        $headings = 'Roll No.,Name,Quiz 1 (10),Quiz 2 (20),Quiz 3 (10),Quiz 4 (10),Quiz 5 (10),Quiz 6 (10),Midterm (T.M: 10)';
+        $this->upload($lines, $headings);
+        $this->save();
+        $quiz = CourseActivity::where('title', 'Quiz 1')->sole();
+
+        $this->actingAs($this->instructor)->get(route('instructor.courses.activities.index', $this->course))->assertSee('data-hidden-marks', false)->assertSee('Marks not shown');
+        $this->actingAs($this->fatima)->get(route('classroom.activities.show', [$this->course, $quiz]))->assertOk()->assertDontSee('data-grade', false);
+        $this->actingAs($this->fatima)->get(route('classroom.show', $this->course))->assertOk()->assertDontSee('8/10')->assertDontSee('data-my-marks-link', false);
+
+        // A result already shown leaves hidden marks out.
+        $this->course->forceFill(['results_visible' => true])->save();
+        $this->actingAs($this->fatima)->get(route('classroom.schedule', $this->course))->assertOk()->assertSee('Your marks')->assertDontSee('Quiz 1')->assertDontSee('7 / 10');
+
+        $this->show();
+
+        $this->actingAs($this->fatima)->get(route('classroom.activities.show', [$this->course, $quiz]))->assertOk()->assertSee('8 / 10');
+        $this->actingAs($this->fatima)->get(route('classroom.show', $this->course))->assertOk()->assertSee('8/10')->assertSee('Absent')->assertSee('data-my-marks-link', false);
+        // Best 5 of 6: (0.8 + 0.9 + 0.5 + 1 + 0.9) / 5 of 12.5; the missed one isn't counted.
+        $this->actingAs($this->fatima)->get(route('classroom.schedule', $this->course))->assertOk()
+            ->assertSee('10.25 / 12.5')->assertSee('24.5 / 35')
+            ->assertSeeInOrder(['Quiz 3', 'Not counted', 'Absent', 'Quiz 4'])
+            ->assertSee('Your best 5 count.');
+    }
+
+    public function test_labs_and_assignments_count_together(): void
+    {
+        $part = CourseAssessment::factory()->for($this->course)->create(['name' => 'Labs and assignments', 'weight' => 12.5, 'activity_type' => 'Lab, Assignment']);
+        $this->upload(['BITF23M001,FATIMA,8,10,5'], 'Roll No.,Name,Lab 1 (T.M: 10) - Date: 24-09-2026,Lab 2 (20),Assignment 1 (T.M: 10) - 01-10-2026');
+        $this->save();
+
+        $sheet = app(CourseResults::class)->sheet($this->course);
+        $row = collect($sheet['rows'])->first(fn (array $row): bool => $row['entry']->is($this->rows['BITF23M001']));
+        $this->assertSame(7.5, $row['parts'][$part->id]['score'], '(0.8 + 0.5 + 0.5) / 3 of 12.5');
+        $this->assertSame(['Lab 1', 'Lab 2', 'Assignment 1'], array_column($row['parts'][$part->id]['items'], 'title'));
+        $this->assertSame('2026-10-01', CourseActivity::where('title', 'Assignment 1')->sole()->due_at->toDateString());
+
+        // A type counts in one part only.
+        $this->actingAs($this->instructor)->post(route('instructor.courses.results.store', $this->course), ['kind' => 'activities', 'name' => 'Labs', 'weight' => 5, 'activity_type' => 'lab'])
+            ->assertSessionHasErrorsIn('assessment', ['activity_type']);
+    }
+
+    public function test_columns_that_can_not_be_used_are_explained(): void
+    {
+        CourseAssessment::factory()->for($this->course)->create();
+        $activity = CourseActivity::factory()->for($this->course)->create(['title' => 'Quiz 1', 'activity_type' => 'Quiz', 'total_marks' => 20]);
+
+        $this->upload(
+            ['BITF23M001,8,5,,30,4,12', 'BITF23M003,,5,,30,4,'],
+            'Roll No.,Quiz 1 (10),Viva,Lab 4 (T.M: 10) - Date: 30-12-2026,Final (40),Project (5) - 31-02-2026,Quiz 9 (T.M: 20) - Date: 31-12-2026',
+        );
+        $this->preview()
+            ->assertSee('was 20')
+            ->assertSee('no activity is called “Viva”')
+            ->assertSee('Lab 4: no marks in it yet.')
+            ->assertSee('your marks scheme has no Final exam')
+            ->assertSee('“31-02-2026” is not a date');
+        $this->save();
+
+        $this->assertSame('10.00', $activity->fresh()->total_marks);
+        $this->assertNull($this->mark('Quiz 9', 'BITF23M003'), 'An empty cell before the date is not an absence.');
+        $this->assertSame(0, $this->course->assessments()->where('kind', AssessmentKind::Exam)->count());
+
+        $this->upload(['8'], 'Quiz 1 (10)')->assertSessionHasErrorsIn('marksImport', ['file']);
+        $this->upload(['BITF23M001,8'], 'Roll No.,Viva')->assertSessionHasErrorsIn('marksImport', ['file']);
+        $this->upload(['BITF23M001,8'], 'Roll No.,Viva (10)', ['empty_is_absent' => '1'])->assertSessionHasErrorsIn('marksImport', ['file']);
+    }
+
+    public function test_work_waiting_to_be_graded_is_not_marked_absent(): void
+    {
+        $lab = CourseActivity::factory()->for($this->course)->create(['title' => 'Lab 1', 'activity_type' => 'Lab', 'total_marks' => 10, 'requires_submission' => true, 'due_at' => '2026-12-01 18:00']);
+        ActivitySubmission::factory()->for($lab, 'activity')->for($this->fatima)->create();
+
+        $this->upload(['BITF23M001,', 'BITF23M003,6'], 'Roll No.,Lab 1 (T.M: 10) - Date: 24-09-2026');
+        $this->save()->assertSessionHas('success', '1 mark saved.');
+
+        $this->assertNull($this->mark('Lab 1', 'BITF23M001')->obtained_marks);
+        $this->assertSame('2026-12-01 18:00', $lab->fresh()->due_at->format('Y-m-d H:i'), 'Online hand-in keeps its due time.');
+    }
+
+    public function test_absences_and_clo_marks_can_be_corrected_by_hand(): void
+    {
+        $this->upload($this->sampleLines());
+        $this->save();
+        $quiz = CourseActivity::where('title', 'Quiz 1')->sole();
+        [$fatima, $saad] = [$this->rows['BITF23M001']->id, $this->rows['BITF23M003']->id];
+
+        $this->actingAs($this->instructor)->get(route('instructor.courses.activities.marks', [$this->course, $quiz]))->assertOk()->assertSee('SAAD ZUBAIR was absent');
+        $this->actingAs($this->instructor)->put(route('instructor.courses.activities.marks.update', [$this->course, $quiz]), [
+            // Saad took it later: the typed mark counts although "Absent" is still ticked.
+            'marks' => [$fatima => '', $saad => '6'], 'absent' => [$fatima => '1', $saad => '1'],
+        ])->assertSessionHasNoErrors();
+        $this->assertSame([true, '0.00'], [$this->mark('Quiz 1', 'BITF23M001')->is_absent, $this->mark('Quiz 1', 'BITF23M001')->obtained_marks]);
+        $this->assertSame([false, '6.00'], [$this->mark('Quiz 1', 'BITF23M003')->is_absent, $this->mark('Quiz 1', 'BITF23M003')->obtained_marks]);
+
+        $midterm = $this->course->assessments()->where('name', 'Midterm')->sole();
+        $url = route('instructor.courses.results.exam.record', [$this->course, $midterm]);
+        $this->actingAs($this->instructor)->get(route('instructor.courses.results.exam', [$this->course, $midterm]))->assertOk()->assertSee('CLO 1 / 30')->assertSee('value="28.5"', false);
+        $this->actingAs($this->instructor)->put($url, ['clo' => [$fatima => ['30', '11']]])->assertSessionHasErrors("clo.{$fatima}.1");
+        $this->actingAs($this->instructor)->put($url, ['clo' => [$fatima => ['30', '10'], $saad => ['', '']], 'absent' => [$saad => '1']])
+            ->assertSessionHas('success', 'Midterm marks saved for 2 students.');
+        $this->assertSame('40.00', $midterm->examMarks()->where('course_roster_entry_id', $fatima)->value('obtained'));
+        $this->assertTrue($midterm->examMarks()->where('course_roster_entry_id', $saad)->sole()->is_absent);
+    }
+
+    public function test_only_the_instructor_can_import(): void
+    {
+        $this->actingAs($this->fatima)->post(route('instructor.courses.activities.import-marks.read', $this->course))->assertForbidden();
+        $this->actingAs($this->fatima)->get(route('instructor.courses.activities.import-marks', $this->course))->assertForbidden();
+        $this->actingAs($this->fatima)->put(route('instructor.courses.activities.import-marks.save', $this->course))->assertForbidden();
+        $this->preview()->assertRedirect(route('instructor.courses.activities.index', $this->course));
+    }
+}

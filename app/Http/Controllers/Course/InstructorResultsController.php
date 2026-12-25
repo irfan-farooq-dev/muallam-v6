@@ -36,6 +36,7 @@ class InstructorResultsController extends Controller
             'sheet' => $sheet,
             'editing' => $sheet['assessments']->firstWhere('id', $request->integer('edit')),
             'activityTypes' => $course->activities()->pluck('activity_type')->map(fn (string $type): string => trim($type))->unique(fn (string $type): string => mb_strtolower($type))->values(),
+            'hiddenMarks' => $this->results->hiddenMarks($course),
             'hasRoster' => $course->rosterEntries()->exists(),
             'suggested' => $this->results->suggestedWeights($course),
             'canEdit' => Gate::allows('update', $course),
@@ -104,7 +105,7 @@ class InstructorResultsController extends Controller
             'course' => $course,
             'exam' => $assessment,
             'entries' => $course->rosterEntries()->get(),
-            'marks' => $assessment->examMarks()->pluck('obtained', 'course_roster_entry_id')->all(),
+            'marks' => $assessment->examMarks()->get()->keyBy('course_roster_entry_id'),
         ]);
     }
 
@@ -113,27 +114,72 @@ class InstructorResultsController extends Controller
         Gate::authorize('update', $course);
         abort_unless($assessment->isExam(), 404);
 
+        if ($assessment->breakdown) {
+            return $this->recordExamPerClo($request, $course, $assessment);
+        }
+
         $validated = $request->validate([
             'marks' => ['array'],
             'marks.*' => ['nullable', 'numeric', 'min:0', 'max:'.(float) $assessment->out_of],
+            'absent' => ['array'],
         ], ['marks.*.max' => 'Marks can be at most '.CourseAssessment::number((float) $assessment->out_of).'.', 'marks.*.numeric' => 'Enter a number.']);
 
-        $saved = $this->results->recordExam($assessment, $validated['marks'] ?? []);
+        return $this->examRecorded($course, $assessment, $this->results->recordExam($assessment, $validated['marks'] ?? [], $validated['absent'] ?? []));
+    }
 
+    /**
+     * An exam kept per CLO: one box per CLO, added up here. A student with some boxes filled gets 0 for the others.
+     */
+    private function recordExamPerClo(Request $request, Course $course, CourseAssessment $assessment): RedirectResponse
+    {
+        $rules = ['clo' => ['array'], 'clo.*' => ['array'], 'absent' => ['array']];
+        $messages = ['clo.*.*.numeric' => 'Enter a number.'];
+
+        foreach ($assessment->breakdown as $index => $clo) {
+            $rules["clo.*.{$index}"] = ['nullable', 'numeric', 'min:0', 'max:'.(float) $clo['out_of']];
+            $messages["clo.*.{$index}.max"] = "{$clo['name']} can be at most ".CourseAssessment::number((float) $clo['out_of']).'.';
+        }
+
+        $validated = $request->validate($rules, $messages);
+        $marks = [];
+        $breakdowns = [];
+
+        foreach ($validated['clo'] ?? [] as $entryId => $boxes) {
+            if (collect($boxes)->every(fn (mixed $box): bool => $box === null || $box === '')) {
+                continue;
+            }
+
+            foreach ($assessment->breakdown as $index => $clo) {
+                $breakdowns[$entryId][$clo['name']] = round((float) ($boxes[$index] ?? 0), 2);
+            }
+
+            $marks[$entryId] = array_sum($breakdowns[$entryId]);
+        }
+
+        return $this->examRecorded($course, $assessment, $this->results->recordExam($assessment, $marks, $validated['absent'] ?? [], $breakdowns));
+    }
+
+    private function examRecorded(Course $course, CourseAssessment $assessment, int $saved): RedirectResponse
+    {
         return redirect()->route('instructor.courses.results', $course)
             ->with('success', "{$assessment->name} marks saved for ".trans_choice('{1} 1 student|[2,*] :count students', $saved).'.');
     }
 
     /**
-     * Whether students see their marks (each part, sessional and total) in the classroom.
+     * Whether students see their marks (each part, sessional and total) in the classroom. Showing them also shows
+     * the marks hidden since an import.
      */
     public function visibility(Request $request, Course $course): RedirectResponse
     {
         Gate::authorize('update', $course);
 
-        $course->forceFill(['results_visible' => $request->boolean('results_visible')])->save();
+        if ($request->boolean('results_visible')) {
+            $this->results->showToStudents($course);
+        } else {
+            $course->forceFill(['results_visible' => false])->save();
+        }
 
-        return redirect()->route('instructor.courses.results', $course)
+        return redirect()->route($request->input('from') === 'activities' ? 'instructor.courses.activities.index' : 'instructor.courses.results', $course)
             ->with('success', $course->results_visible ? 'Students can now see their marks.' : 'Marks are hidden from students.');
     }
 

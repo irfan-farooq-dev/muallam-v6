@@ -46,7 +46,7 @@ class SaveAssessmentRequest extends FormRequest
             'kind' => [Rule::requiredIf(! $assessment instanceof CourseAssessment), Rule::enum(AssessmentKind::class)],
             'name' => ['required', 'string', 'max:'.CourseAssessment::NAME_MAX],
             'weight' => ['required', 'numeric', 'gt:0', 'max:100'],
-            'activity_type' => [Rule::requiredIf($kind === AssessmentKind::Activities), 'nullable', 'string', 'max:50'],
+            'activity_type' => [Rule::requiredIf($kind === AssessmentKind::Activities), 'nullable', 'string', 'max:255'],
             'weigh_by_marks' => ['boolean'],
             'count_best' => ['nullable', 'integer', 'min:1', 'max:50'],
             'out_of' => [Rule::requiredIf($kind === AssessmentKind::Exam), 'nullable', 'numeric', 'gt:0', 'max:1000'],
@@ -69,6 +69,24 @@ class SaveAssessmentRequest extends FormRequest
 
                 if (! $validator->errors()->has('weight') && $others + (float) $this->input('weight') > 100.001) {
                     $validator->errors()->add('weight', 'The parts can add up to at most 100; the others already have '.CourseAssessment::number($others).'.');
+                }
+            },
+            // An activity counted by two parts would count twice.
+            function (Validator $validator): void {
+                /** @var Course $course */
+                $course = $this->route('course');
+                $assessment = $this->route('assessment');
+
+                if ($this->kind() !== AssessmentKind::Activities || $validator->errors()->has('activity_type')) {
+                    return;
+                }
+
+                $types = (new CourseAssessment(['activity_type' => $this->input('activity_type')]))->activityTypes();
+                $other = $course->assessments()->where('kind', AssessmentKind::Activities)->get()
+                    ->first(fn (CourseAssessment $part): bool => ! ($assessment instanceof CourseAssessment && $part->is($assessment)) && array_intersect($part->activityTypes(), $types) !== []);
+
+                if ($other !== null) {
+                    $validator->errors()->add('activity_type', "“{$other->name}” already counts one of these types; change or remove it first.");
                 }
             },
         ];

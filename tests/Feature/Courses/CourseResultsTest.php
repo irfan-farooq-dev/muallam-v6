@@ -160,7 +160,7 @@ class CourseResultsTest extends TestCase
         $this->actingAs($this->course->instructor)->put(route('instructor.courses.results.visibility', $this->course), ['results_visible' => '1']);
 
         $this->actingAs($this->fatima)->get(route('classroom.schedule', $this->course))
-            ->assertSee('Your marks')->assertSee('37.75 / 50')->assertSee('40 / 50')->assertSee('9.75 / 15');
+            ->assertOk()->assertSee('Your marks')->assertSee('37.75 / 50')->assertSee('40 / 50')->assertSee('9.75 / 15');
     }
 
     public function test_online_quizzes_count_the_best_attempt_and_missed_ones_as_zero(): void

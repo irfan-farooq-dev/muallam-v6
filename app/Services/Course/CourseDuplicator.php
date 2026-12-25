@@ -112,7 +112,7 @@ class CourseDuplicator
     {
         foreach ($source->activities as $activity) {
             /** @var CourseActivity $newActivity */
-            $newActivity = $activity->replicate(['course_id', 'course_class_session_id', 'due_at']);
+            $newActivity = $activity->replicate(['course_id', 'course_class_session_id', 'due_at', 'marks_hidden']);
             $newActivity->course()->associate($course);
             $newActivity->course_section_id = $sectionIds[$activity->course_section_id] ?? null;
 

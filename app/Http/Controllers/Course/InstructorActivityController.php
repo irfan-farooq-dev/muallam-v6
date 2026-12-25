@@ -14,6 +14,7 @@ use App\Models\Course\Course;
 use App\Models\Course\CourseActivity;
 use App\Models\User;
 use App\Services\Course\CourseFiles;
+use App\Services\Course\CourseResults;
 use App\Services\Notifier;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\RedirectResponse;
@@ -30,7 +31,7 @@ class InstructorActivityController extends Controller
 {
     public function __construct(private CourseFiles $files, private Notifier $notifier) {}
 
-    public function index(Course $course): View
+    public function index(Course $course, CourseResults $results): View
     {
         Gate::authorize('manage', $course);
 
@@ -44,6 +45,7 @@ class InstructorActivityController extends Controller
             // University classes enter marks by roster row (grid, CSV import).
             'hasRoster' => ! $course->isSelfPaced() && $course->rosterEntries()->exists(),
             'canEdit' => Gate::allows('update', $course),
+            'hiddenMarks' => $results->hiddenMarks($course),
         ]);
     }
 
@@ -177,12 +179,16 @@ class InstructorActivityController extends Controller
         $submission->forceFill([
             'status' => $asksAgain ? SubmissionStatus::Resubmit : SubmissionStatus::Graded,
             'obtained_marks' => $asksAgain ? $submission->obtained_marks : $request->validated('obtained_marks'),
+            'is_absent' => $asksAgain && $submission->is_absent,
             'feedback' => trim((string) $request->validated('feedback')) ?: null,
             'graded_at' => $asksAgain ? $submission->graded_at : now(),
             'graded_by' => $request->user()->getKey(),
         ])->save();
 
-        $this->notifier->submissionGraded($submission);
+        // The mark is in the notification, so it waits while the activity's marks are hidden.
+        if ($asksAgain || ! $activity->marks_hidden) {
+            $this->notifier->submissionGraded($submission);
+        }
 
         return redirect()->to(route('instructor.courses.activities.submissions', [$course, $activity]).'#submission-'.$submission->id)
             ->with('success', $asksAgain ? "{$submission->user->name} was asked to redo it." : "{$submission->user->name}'s work is graded.");

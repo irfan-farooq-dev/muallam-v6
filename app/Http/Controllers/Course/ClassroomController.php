@@ -126,14 +126,17 @@ class ClassroomController extends Controller
                 ->when(! $request->user()->can('manage', $course), fn ($query) => $query->where('is_published', true))
                 ->get(),
             'quizResults' => $tracksProgress ? $quizAttempts->resultsFor($course, $enrollment) : collect(),
-            'activities' => $course->activities()
+            'activities' => $activities = $course->activities()
                 ->when(! $request->user()->can('manage', $course), fn ($query) => $query->where('is_published', true))
                 ->get(),
             'mySubmissions' => ActivitySubmission::query()
                 ->whereBelongsTo($request->user())
-                ->whereIn('course_activity_id', $course->activities()->select('id'))
+                ->whereIn('course_activity_id', $activities->modelKeys())
                 ->get()
-                ->keyBy('course_activity_id'),
+                ->keyBy('course_activity_id')
+                ->map(fn (ActivitySubmission $submission): ?ActivitySubmission => $submission->forStudent($activities->find($submission->course_activity_id)))
+                ->filter(),
+            'showsMarks' => $tracksProgress && $course->results_visible && $course->assessments()->exists() && $course->rosterEntries()->whereBelongsTo($request->user())->exists(),
         ]);
     }
 }

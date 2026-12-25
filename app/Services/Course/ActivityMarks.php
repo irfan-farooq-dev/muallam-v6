@@ -7,23 +7,18 @@ use App\Enums\Course\SubmissionStatus;
 use App\Models\Course\ActivitySubmission;
 use App\Models\Course\Course;
 use App\Models\Course\CourseActivity;
-use App\Models\Course\CourseAssessment;
 use App\Models\Course\CourseRosterEntry;
 use App\Models\User;
-use App\Support\CsvFile;
-use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 /**
- * Marks for a university class's activities by roster row: the marks grid, the gradebook CSV import, and
+ * Marks for a university class's activities by roster row: the marks grid, and
  * keeping marks with the right student when a roster row is linked to (or unlinked from) a member.
  */
 class ActivityMarks
 {
-    public const IMPORT_ROWS_MAX = 1000;
-
     /**
      * Each roster row's record for the activity: the row's own, or the linked member's.
      *
@@ -89,20 +84,23 @@ class ActivityMarks
      * stays, waiting to be graded). Students aren't notified one by one.
      *
      * @param  array<int|string, string|int|float|null>  $marks  roster entry id => marks
+     * @param  array<int|string, mixed>  $absent  roster entry id => ticked as absent (counts as 0)
      */
-    public function recordGrid(CourseActivity $activity, array $marks, User $grader): int
+    public function recordGrid(CourseActivity $activity, array $marks, User $grader, array $absent = []): int
     {
         $entries = CourseRosterEntry::query()->where('course_id', $activity->course_id)->get();
         $existing = $this->forEntries($activity, $entries);
         $saved = 0;
 
-        DB::transaction(function () use ($activity, $marks, $grader, $entries, $existing, &$saved): void {
+        DB::transaction(function () use ($activity, $marks, $absent, $grader, $entries, $existing, &$saved): void {
             foreach ($entries as $entry) {
-                if (! array_key_exists($entry->id, $marks) && ! array_key_exists((string) $entry->id, $marks)) {
+                if (! array_key_exists($entry->id, $marks) && empty($absent[$entry->id])) {
                     continue;
                 }
 
-                $value = $marks[$entry->id] ?? null;
+                // A mark typed for a student still ticked as absent (e.g. after a retake) counts.
+                $isAbsent = ! empty($absent[$entry->id]) && (float) ($marks[$entry->id] ?? 0) === 0.0;
+                $value = $isAbsent ? 0 : ($marks[$entry->id] ?? null);
                 $submission = $existing[$entry->id] ?? null;
 
                 if ($value === null || $value === '') {
@@ -111,111 +109,12 @@ class ActivityMarks
                     continue;
                 }
 
-                $this->grade($activity, $entry, $submission, (float) $value, $grader);
+                $this->grade($activity, $entry, $submission, (float) $value, $grader, $isAbsent);
                 $saved++;
             }
         });
 
         return $saved;
-    }
-
-    /**
-     * Imports marks from a gradebook CSV: a "Roll No" column and one column per activity, headed with the
-     * activity's title. A heading with the total in brackets, e.g. "Quiz 3 (10)", creates the activity when it
-     * doesn't exist yet and `createMissing` is on (type from the title, "Quiz"; marked in class; published
-     * quietly). A, Abs or Absent counts as 0; empty cells are left alone.
-     *
-     * @return array{marks: int, created: list<string>, columns: list<string>, errors: list<string>}
-     */
-    public function import(Course $course, UploadedFile $file, bool $createMissing, User $grader): array
-    {
-        $result = ['marks' => 0, 'created' => [], 'columns' => [], 'errors' => []];
-        $rows = CsvFile::read($file->getRealPath());
-
-        if ($rows === []) {
-            $result['errors'][] = 'The file is empty.';
-
-            return $result;
-        }
-
-        $headings = $rows[0];
-        $rollColumn = collect($headings)->search(fn (string $heading): bool => (bool) preg_match('/roll|reg(istration)?\b|reg\.?\s*no/i', $heading));
-
-        if ($rollColumn === false) {
-            $result['errors'][] = 'Could not find the "Roll No" column in the first row.';
-
-            return $result;
-        }
-
-        $entries = $course->rosterEntries()->get()->keyBy('roll_number');
-        $activities = $course->activities()->get();
-        $columns = [];
-
-        foreach ($headings as $index => $heading) {
-            if ($index === $rollColumn || $heading === '' || self::isIgnoredHeading($heading)) {
-                continue;
-            }
-
-            [$title, $outOf] = self::parseHeading($heading);
-            $activity = $activities->first(fn (CourseActivity $activity): bool => mb_strtolower(Str::squish($activity->title)) === mb_strtolower($title));
-
-            if ($activity === null && $createMissing && $outOf !== null) {
-                $activity = $this->createActivity($course, $title, $outOf);
-                $activities->push($activity);
-                $result['created'][] = $activity->title;
-            }
-
-            if ($activity === null) {
-                $result['errors'][] = "Column “{$heading}” skipped: no activity is called “{$title}”".($outOf === null ? ' (to create it, add its total, e.g. “'.$title.' (10)”, and tick “Create missing activities”).' : '.');
-
-                continue;
-            }
-
-            $columns[$index] = $activity;
-            $result['columns'][] = $activity->title;
-        }
-
-        DB::transaction(function () use ($rows, $rollColumn, $columns, $entries, $grader, &$result): void {
-            $existing = collect($columns)->unique('id')->mapWithKeys(fn (CourseActivity $activity): array => [$activity->id => $this->forEntries($activity, $entries)]);
-
-            foreach (array_slice($rows, 1, self::IMPORT_ROWS_MAX, true) as $line => $row) {
-                $roll = CourseRosterEntry::normalizeRollNumber((string) ($row[$rollColumn] ?? ''));
-
-                if ($roll === '') {
-                    continue;
-                }
-
-                $entry = $entries->get($roll);
-
-                if ($entry === null) {
-                    $result['errors'][] = 'Line '.($line + 1).": roll number {$roll} is not on the roster.";
-
-                    continue;
-                }
-
-                foreach ($columns as $index => $activity) {
-                    $cell = trim((string) ($row[$index] ?? ''));
-
-                    if ($cell === '' || $cell === '-') {
-                        continue;
-                    }
-
-                    $value = preg_match('/^(a|abs|absent)$/i', $cell) ? 0.0 : (is_numeric($cell) ? (float) $cell : null);
-
-                    if ($value === null || $value < 0 || $value > (float) $activity->total_marks) {
-                        $result['errors'][] = 'Line '.($line + 1).", {$activity->title}: “{$cell}” is not a mark from 0 to ".CourseAssessment::number((float) $activity->total_marks).'.';
-
-                        continue;
-                    }
-
-                    $submission = $existing[$activity->id][$entry->id] ?? null;
-                    $existing->put($activity->id, [$entry->id => $this->grade($activity, $entry, $submission, $value, $grader)] + $existing->get($activity->id, []));
-                    $result['marks']++;
-                }
-            }
-        });
-
-        return $result;
     }
 
     /**
@@ -249,7 +148,7 @@ class ActivityMarks
                 if ($marked !== null) {
                     if ($submission->obtained_marks === null && $marked->obtained_marks !== null) {
                         $submission->forceFill([
-                            'obtained_marks' => $marked->obtained_marks, 'status' => SubmissionStatus::Graded,
+                            'obtained_marks' => $marked->obtained_marks, 'is_absent' => $marked->is_absent, 'status' => SubmissionStatus::Graded,
                             'graded_at' => $marked->graded_at, 'graded_by' => $marked->graded_by,
                         ]);
                     }
@@ -266,7 +165,7 @@ class ActivityMarks
         });
     }
 
-    private function grade(CourseActivity $activity, CourseRosterEntry $entry, ?ActivitySubmission $submission, float $marks, User $grader): ActivitySubmission
+    public function grade(CourseActivity $activity, CourseRosterEntry $entry, ?ActivitySubmission $submission, float $marks, User $grader, bool $isAbsent = false): ActivitySubmission
     {
         $submission ??= (new ActivitySubmission)->forceFill(['course_activity_id' => $activity->id]);
 
@@ -274,6 +173,7 @@ class ActivityMarks
             'course_roster_entry_id' => $entry->id,
             'user_id' => $submission->user_id ?? $entry->user_id,
             'obtained_marks' => round($marks, 2),
+            'is_absent' => $isAbsent,
             'status' => SubmissionStatus::Graded,
             'graded_at' => now(),
             'graded_by' => $grader->getKey(),
@@ -294,10 +194,13 @@ class ActivityMarks
             return;
         }
 
-        $submission->forceFill(['obtained_marks' => null, 'status' => SubmissionStatus::Submitted, 'graded_at' => null])->save();
+        $submission->forceFill(['obtained_marks' => null, 'is_absent' => false, 'status' => SubmissionStatus::Submitted, 'graded_at' => null])->save();
     }
 
-    private function createActivity(Course $course, string $title, float $outOf): CourseActivity
+    /**
+     * An activity held in class and recorded afterwards: its type comes from the title ("Quiz 3" is a Quiz).
+     */
+    public function newActivity(Course $course, string $title, float $outOf): CourseActivity
     {
         $type = Str::squish((string) preg_replace('/[\s\-_#]*(no\.?\s*)?\d+$/i', '', $title)) ?: 'Activity';
         $activity = new CourseActivity([
@@ -314,24 +217,5 @@ class ActivityMarks
         $activity->save();
 
         return $activity;
-    }
-
-    /**
-     * "Quiz 3 (10)" → ["Quiz 3", 10.0]; "Quiz 3" → ["Quiz 3", null].
-     *
-     * @return array{0: string, 1: float|null}
-     */
-    private static function parseHeading(string $heading): array
-    {
-        if (preg_match('/^(.*?)\s*[\(\[]\s*(?:out\s*of\s*)?(\d+(?:\.\d+)?)\s*[\)\]]$/i', Str::squish($heading), $match) && $match[1] !== '') {
-            return [Str::squish($match[1]), (float) $match[2]];
-        }
-
-        return [Str::squish($heading), null];
-    }
-
-    private static function isIgnoredHeading(string $heading): bool
-    {
-        return (bool) preg_match('/^(sr\.?|s\.?\s*no\.?|sr\.?\s*no\.?|serial|#|name|student\s*name|email|e-mail|total|sessional|percentage|%|grade|remarks?)\b/i', Str::squish($heading));
     }
 }

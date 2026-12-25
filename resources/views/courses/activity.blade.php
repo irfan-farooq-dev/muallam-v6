@@ -37,9 +37,9 @@
                     @endif
 
                     @if ($submission?->status === \App\Enums\Course\SubmissionStatus::Graded || $submission?->status === \App\Enums\Course\SubmissionStatus::Resubmit)
-                        <div @class(['alert mt-4', 'alert-success' => $submission->status === \App\Enums\Course\SubmissionStatus::Graded, 'alert-warning' => $submission->status === \App\Enums\Course\SubmissionStatus::Resubmit]) data-grade>
+                        <div @class(['alert mt-4', 'alert-success' => $submission->status === \App\Enums\Course\SubmissionStatus::Graded && ! $submission->is_absent, 'alert-warning' => $submission->status === \App\Enums\Course\SubmissionStatus::Resubmit || $submission->is_absent]) data-grade>
                             @if ($submission->status === \App\Enums\Course\SubmissionStatus::Graded)
-                                <div class="fw-semibold fs-5 mb-1"><i class="bi bi-award me-1"></i>{{ $format($submission->obtained_marks) }} / {{ $format($activity->total_marks) }}</div>
+                                <div class="fw-semibold fs-5 mb-1"><i class="bi bi-award me-1"></i>{{ $submission->is_absent ? 'Absent: 0' : $format($submission->obtained_marks) }} / {{ $format($activity->total_marks) }}</div>
                             @else
                                 <div class="fw-semibold mb-1"><i class="bi bi-arrow-repeat me-1"></i>Your instructor asked you to redo this.</div>
                             @endif

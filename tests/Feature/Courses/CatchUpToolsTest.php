@@ -99,34 +99,6 @@ class CatchUpToolsTest extends TestCase
         $this->actingAs($ali)->get(route('classroom.activities.show', [$this->course, $lab]))->assertOk()->assertSee('12.5');
     }
 
-    public function test_marks_from_a_gradebook_csv_by_roll_number(): void
-    {
-        $assignment = CourseActivity::factory()->for($this->course)->create(['activity_type' => 'Assignment', 'title' => 'Assignment 1', 'total_marks' => 20, 'due_at' => now()->subMonth()]);
-
-        $this->actingAs($this->instructor)->post(route('instructor.courses.activities.import-marks', $this->course), [
-            'create_missing' => '1',
-            'file' => $this->csv(
-                "Sr No,Roll No,Name,Quiz 1 (10),Quiz 2 (10),assignment 1,Viva,Total\n"
-                ."1,BITF23M001,FATIMA MUSHARAF,8,A,15,5,28\n"
-                ."2,bitf23m007,ALI HAMZA,7.5,,25,,7.5\n"
-                ."3,BITF23M099,NOT LISTED,5,5,5,,15\n"
-            ),
-        ])->assertSessionHas('warning', '4 marks imported for Quiz 1, Quiz 2, Assignment 1. New activities: Quiz 1, Quiz 2.')
-            ->assertSessionHas('importErrors', [
-                'Column “Viva” skipped: no activity is called “Viva” (to create it, add its total, e.g. “Viva (10)”, and tick “Create missing activities”).',
-                'Line 3, Assignment 1: “25” is not a mark from 0 to 20.',
-                'Line 4: roll number BITF23M099 is not on the roster.',
-            ]);
-
-        $quiz = CourseActivity::where('title', 'Quiz 1')->sole();
-        $this->assertSame(['Quiz', '10.00', false, true], [$quiz->activity_type, $quiz->total_marks, $quiz->requires_submission, $quiz->is_published]);
-        $this->assertTrue($quiz->isPastDue());
-        $this->assertSame('7.50', $quiz->submissions()->where('course_roster_entry_id', $this->aliRow->id)->value('obtained_marks'));
-        $this->assertSame('0.00', CourseActivity::where('title', 'Quiz 2')->sole()->submissions()->where('user_id', $this->fatima->id)->value('obtained_marks'));
-        $this->assertSame('15.00', $assignment->submissions()->where('user_id', $this->fatima->id)->value('obtained_marks'));
-        $this->assertSame(0, $this->fatima->notifications()->count(), 'Activities recorded afterwards are added quietly.');
-    }
-
     public function test_activities_can_be_handed_in_through_a_link_and_past_ones_are_quiet(): void
     {
         $input = ['activity_type' => 'Assignment', 'title' => 'Cloud report', 'total_marks' => '10', 'is_published' => '1', 'hand_in' => 'link'];
