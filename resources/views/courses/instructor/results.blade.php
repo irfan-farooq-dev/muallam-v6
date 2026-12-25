@@ -22,9 +22,9 @@
     @endif
 
     <p class="text-secondary mb-4">
-        Set how the course is marked: sessional categories made of your activities (one activity type, e.g. Quiz,
-        or several together, e.g. Lab and Assignment) or of your online quizzes, and exams whose marks you enter out of any total. Every part is scaled to its weight;
-        the parts add up to 100. In a category each activity counts equally unless you count it by marks.
+        The parts add up to 100. The sessional parts (e.g. labs, assignments and quizzes) share the sessional total by percentage,
+        and an exam's marks are scaled from the paper's total, e.g. 50, to its share of the 100, e.g. 35.
+        In a part each activity counts equally unless you count it by marks.
     </p>
 
     <div class="card mb-4" data-scheme>
@@ -42,7 +42,7 @@
                         @csrf
                         <button type="submit" class="btn btn-accent">Use the university scheme</button>
                     </form>
-                    <span class="small text-secondary ms-2">Sessional 25 (shared equally by your activity types), Midterm 35, Final 40. You can change it after.</span>
+                    <span class="small text-secondary ms-2">Sessional 25 (shared equally by your activity types), Midterm 35 (paper out of 50), Final 40 (paper out of 120). You can change it after.</span>
                 @endif
             </div>
         @else
@@ -52,7 +52,7 @@
                         <tr>
                             <th scope="col">Part</th>
                             <th scope="col">How it is marked</th>
-                            <th scope="col" class="text-end">Weight</th>
+                            <th scope="col" class="text-end">Marks</th>
                             @if ($canEdit)
                                 <th scope="col" class="text-end"><span class="visually-hidden">Actions</span></th>
                             @endif
@@ -63,7 +63,12 @@
                             <tr data-part="{{ $part->name }}">
                                 <td class="fw-semibold">{{ $part->name }} <span class="badge bg-label-{{ $part->isExam() ? 'primary' : 'info' }} fw-normal">{{ $part->isExam() ? 'Exam' : 'Sessional' }}</span></td>
                                 <td class="small text-secondary">{{ $part->ruleLabel() }}</td>
-                                <td class="text-end">{{ $number($part->weight) }}</td>
+                                <td class="text-end text-nowrap">
+                                    @isset($percentages[$part->id])
+                                        <span @class(['small me-1', 'text-danger' => (float) $part->weight === 0.0, 'text-secondary' => (float) $part->weight > 0])>{{ $number($percentages[$part->id]) }}%</span>
+                                    @endisset
+                                    {{ $number($part->weight) }}
+                                </td>
                                 @if ($canEdit)
                                     <td class="text-end text-nowrap">
                                         @if ($part->isExam())
@@ -71,7 +76,7 @@
                                         @endif
                                         <a href="{{ route('instructor.courses.results', [$course, 'edit' => $part->id]) }}#part-form" class="btn btn-sm btn-outline-secondary" aria-label="Edit {{ $part->name }}"><i class="bi bi-pencil"></i></a>
                                         <form method="POST" action="{{ route('instructor.courses.results.destroy', [$course, $part]) }}" class="d-inline"
-                                              data-confirm="{{ 'Remove “'.$part->name.'” from the scheme?'.($part->isExam() ? ' Its entered marks go too.' : ' The activities or quizzes and their marks stay.') }}">
+                                              data-confirm="{{ 'Remove “'.$part->name.'” from the scheme?'.($part->isExam() ? ' Its entered marks go too.' : ' The activities or quizzes and their marks stay; the other sessional parts share its marks.') }}">
                                             @csrf
                                             @method('DELETE')
                                             <button type="submit" class="btn btn-sm btn-outline-danger" aria-label="Remove {{ $part->name }}"><i class="bi bi-trash"></i></button>
@@ -92,45 +97,57 @@
                     </tbody>
                 </table>
             </div>
-            @if ($canEdit && $suggested)
+            @if ($canEdit && $percentages !== [])
                 @php
-                    $sessionalParts = $assessments->reject->isExam();
-                    $describe = fn (array $weights) => $sessionalParts->map(fn ($part) => $part->name.' '.$number($weights[$part->id] ?? 0))->implode(', ');
+                    $sessionalErrors = $errors->getBag('sessional');
+                    $sessionalParts = $assessments->filter->isSessional();
+                    $shares = $sessionalParts->mapWithKeys(fn ($part) => [$part->id => (string) old('percent.'.$part->id, $number($percentages[$part->id]))])->all();
+                    $fill = fn (array $weights) => array_map(fn ($percentage) => $number($percentage), \App\Services\Course\CourseResults::percentagesOf($weights));
                 @endphp
-                <details class="card-body border-top" data-suggest-weights>
-                    <summary class="small fw-semibold">Not sure how to share the sessional {{ $number($suggested['total']) }}? Suggest weights</summary>
-                    <div class="row g-3 mt-1">
-                        <div class="col-md-6">
-                            <div class="border rounded p-3 h-100">
-                                <div class="fw-semibold">Equally per part</div>
-                                <div class="small text-secondary mb-2">Each part weighs the same, however many items it has. {{ $describe($suggested['equal']) }}.</div>
-                                <form method="POST" action="{{ route('instructor.courses.results.suggest-weights', $course) }}">
-                                    @csrf
-                                    <input type="hidden" name="mode" value="equal">
-                                    <button type="submit" class="btn btn-sm btn-outline-accent">Use these</button>
-                                </form>
-                            </div>
-                        </div>
-                        <div class="col-md-6">
-                            <div class="border rounded p-3 h-100">
-                                <div class="fw-semibold">By how many items each part has</div>
-                                @if ($suggested['by_count'] === [])
-                                    <div class="small text-secondary">Add some activities or quizzes first.</div>
-                                @else
-                                    <div class="small text-secondary mb-2">
-                                        Every item weighs about the same ({{ $sessionalParts->map(fn ($part) => $part->name.': '.$suggested['items'][$part->id])->implode(', ') }}). {{ $describe($suggested['by_count']) }}.
-                                    </div>
-                                    <form method="POST" action="{{ route('instructor.courses.results.suggest-weights', $course) }}">
-                                        @csrf
-                                        <input type="hidden" name="mode" value="by_count">
-                                        <button type="submit" class="btn btn-sm btn-outline-accent">Use these</button>
-                                    </form>
-                                @endif
-                            </div>
-                        </div>
+                <form method="POST" action="{{ route('instructor.courses.results.sessional', $course) }}" class="card-body border-top" id="sessional-shares" style="scroll-margin-top: 6rem" data-sessional-shares
+                      x-data="{ total: @js((string) old('total', $number($sheet['sessionalWeight'] ?: 25))), percent: @js((object) $shares),
+                                sum() { return Math.round(Object.values(this.percent).reduce((sum, value) => sum + (parseFloat(value) || 0), 0) * 100) / 100; },
+                                marks(value) { return Math.round((parseFloat(this.total) || 0) * (parseFloat(value) || 0)) / 100; } }">
+                    @csrf
+                    @method('PUT')
+                    <h4 class="h6 mb-1">Sessional shares</h4>
+                    <p class="small text-secondary">Set the sessional total and each part's percentage of it. The percentages add up to 100%; the marks are worked out for you.</p>
+                    <div class="d-flex align-items-center gap-2 mb-3">
+                        <label for="sessional-total" class="fw-semibold me-auto">Sessional total</label>
+                        <input type="number" id="sessional-total" name="total" x-model="total" step="0.01" min="0.01" max="100"
+                               @class(['form-control form-control-sm text-end flex-shrink-0', 'is-invalid' => $sessionalErrors->has('total')]) style="width: 6rem">
+                        <span class="small text-secondary text-nowrap flex-shrink-0" style="width: 6.25rem">marks</span>
                     </div>
-                    <div class="small text-secondary mt-2">Only the sessional parts change; the total stays {{ $number($suggested['total']) }}. Items count from the best N where you set it.</div>
-                </details>
+                    @foreach ($sessionalParts as $part)
+                        <div class="d-flex align-items-center gap-2 mb-2" data-share="{{ $part->name }}">
+                            <label for="percent-{{ $part->id }}" class="me-auto">{{ $part->name }}</label>
+                            <div class="input-group input-group-sm flex-shrink-0" style="width: 6rem">
+                                <input type="number" id="percent-{{ $part->id }}" name="percent[{{ $part->id }}]" x-model="percent[{{ $part->id }}]" step="0.01" min="0" max="100"
+                                       @class(['form-control text-end px-1', 'is-invalid' => $sessionalErrors->has('percent.'.$part->id)])>
+                                <span class="input-group-text px-2">%</span>
+                            </div>
+                            <span class="small text-secondary text-nowrap flex-shrink-0" style="width: 6.25rem">= <span x-text="marks(percent[{{ $part->id }}])">{{ $number($part->weight) }}</span> marks</span>
+                        </div>
+                    @endforeach
+                    <div class="d-flex align-items-center gap-2 border-top pt-2 fw-semibold">
+                        <span class="me-auto">Total</span>
+                        <span class="text-end" style="width: 6rem" :class="Math.abs(sum() - 100) > 0.05 ? 'text-danger' : 'text-success'"><span x-text="sum()">100</span>%</span>
+                        <span class="small text-nowrap flex-shrink-0" style="width: 6.25rem">= <span x-text="marks(sum())">{{ $number($sheet['sessionalWeight']) }}</span> marks</span>
+                    </div>
+                    @if ($sessionalErrors->any())
+                        <div class="field-error">{{ $sessionalErrors->first() }}</div>
+                    @endif
+                    <div class="d-flex flex-wrap gap-2 mt-3">
+                        <button type="submit" class="btn btn-accent" :disabled="Math.abs(sum() - 100) > 0.05">Save shares</button>
+                        @if ($suggested)
+                            <button type="button" class="btn btn-outline-secondary" @click="percent = @js((object) $fill($suggested['equal']))">Equal</button>
+                            @if ($suggested['by_count'] !== [])
+                                <button type="button" class="btn btn-outline-secondary" title="{{ $sessionalParts->map(fn ($part) => $part->name.': '.$suggested['items'][$part->id])->implode(', ') }}"
+                                        @click="percent = @js((object) $fill($suggested['by_count']))">By number of items</button>
+                            @endif
+                        @endif
+                    </div>
+                </form>
             @endif
         @endif
     </div>
@@ -168,9 +185,9 @@
                                @class(['form-control', 'is-invalid' => $partErrors->has('name')]) placeholder="e.g. Assignments, Midterm">
                         <div class="field-error">{{ $partErrors->first('name') }}</div>
                     </div>
-                    <div class="col-sm-3">
-                        <label for="part-weight" class="form-label fw-semibold">Weight</label>
-                        <input type="number" id="part-weight" name="weight" step="0.01" min="0.01" max="100" value="{{ old('weight', $editing ? $number($editing->weight) : '') }}"
+                    <div class="col-sm-3" x-show="kind === 'exam'" x-cloak>
+                        <label for="part-weight" class="form-label fw-semibold">Worth in the total</label>
+                        <input type="number" id="part-weight" name="weight" step="0.01" min="0.01" max="100" value="{{ old('weight', $editing ? $number($editing->weight) : '') }}" placeholder="e.g. 35"
                                @class(['form-control', 'is-invalid' => $partErrors->has('weight')])>
                         <div class="field-error">{{ $partErrors->first('weight') }}</div>
                     </div>
@@ -179,7 +196,14 @@
                         <input type="number" id="part-out-of" name="out_of" step="0.01" min="0.01" max="1000" value="{{ old('out_of', $editing?->out_of !== null ? $number($editing->out_of) : '') }}"
                                @class(['form-control', 'is-invalid' => $partErrors->has('out_of')]) placeholder="e.g. 50">
                         <div class="field-error">{{ $partErrors->first('out_of') }}</div>
-                        <div class="option-help">The paper's total; marks are scaled to the weight.</div>
+                        <div class="option-help">The paper's total. Marks are scaled from it.</div>
+                    </div>
+                    <div class="col-sm-4" x-show="kind === 'exam'" x-cloak>
+                        <label for="part-held-on" class="form-label fw-semibold">Exam date <span class="text-secondary fw-normal">(optional)</span></label>
+                        <input type="date" id="part-held-on" name="held_on" value="{{ old('held_on', $editing?->held_on?->toDateString()) }}"
+                               @class(['form-control', 'is-invalid' => $partErrors->has('held_on')])>
+                        <div class="field-error">{{ $partErrors->first('held_on') }}</div>
+                        <div class="option-help">You can add it later.</div>
                     </div>
                     <div class="col-sm-4" x-show="kind === 'activities'" x-cloak>
                         <label for="part-type" class="form-label fw-semibold">Activity type</label>
@@ -210,6 +234,7 @@
                         </div>
                         <div class="field-error">{{ $partErrors->first('count_best') }}</div>
                     </div>
+                    <div class="col-12 small text-secondary" x-show="kind !== 'exam'" x-cloak>You set its percentage under Sessional shares{{ $editing ? '' : ' after adding it' }}.</div>
                     <div class="col-12">
                         <button type="submit" class="btn btn-accent">{{ $editing ? 'Save' : 'Add to scheme' }}</button>
                     </div>
@@ -264,7 +289,7 @@
                             <tr @class(['text-secondary' => $row['entry']->isDropped()]) data-result-row="{{ $row['entry']->roll_number }}">
                                 <td>{{ $loop->iteration }}</td>
                                 <td class="font-monospace">{{ $row['entry']->roll_number }}</td>
-                                <td>{{ $row['entry']->name }}@if ($row['entry']->isDropped()) <span class="badge bg-label-secondary">Dropped</span>@endif</td>
+                                <td><a href="{{ route('instructor.courses.results.student', [$course, $row['entry']]) }}">{{ $row['entry']->name }}</a>@if ($row['entry']->isDropped()) <span class="badge bg-label-secondary">Dropped</span>@endif</td>
                                 @foreach ($assessments as $part)
                                     @php($cell = $row['parts'][$part->id])
                                     <td class="text-center" title="{{ $cell['detail'] }}">
@@ -284,7 +309,7 @@
                 </table>
             </div>
             <div class="card-body small text-secondary pt-2">
-                Activities count once graded, or as 0 once due without work handed in; online quizzes count each student's best attempt, or 0 if not taken; <i class="bi bi-hourglass-split text-warning"></i> marks work still to grade. Hover a mark for details.
+                Activities count once graded, or as 0 once due without work handed in; online quizzes count each student's best attempt, or 0 if not taken; <i class="bi bi-hourglass-split text-warning"></i> marks work still to grade. Hover a mark for details; click a name for the student's marks sheet, to download or email it.
             </div>
         @endif
     </div>

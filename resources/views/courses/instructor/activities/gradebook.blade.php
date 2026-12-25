@@ -44,7 +44,7 @@
                                     <td class="text-center">
                                         @if ($submission?->status === \App\Enums\Course\SubmissionStatus::Graded)
                                             @if ($submission->is_absent)
-                                                <span class="text-danger" title="Absent">A</span>
+                                                <span class="text-danger" title="Absent{{ $submission->absence_note ? ': '.$submission->absence_note : '' }}">A</span>
                                             @else
                                                 {{ $format($submission->obtained_marks) }}
                                             @endif

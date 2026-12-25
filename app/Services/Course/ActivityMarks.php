@@ -85,14 +85,15 @@ class ActivityMarks
      *
      * @param  array<int|string, string|int|float|null>  $marks  roster entry id => marks
      * @param  array<int|string, mixed>  $absent  roster entry id => ticked as absent (counts as 0)
+     * @param  array<int|string, string|null>  $notes  roster entry id => why they were absent
      */
-    public function recordGrid(CourseActivity $activity, array $marks, User $grader, array $absent = []): int
+    public function recordGrid(CourseActivity $activity, array $marks, User $grader, array $absent = [], array $notes = []): int
     {
         $entries = CourseRosterEntry::query()->where('course_id', $activity->course_id)->get();
         $existing = $this->forEntries($activity, $entries);
         $saved = 0;
 
-        DB::transaction(function () use ($activity, $marks, $absent, $grader, $entries, $existing, &$saved): void {
+        DB::transaction(function () use ($activity, $marks, $absent, $notes, $grader, $entries, $existing, &$saved): void {
             foreach ($entries as $entry) {
                 if (! array_key_exists($entry->id, $marks) && empty($absent[$entry->id])) {
                     continue;
@@ -109,7 +110,7 @@ class ActivityMarks
                     continue;
                 }
 
-                $this->grade($activity, $entry, $submission, (float) $value, $grader, $isAbsent);
+                $this->grade($activity, $entry, $submission, (float) $value, $grader, $isAbsent, $notes[$entry->id] ?? null);
                 $saved++;
             }
         });
@@ -148,7 +149,7 @@ class ActivityMarks
                 if ($marked !== null) {
                     if ($submission->obtained_marks === null && $marked->obtained_marks !== null) {
                         $submission->forceFill([
-                            'obtained_marks' => $marked->obtained_marks, 'is_absent' => $marked->is_absent, 'status' => SubmissionStatus::Graded,
+                            'obtained_marks' => $marked->obtained_marks, 'is_absent' => $marked->is_absent, 'absence_note' => $marked->absence_note, 'status' => SubmissionStatus::Graded,
                             'graded_at' => $marked->graded_at, 'graded_by' => $marked->graded_by,
                         ]);
                     }
@@ -165,7 +166,7 @@ class ActivityMarks
         });
     }
 
-    public function grade(CourseActivity $activity, CourseRosterEntry $entry, ?ActivitySubmission $submission, float $marks, User $grader, bool $isAbsent = false): ActivitySubmission
+    public function grade(CourseActivity $activity, CourseRosterEntry $entry, ?ActivitySubmission $submission, float $marks, User $grader, bool $isAbsent = false, ?string $absenceNote = null): ActivitySubmission
     {
         $submission ??= (new ActivitySubmission)->forceFill(['course_activity_id' => $activity->id]);
 
@@ -174,6 +175,7 @@ class ActivityMarks
             'user_id' => $submission->user_id ?? $entry->user_id,
             'obtained_marks' => round($marks, 2),
             'is_absent' => $isAbsent,
+            'absence_note' => $isAbsent ? $absenceNote : null,
             'status' => SubmissionStatus::Graded,
             'graded_at' => now(),
             'graded_by' => $grader->getKey(),

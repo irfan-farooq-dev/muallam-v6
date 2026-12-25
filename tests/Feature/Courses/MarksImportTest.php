@@ -77,9 +77,12 @@ class MarksImportTest extends TestCase
         return $this->actingAs($this->instructor)->get(route('instructor.courses.activities.import-marks', $this->course));
     }
 
-    private function save(): TestResponse
+    /**
+     * @param  list<string>  $addStudents
+     */
+    private function save(array $addStudents = []): TestResponse
     {
-        return $this->actingAs($this->instructor)->put(route('instructor.courses.activities.import-marks.save', $this->course));
+        return $this->actingAs($this->instructor)->put(route('instructor.courses.activities.import-marks.save', $this->course), ['add_students' => $addStudents]);
     }
 
     private function show(): void
@@ -153,7 +156,7 @@ class MarksImportTest extends TestCase
         $this->assertNull($this->mark('Quiz 1', 'BITF23M010'));
         $this->assertNull($this->mark('Quiz 1', 'BITF23M011'));
 
-        $this->assertSame(['Quizzes:12.50:5', 'Labs and assignments:12.50:', 'Midterm:35.00:', 'Final:40.00:'],
+        $this->assertSame(['Quizzes:12.50:5', 'Labs:6.25:', 'Assignments:6.25:', 'Midterm:35.00:', 'Final:40.00:'],
             $this->course->assessments()->get()->map(fn (CourseAssessment $part): string => "{$part->name}:{$part->weight}:{$part->count_best}")->all());
         $midterm = $this->course->assessments()->where('name', 'Midterm')->sole();
         $this->assertSame(['40.00', 3], [$midterm->out_of, $midterm->examMarks()->count()]);
@@ -168,7 +171,7 @@ class MarksImportTest extends TestCase
     public function test_a_corrected_sheet_updates_only_what_changed(): void
     {
         $this->upload($this->sampleLines());
-        $this->save();
+        $this->save(['BITF23M099']);
         $this->show();
 
         // The same sheet again: nothing to do.
@@ -298,6 +301,78 @@ class MarksImportTest extends TestCase
             ->assertSessionHas('success', 'Midterm marks saved for 2 students.');
         $this->assertSame('40.00', $midterm->examMarks()->where('course_roster_entry_id', $fatima)->value('obtained'));
         $this->assertTrue($midterm->examMarks()->where('course_roster_entry_id', $saad)->sole()->is_absent);
+    }
+
+    public function test_words_in_a_cell_are_kept_as_the_comment_of_the_absence(): void
+    {
+        $headings = 'Roll No.,Name,Quiz 1 (T.M: 10),Quiz 2 (T.M: 10),Midterm (T.M: 50)';
+        $this->upload(['BITF23M001,FATIMA,SSI Visit,Absent (ill),Leave - 2 days', 'BITF23M003,SAAD,Absent,A,40', 'BITF23M007,ALI,l5,7 marks,30'], $headings);
+        $this->preview()->assertOk()->assertSee('“SSI Visit”: BITF23M001 (Quiz 1)')->assertSee('“ill”: BITF23M001 (Quiz 2)')
+            ->assertSee('BITF23M007, Quiz 1: “l5” is not a mark')->assertSee('“7 marks” is not a mark');
+        $this->save();
+
+        $this->assertSame([true, 'SSI Visit', '0.00'], [$this->mark('Quiz 1', 'BITF23M001')->is_absent, $this->mark('Quiz 1', 'BITF23M001')->absence_note, $this->mark('Quiz 1', 'BITF23M001')->obtained_marks]);
+        $this->assertSame('ill', $this->mark('Quiz 2', 'BITF23M001')->absence_note);
+        $this->assertSame([null, null], [$this->mark('Quiz 1', 'BITF23M003')->absence_note, $this->mark('Quiz 2', 'BITF23M003')->absence_note]);
+        $this->assertSame('Leave - 2 days', CourseExamMark::where('course_roster_entry_id', $this->rows['BITF23M001']->id)->sole()->absence_note);
+
+        $this->show();
+        $this->actingAs($this->fatima)->get(route('classroom.schedule', $this->course))->assertOk()->assertSee('Absent (SSI Visit)')->assertSee('absent: Leave - 2 days');
+
+        // A plain "Absent" keeps the comment, another one replaces it, and a mark removes it.
+        $this->upload(['BITF23M001,FATIMA,Absent,Hospital,45'], $headings);
+        $this->preview()->assertSee('0 new, 2 changed')->assertSee('Quiz 2: Absent (ill) → Absent (Hospital)')->assertSee('Midterm: Absent (Leave - 2 days) → 45');
+        $this->save();
+        $this->assertSame(['SSI Visit', 'Hospital'], [$this->mark('Quiz 1', 'BITF23M001')->absence_note, $this->mark('Quiz 2', 'BITF23M001')->absence_note]);
+        $this->assertNull(CourseExamMark::where('course_roster_entry_id', $this->rows['BITF23M001']->id)->sole()->absence_note);
+    }
+
+    public function test_comments_can_be_edited_by_hand(): void
+    {
+        $this->upload($this->sampleLines());
+        $this->save();
+        $quiz = CourseActivity::where('title', 'Quiz 1')->sole();
+        [$fatima, $saad] = [$this->rows['BITF23M001']->id, $this->rows['BITF23M003']->id];
+
+        $this->actingAs($this->instructor)->put(route('instructor.courses.activities.marks.update', [$this->course, $quiz]), [
+            'marks' => [$fatima => '6', $saad => ''], 'absent' => [$saad => '1'], 'notes' => [$fatima => 'Late', $saad => 'Sick'],
+        ])->assertSessionHasNoErrors();
+        $this->assertSame([null, 'Sick'], [$this->mark('Quiz 1', 'BITF23M001')->absence_note, $this->mark('Quiz 1', 'BITF23M003')->absence_note]);
+        $this->actingAs($this->instructor)->get(route('instructor.courses.activities.marks', [$this->course, $quiz]))->assertOk()->assertSee('value="Sick"', false);
+
+        $midterm = $this->course->assessments()->where('name', 'Midterm')->sole();
+        $this->actingAs($this->instructor)->put(route('instructor.courses.results.exam.record', [$this->course, $midterm]), [
+            'clo' => [$fatima => ['30', '10']], 'absent' => [$saad => '1'], 'notes' => [$saad => 'Leave'],
+        ])->assertSessionHasNoErrors();
+        $this->actingAs($this->instructor)->get(route('instructor.courses.results.exam', [$this->course, $midterm]))->assertOk()->assertSee('value="Leave"', false);
+    }
+
+    public function test_students_missing_from_the_roster_are_added_with_their_marks(): void
+    {
+        // Already joined with their university email, but not on the roster.
+        $athar = User::factory()->create(['email' => 'bsef22m045@pucit.edu.pk']);
+        CourseEnrollment::factory()->for($this->course)->for($athar)->approved()->create();
+
+        $this->upload([...$this->sampleLines(), 'bsef22m045,Athar Ali,27.5,8.5,Absent,14.5,,9,9,', 'BSEF22M014,Ameer Mavia,24.5,6,5,18,,9,9,', 'Average,,25,8,7,15,,9,9,']);
+        $this->preview()->assertOk()
+            ->assertSeeInOrder(['Students not on the roster (3)', 'BITF23M099', 'BSEF22M045', 'Athar Ali', 'bsef22m045@pucit.edu.pk'])
+            ->assertSee('Not a roll number, skipped:')->assertSee('AVERAGE');
+        $this->assertSame(5, $this->course->rosterEntries()->count());
+
+        // BITF23M099 is unticked.
+        $this->save(['BSEF22M045', 'BSEF22M014'])->assertSessionHas('success', fn (string $message): bool => str_contains($message, '2 students were added to the roster'));
+
+        $this->assertFalse($this->course->rosterEntries()->where('roll_number', 'BITF23M099')->exists());
+        $entry = $this->course->rosterEntries()->where('roll_number', 'BSEF22M045')->sole();
+        $this->assertSame(['Athar Ali', 'bsef22m045@pucit.edu.pk', $athar->id], [$entry->name, $entry->email, $entry->user_id]);
+        $quiz = CourseActivity::where('title', 'Quiz 2')->sole();
+        $this->assertSame(['14.50', $athar->id], [$quiz->submissions()->where('course_roster_entry_id', $entry->id)->sole()->obtained_marks, $quiz->submissions()->where('course_roster_entry_id', $entry->id)->sole()->user_id]);
+        $this->assertSame('36.00', CourseExamMark::where('course_roster_entry_id', $entry->id)->sole()->obtained);
+
+        // Roll numbers that weren't in the sheet can't be slipped in.
+        $this->upload($this->sampleLines());
+        $this->save(['HACKER001']);
+        $this->assertFalse($this->course->rosterEntries()->where('roll_number', 'HACKER001')->exists());
     }
 
     public function test_only_the_instructor_can_import(): void

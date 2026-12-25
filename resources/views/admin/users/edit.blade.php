@@ -105,6 +105,13 @@
                         <li class="d-flex justify-content-between py-1"><span>Profile link</span><strong>/users/{{ $user->slug }}</strong></li>
                     </ul>
                     <a href="{{ route('users.posts', $user->slug) }}" target="_blank" class="btn btn-sm btn-outline-primary">View public page</a>
+                    @if (\App\Services\ViewAs::canView(auth()->user(), $user))
+                        <form method="POST" action="{{ route('admin.users.view-as', $user) }}" class="mt-2">
+                            @csrf
+                            <button type="submit" class="btn btn-sm btn-primary"><i class="bx bx-show me-1"></i>View the site as {{ $user->name }}</button>
+                        </form>
+                        <div class="form-text">You see what they see. Nothing can be changed until you go back to your account.</div>
+                    @endif
                 </div>
             </div>
         </div>

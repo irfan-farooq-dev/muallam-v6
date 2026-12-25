@@ -105,7 +105,7 @@
                                                 <span class="me-auto">{{ $item->title }}</span>
                                                 @if ($mine?->status === \App\Enums\Course\SubmissionStatus::Graded)
                                                     @if ($mine->is_absent)
-                                                        <small class="text-danger text-nowrap">Absent</small>
+                                                        <small class="text-danger text-nowrap" @if ($mine->absence_note) title="{{ $mine->absence_note }}" @endif>Absent</small>
                                                     @else
                                                         <small class="text-success text-nowrap">{{ rtrim(rtrim(number_format((float) $mine->obtained_marks, 2), '0'), '.') }}/{{ rtrim(rtrim(number_format((float) $item->total_marks, 2), '0'), '.') }}</small>
                                                     @endif

@@ -14,7 +14,7 @@
     @endphp
 
     <h2 class="h5 mb-1">{{ $exam->name }} marks</h2>
-    <p class="text-secondary small mb-3">Out of {{ $outOf }}, scaled to {{ \App\Models\Course\CourseAssessment::number((float) $exam->weight) }}. Leave a box empty for a student with no marks yet; tick Absent for one who missed it (counts as 0).</p>
+    <p class="text-secondary small mb-3">Out of {{ $outOf }}, scaled to {{ \App\Models\Course\CourseAssessment::number((float) $exam->weight) }}. Leave a box empty for a student with no marks yet; tick Absent for one who missed it (counts as 0), with a comment if you like, such as Leave or Ill.</p>
 
     @if ($errors->any())
         <div class="alert alert-danger small">Some marks need fixing: {{ $errors->first() }}</div>
@@ -34,7 +34,7 @@
                                 <th scope="col">Sr.</th>
                                 <th scope="col">Roll No</th>
                                 <th scope="col">Name</th>
-                                <th scope="col" class="text-center">Absent</th>
+                                <th scope="col">Absent</th>
                                 @forelse ($exam->breakdown ?? [] as $clo)
                                     <th scope="col" class="text-end">{{ $clo['name'] }} / {{ \App\Models\Course\CourseAssessment::number((float) $clo['out_of']) }}</th>
                                 @empty
@@ -49,12 +49,16 @@
                                     $isAbsent = $errors->any() ? old('absent.'.$entry->id) !== null : (bool) $mark?->is_absent;
                                     $format = fn ($value) => $value === null || $isAbsent ? '' : \App\Models\Course\CourseAssessment::number((float) $value);
                                 @endphp
-                                <tr @class(['text-secondary' => $entry->isDropped()]) data-exam-row="{{ $entry->roll_number }}">
+                                <tr @class(['text-secondary' => $entry->isDropped()]) x-data data-exam-row="{{ $entry->roll_number }}">
                                     <td>{{ $loop->iteration }}</td>
                                     <td class="font-monospace small">{{ $entry->roll_number }}</td>
                                     <td>{{ $entry->name }}@if ($entry->isDropped()) <span class="badge bg-label-secondary">Dropped</span>@endif</td>
-                                    <td class="text-center">
-                                        <input type="checkbox" class="form-check-input" name="absent[{{ $entry->id }}]" value="1" aria-label="{{ $entry->name }} was absent" @checked($isAbsent)>
+                                    <td>
+                                        <div class="d-flex align-items-center gap-2">
+                                            <input type="checkbox" class="form-check-input mt-0" name="absent[{{ $entry->id }}]" value="1" aria-label="{{ $entry->name }} was absent" @checked($isAbsent) x-ref="absent">
+                                            <input type="text" name="notes[{{ $entry->id }}]" value="{{ old('notes.'.$entry->id, $mark?->absence_note) }}" maxlength="255" aria-label="Why {{ $entry->name }} was absent"
+                                                   class="form-control form-control-sm" style="min-width: 8rem" placeholder="Comment" @input="if ($event.target.value.trim()) $refs.absent.checked = true">
+                                        </div>
                                     </td>
                                     @if ($exam->breakdown)
                                         @foreach ($exam->breakdown as $index => $clo)

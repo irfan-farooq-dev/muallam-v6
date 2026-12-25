@@ -12,6 +12,7 @@ use App\Http\Controllers\Admin\PaymentController as AdminPaymentController;
 use App\Http\Controllers\Admin\PostController as AdminPostController;
 use App\Http\Controllers\Admin\PostViewController as AdminPostViewController;
 use App\Http\Controllers\Admin\UserController as AdminUserController;
+use App\Http\Controllers\Admin\ViewAsController as AdminViewAsController;
 use App\Http\Controllers\Auth\EmailVerificationController;
 use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\Auth\LogoutController;
@@ -35,6 +36,7 @@ use App\Http\Controllers\Course\InstructorAttendanceController;
 use App\Http\Controllers\Course\InstructorCourseChangeController;
 use App\Http\Controllers\Course\InstructorCourseController;
 use App\Http\Controllers\Course\InstructorCourseUpdateController;
+use App\Http\Controllers\Course\InstructorMarksSheetController;
 use App\Http\Controllers\Course\InstructorPromoCodeController;
 use App\Http\Controllers\Course\InstructorQuizController;
 use App\Http\Controllers\Course\InstructorQuizQuestionController;
@@ -136,6 +138,8 @@ Route::middleware('guest')->group(function () {
 
 Route::middleware('auth')->group(function () {
     Route::post('logout', LogoutController::class)->name('logout');
+    // An admin viewing the site as a member goes back to their own account.
+    Route::post('view-as/stop', [AdminViewAsController::class, 'destroy'])->name('view-as.stop');
 
     Route::get('dashboard', DashboardController::class)->name('dashboard');
 
@@ -233,6 +237,12 @@ Route::middleware(['auth', 'verified'])->group(function () {
             Route::post('courses/{course}/lectures/{lecture}/materials', 'storeMaterial')->name('courses.materials.store');
             Route::delete('courses/{course}/lectures/{lecture}/materials/{material}', 'destroyMaterial')->name('courses.materials.destroy');
         });
+        Route::scopeBindings()->controller(InstructorMarksSheetController::class)->group(function () {
+            Route::get('courses/{course}/results/students/{rosterEntry}', 'show')->name('courses.results.student');
+            Route::get('courses/{course}/results/students/{rosterEntry}/pdf', 'pdf')->name('courses.results.student.pdf');
+            Route::post('courses/{course}/results/students/{rosterEntry}/email', 'email')->middleware('throttle:20,1')->name('courses.results.student.email');
+        });
+
         Route::controller(InstructorCourseChangeController::class)->group(function () {
             Route::get('courses/{course}/changes', 'show')->name('courses.changes');
             Route::post('courses/{course}/changes', 'store')->middleware('throttle:10,1')->name('courses.changes.store');
@@ -248,7 +258,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
             Route::get('courses/{course}/results', 'show')->name('courses.results');
             Route::get('courses/{course}/results/export', 'export')->name('courses.results.export');
             Route::post('courses/{course}/results/university-scheme', 'universityScheme')->name('courses.results.university-scheme');
-            Route::post('courses/{course}/results/suggest-weights', 'suggestWeights')->name('courses.results.suggest-weights');
+            Route::put('courses/{course}/results/sessional', 'shareSessional')->name('courses.results.sessional');
             Route::put('courses/{course}/results/visibility', 'visibility')->name('courses.results.visibility');
             Route::post('courses/{course}/results/parts', 'store')->name('courses.results.store');
             Route::put('courses/{course}/results/parts/{assessment}', 'update')->name('courses.results.update');
@@ -262,6 +272,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
             Route::post('courses/{course}/attendance/import', 'readImport')->name('courses.attendance.import.read');
             Route::get('courses/{course}/attendance/import', 'showImport')->name('courses.attendance.import');
             Route::put('courses/{course}/attendance/import', 'saveImport')->name('courses.attendance.import.save');
+            Route::get('courses/{course}/attendance/students/{rosterEntry}', 'student')->name('courses.attendance.student');
+            Route::put('courses/{course}/attendance/students/{rosterEntry}', 'recordStudent')->name('courses.attendance.student.record');
             Route::get('courses/{course}/attendance/classes/{classSession}', 'take')->name('courses.attendance.take');
             Route::put('courses/{course}/attendance/classes/{classSession}', 'record')->name('courses.attendance.record');
             Route::delete('courses/{course}/attendance/classes/{classSession}', 'clear')->name('courses.attendance.clear');
@@ -402,6 +414,7 @@ Route::middleware('auth')->group(function () {
 // Admin panel (Sneat). Admins only.
 Route::prefix('admin')->name('admin.')->middleware(['auth', 'verified', 'admin'])->group(function () {
     Route::get('/', AdminDashboardController::class)->name('dashboard');
+    Route::post('users/{user}/view-as', [AdminViewAsController::class, 'store'])->name('users.view-as');
     Route::resource('users', AdminUserController::class)->only(['index', 'edit', 'update', 'destroy']);
     Route::resource('categories', AdminCategoryController::class)->except(['show']);
     Route::get('courses', [AdminCourseController::class, 'index'])->name('courses.index');

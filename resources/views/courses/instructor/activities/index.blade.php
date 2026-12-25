@@ -44,7 +44,8 @@
                         <li><code>Midterm CLO 1 (30)</code>, <code>Midterm CLO 2 (10)</code> or <code>Final (T.M: 40)</code> for exams</li>
                     </ul>
                     <p class="small text-secondary">
-                        “Absent” or any other words in a cell count as absent (0). You check everything before it is saved,
+                        “Absent” in a cell counts as 0. Any other words, such as SSI Visit, Leave or Ill, count as absent too and are kept as a comment.
+                        Students who aren't on the roster can be added in the next step. You check everything before it is saved,
                         and you can upload the corrected sheet again at any time.
                     </p>
                     <input type="file" name="file" accept=".csv,text/csv,text/plain" required aria-label="Marks CSV file"

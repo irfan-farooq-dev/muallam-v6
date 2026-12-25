@@ -8,6 +8,7 @@ use App\Enums\Course\EnrollmentStatus;
 use App\Http\Controllers\Controller;
 use App\Models\Course\Course;
 use App\Models\Course\CourseClassSession;
+use App\Models\Course\CourseRosterEntry;
 use App\Services\Course\AttendanceImport;
 use App\Services\Course\CourseAttendance;
 use App\Services\Course\CourseRoster;
@@ -94,6 +95,43 @@ class InstructorAttendanceController extends Controller
         $classSession->attendances()->delete();
 
         return redirect()->route('instructor.courses.attendance', $course)->with('success', "Attendance for {$classSession->held_on->format('l j M')} cleared.");
+    }
+
+    /**
+     * One student's attendance over all the classes taken so far, e.g. for a student added late.
+     */
+    public function student(Course $course, CourseRosterEntry $rosterEntry): View
+    {
+        Gate::authorize('update', $course);
+        abort_if($course->isSelfPaced(), 404);
+
+        return view('courses.instructor.attendance-student', [
+            'course' => $course,
+            'entry' => $rosterEntry,
+            'attendance' => $this->attendance->forEntry($course, $rosterEntry, withDrafts: true),
+            // Held already, but not taken for the class: they are taken from the Attendance page.
+            'notTaken' => $course->classSessions()
+                ->where('status', ClassSessionStatus::Scheduled)
+                ->whereDate('held_on', '<=', today()->toDateString())
+                ->whereDoesntHave('attendances')
+                ->get(),
+        ]);
+    }
+
+    public function recordStudent(Request $request, Course $course, CourseRosterEntry $rosterEntry): RedirectResponse
+    {
+        Gate::authorize('update', $course);
+        abort_if($rosterEntry->isDropped(), 409, 'Dropped students need no attendance.');
+
+        $validated = $request->validate([
+            'marks' => ['required', 'array'],
+            'marks.*' => ['nullable', Rule::enum(AttendanceMark::class)],
+        ]);
+
+        $saved = $this->attendance->recordForEntry($course, $rosterEntry, $validated['marks']);
+
+        return redirect()->route('instructor.courses.attendance', $course)
+            ->with('success', "Attendance of {$rosterEntry->name} saved: ".trans_choice('{0} no classes marked|{1} 1 class marked|[2,*] :count classes marked', $saved).'.');
     }
 
     /**

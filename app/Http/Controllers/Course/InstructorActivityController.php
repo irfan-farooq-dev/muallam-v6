@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Course;
 
+use App\Enums\Course\AssessmentKind;
 use App\Enums\Course\ClassSessionStatus;
 use App\Enums\Course\EnrollmentStatus;
 use App\Enums\Course\SubmissionStatus;
@@ -12,6 +13,7 @@ use App\Http\Requests\Course\SaveActivityRequest;
 use App\Models\Course\ActivitySubmission;
 use App\Models\Course\Course;
 use App\Models\Course\CourseActivity;
+use App\Models\Course\CourseAssessment;
 use App\Models\User;
 use App\Services\Course\CourseFiles;
 use App\Services\Course\CourseResults;
@@ -29,9 +31,9 @@ use Illuminate\View\View;
  */
 class InstructorActivityController extends Controller
 {
-    public function __construct(private CourseFiles $files, private Notifier $notifier) {}
+    public function __construct(private CourseFiles $files, private Notifier $notifier, private CourseResults $results) {}
 
-    public function index(Course $course, CourseResults $results): View
+    public function index(Course $course): View
     {
         Gate::authorize('manage', $course);
 
@@ -45,7 +47,7 @@ class InstructorActivityController extends Controller
             // University classes enter marks by roster row (grid, CSV import).
             'hasRoster' => ! $course->isSelfPaced() && $course->rosterEntries()->exists(),
             'canEdit' => Gate::allows('update', $course),
-            'hiddenMarks' => $results->hiddenMarks($course),
+            'hiddenMarks' => $this->results->hiddenMarks($course),
         ]);
     }
 
@@ -67,6 +69,7 @@ class InstructorActivityController extends Controller
         }
 
         $activity->save();
+        $counted = $this->countInScheme($request, $course);
 
         // An activity already held is being recorded afterwards: students aren't notified.
         $notifies = $activity->is_published && ! $activity->wasAlreadyHeld();
@@ -79,7 +82,7 @@ class InstructorActivityController extends Controller
             $notifies => "“{$activity->title}” is published; your students were notified.",
             $activity->is_published => "“{$activity->title}” is added (it was already held or due, so students weren't notified).",
             default => "“{$activity->title}” saved. Students can't see it until you publish it.",
-        });
+        }.$counted);
     }
 
     public function edit(Course $course, CourseActivity $activity): View
@@ -104,12 +107,31 @@ class InstructorActivityController extends Controller
         }
 
         $activity->save();
+        $counted = $this->countInScheme($request, $course);
 
         if ($activity->is_published && ! $wasPublished && ! $activity->wasAlreadyHeld()) {
             $this->notifier->activityPublished($activity);
         }
 
-        return redirect()->route('instructor.courses.activities.index', $course)->with('success', "“{$activity->title}” saved.");
+        return redirect()->route('instructor.courses.activities.index', $course)->with('success', "“{$activity->title}” saved.".$counted);
+    }
+
+    /**
+     * Counts the activity's type in the sessional part chosen on the form, unless a part counts it already.
+     */
+    private function countInScheme(SaveActivityRequest $request, Course $course): string
+    {
+        $choice = $request->validated('count_in');
+        $type = (string) $request->validated('activity_type');
+        $parts = $course->assessments()->where('kind', AssessmentKind::Activities)->get();
+
+        if ($choice === null || $course->isSelfPaced() || $parts->contains(fn (CourseAssessment $part): bool => in_array(mb_strtolower($type), $part->activityTypes(), true))) {
+            return '';
+        }
+
+        $part = $this->results->countType($course, $type, $choice === 'new' ? null : $parts->firstWhere('id', (int) $choice));
+
+        return " {$type} activities now count in “{$part->name}”".((float) $part->weight > 0 ? '.' : '; set its percentage under Sessional shares on the Results tab.');
     }
 
     public function destroy(Course $course, CourseActivity $activity): RedirectResponse
@@ -216,6 +238,30 @@ class InstructorActivityController extends Controller
         ]);
     }
 
+    /**
+     * The sessional parts made of activities, with their share, for "Counts in" on the form; null without a marks
+     * scheme (or in a self-paced course).
+     *
+     * @return list<array{id: string, name: string, types: list<string>, share: string}>|null
+     */
+    private function schemeParts(Course $course): ?array
+    {
+        $assessments = $course->isSelfPaced() ? collect() : $course->assessments()->get();
+
+        if ($assessments->isEmpty()) {
+            return null;
+        }
+
+        $percentages = CourseResults::sessionalPercentages($assessments);
+
+        return $assessments->where('kind', AssessmentKind::Activities)->map(fn (CourseAssessment $part): array => [
+            'id' => (string) $part->id,
+            'name' => $part->name,
+            'types' => $part->activityTypes(),
+            'share' => CourseAssessment::number($percentages[$part->id]).'% of the sessional, '.CourseAssessment::number((float) $part->weight).' marks',
+        ])->values()->all();
+    }
+
     private function form(Course $course, CourseActivity $activity): View
     {
         return view('courses.instructor.activities.form', [
@@ -227,6 +273,7 @@ class InstructorActivityController extends Controller
                 ->get(['id', 'held_on', 'starts_at', 'ends_at']),
             'posts' => $course->instructor->posts()->where('status', '!=', PostStatus::Draft)->latest('updated_at')->get(['id', 'title', 'status']),
             'typeSuggestions' => SaveActivityRequest::TYPE_SUGGESTIONS,
+            'schemeParts' => $this->schemeParts($course),
         ]);
     }
 

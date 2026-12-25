@@ -66,7 +66,7 @@
                             @php($cell = $myResult['row']['parts'][$part->id])
                             <li class="list-group-item">
                                 <div class="d-flex gap-2">
-                                    <span class="me-auto"><span class="fw-semibold">{{ $part->name }}</span> <span class="text-secondary">({{ $cell['detail'] }})</span></span>
+                                    <span class="me-auto"><span class="fw-semibold">{{ $part->name }}</span> <span class="text-secondary">({{ $cell['detail'] }}{{ $part->held_on ? ', '.$part->held_on->format('j M Y') : '' }})</span></span>
                                     <span class="fw-semibold text-nowrap">{{ $cell['score'] === null ? '–' : $number($cell['score']) }} / {{ $number($part->weight) }}</span>
                                 </div>
                                 @if ($cell['items'] !== [])
@@ -75,7 +75,7 @@
                                             <li @class(['d-flex gap-2 py-1', 'text-secondary' => ! $item['counted']]) data-my-mark="{{ $item['title'] }}">
                                                 <span class="me-auto">{{ $item['title'] }}@unless ($item['counted']) <span class="badge bg-label-secondary fw-normal">Not counted</span>@endunless</span>
                                                 @if ($item['absent'])
-                                                    <span @class(['text-nowrap', 'text-danger' => $item['counted']])>Absent</span>
+                                                    <span @class(['text-nowrap', 'text-danger' => $item['counted']])>Absent{{ $item['note'] ? ' ('.$item['note'].')' : '' }}</span>
                                                 @else
                                                     <span class="text-nowrap">{{ $number($item['obtained']) }} / {{ $number($item['total']) }}</span>
                                                 @endif

@@ -13,7 +13,8 @@ use Illuminate\Validation\Validator;
 
 /**
  * Results tab: a part of the marks scheme. Activity categories name an activity type; online quizzes need
- * nothing more; exams give the marks they are entered out of. The parts may add up to at most 100.
+ * nothing more; exams give their weight, the marks they are entered out of and, when known, their date. The parts
+ * may add up to at most 100.
  */
 class SaveAssessmentRequest extends FormRequest
 {
@@ -45,11 +46,13 @@ class SaveAssessmentRequest extends FormRequest
         return [
             'kind' => [Rule::requiredIf(! $assessment instanceof CourseAssessment), Rule::enum(AssessmentKind::class)],
             'name' => ['required', 'string', 'max:'.CourseAssessment::NAME_MAX],
-            'weight' => ['required', 'numeric', 'gt:0', 'max:100'],
+            // Sessional parts share the sessional total by percentages instead (InstructorResultsController::shareSessional).
+            'weight' => [Rule::requiredIf($kind === AssessmentKind::Exam), 'nullable', 'numeric', 'gt:0', 'max:100'],
             'activity_type' => [Rule::requiredIf($kind === AssessmentKind::Activities), 'nullable', 'string', 'max:255'],
             'weigh_by_marks' => ['boolean'],
             'count_best' => ['nullable', 'integer', 'min:1', 'max:50'],
             'out_of' => [Rule::requiredIf($kind === AssessmentKind::Exam), 'nullable', 'numeric', 'gt:0', 'max:1000'],
+            'held_on' => ['nullable', 'date_format:Y-m-d'],
         ];
     }
 
@@ -60,6 +63,10 @@ class SaveAssessmentRequest extends FormRequest
     {
         return [
             function (Validator $validator): void {
+                if ($this->kind() !== AssessmentKind::Exam) {
+                    return;
+                }
+
                 /** @var Course $course */
                 $course = $this->route('course');
                 $assessment = $this->route('assessment');
@@ -123,11 +130,12 @@ class SaveAssessmentRequest extends FormRequest
 
         return [
             'name' => $this->validated('name'),
-            'weight' => $this->validated('weight'),
+            ...($isExam ? ['weight' => $this->validated('weight')] : []),
             'activity_type' => $kind === AssessmentKind::Activities ? $this->validated('activity_type') : null,
             'weigh_by_marks' => ! $isExam && $this->boolean('weigh_by_marks'),
             'count_best' => $isExam ? null : ($this->validated('count_best') ?: null),
             'out_of' => $isExam ? $this->validated('out_of') : null,
+            'held_on' => $isExam ? $this->validated('held_on') : null,
         ];
     }
 }

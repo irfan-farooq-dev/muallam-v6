@@ -109,7 +109,13 @@
                                     <i class="bx bx-hide text-muted ms-1" title="Hides their online status from other members"></i>
                                 @endunless
                             </td>
-                            <td class="text-end">
+                            <td class="text-end text-nowrap">
+                                @if (\App\Services\ViewAs::canView(auth()->user(), $user))
+                                    <form method="POST" action="{{ route('admin.users.view-as', $user) }}" class="d-inline">
+                                        @csrf
+                                        <button type="submit" class="btn btn-sm btn-outline-secondary" title="View the site as {{ $user->name }}" aria-label="View the site as {{ $user->name }}"><i class="bx bx-show"></i></button>
+                                    </form>
+                                @endif
                                 <a href="{{ route('admin.users.edit', $user) }}" class="btn btn-sm btn-outline-primary"><i class="bx bx-edit-alt me-1"></i>Edit</a>
                             </td>
                         </tr>

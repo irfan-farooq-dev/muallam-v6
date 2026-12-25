@@ -246,6 +246,13 @@
                                 </td>
                                 @if ($canEdit)
                                     <td class="text-end text-nowrap" x-data="{ dropping: false }">
+                                        @if ($entry->user && \App\Services\ViewAs::canView(auth()->user(), $entry->user))
+                                            <form method="POST" action="{{ route('admin.users.view-as', $entry->user) }}" class="d-inline">
+                                                @csrf
+                                                <input type="hidden" name="course" value="{{ $course->id }}">
+                                                <button type="submit" class="btn btn-sm btn-outline-secondary" title="See the class as this student"><i class="bi bi-eye me-1"></i>View as</button>
+                                            </form>
+                                        @endif
                                         <a href="{{ route('instructor.courses.roster', [$course, 'edit' => $entry->id]) }}#entry-form" class="btn btn-sm btn-outline-secondary" aria-label="Edit {{ $entry->roll_number }}"><i class="bi bi-pencil"></i></a>
                                         @if ($entry->isDropped())
                                             <form method="POST" action="{{ route('instructor.courses.roster.restore', [$course, $entry]) }}" class="d-inline">

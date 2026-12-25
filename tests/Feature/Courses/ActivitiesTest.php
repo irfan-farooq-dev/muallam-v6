@@ -7,6 +7,7 @@ use App\Enums\NotificationKind;
 use App\Models\Course\ActivitySubmission;
 use App\Models\Course\Course;
 use App\Models\Course\CourseActivity;
+use App\Models\Course\CourseAssessment;
 use App\Models\Course\CourseEnrollment;
 use App\Models\Course\CourseSection;
 use App\Models\User;
@@ -34,6 +35,33 @@ class ActivitiesTest extends TestCase
         $this->course = Course::factory()->for($this->instructor, 'instructor')->enrolling()->create(['title' => 'Databases course']);
         $this->student = User::factory()->create(['name' => 'Ali Raza']);
         CourseEnrollment::factory()->for($this->course)->for($this->student)->approved()->create();
+    }
+
+    public function test_an_activity_type_can_be_counted_in_the_sessional_from_the_form(): void
+    {
+        $url = route('instructor.courses.activities.store', $this->course);
+        $this->actingAs($this->instructor)->get(route('instructor.courses.activities.create', $this->course))->assertOk()->assertSee('set the marks scheme on the');
+
+        $quizzes = CourseAssessment::factory()->for($this->course)->create(['name' => 'Quizzes', 'weight' => 25, 'activity_type' => 'Quiz']);
+        $elsewhere = CourseAssessment::factory()->create();
+        $this->get(route('instructor.courses.activities.create', $this->course))->assertOk()->assertSee('Counts in the sessional as')->assertSee('100% of the sessional, 25 marks');
+
+        // A new part for labs starts at 0%.
+        $this->post($url, $this->input(['activity_type' => 'Lab', 'count_in' => 'new']))->assertSessionHasNoErrors()->assertSessionHas('success', fn (string $message): bool => str_contains($message, 'Lab activities now count in “Labs”; set its percentage'));
+        $labs = $this->course->assessments()->where('name', 'Labs')->sole();
+        $this->assertSame(['Lab', '0.00'], [$labs->activity_type, $labs->weight]);
+
+        // Counted already: nothing changes, whatever was chosen.
+        $this->post($url, $this->input(['activity_type' => 'lab', 'count_in' => 'new']))->assertSessionHasNoErrors();
+        $this->assertSame(2, $this->course->assessments()->count());
+
+        // Into an existing part.
+        $this->post($url, $this->input(['activity_type' => 'Viva', 'count_in' => (string) $quizzes->id]))->assertSessionHasNoErrors();
+        $this->assertSame(['quiz, viva', 'quiz', 'viva'], $quizzes->fresh()->activityTypes());
+
+        $this->post($url, $this->input(['activity_type' => 'Project', 'count_in' => (string) $elsewhere->id]))->assertSessionHasErrors('count_in');
+        $this->post($url, $this->input(['activity_type' => 'Project']))->assertSessionHasNoErrors();
+        $this->assertSame(2, $this->course->assessments()->count());
     }
 
     /**

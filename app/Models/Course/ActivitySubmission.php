@@ -29,6 +29,11 @@ class ActivitySubmission extends Model
     protected static function booted(): void
     {
         static::saving(function (ActivitySubmission $submission): void {
+            // The comment says why the student was absent; it goes once they have a mark.
+            if (! $submission->is_absent) {
+                $submission->absence_note = null;
+            }
+
             if ($submission->course_roster_entry_id === null && $submission->user_id !== null) {
                 $submission->course_roster_entry_id = CourseRosterEntry::query()
                     ->where('user_id', $submission->user_id)
@@ -66,7 +71,7 @@ class ActivitySubmission extends Model
             return null;
         }
 
-        return (clone $this)->forceFill(['status' => SubmissionStatus::Submitted, 'obtained_marks' => null, 'is_absent' => false, 'feedback' => null]);
+        return (clone $this)->forceFill(['status' => SubmissionStatus::Submitted, 'obtained_marks' => null, 'is_absent' => false, 'absence_note' => null, 'feedback' => null]);
     }
 
     /**

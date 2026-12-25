@@ -5,6 +5,7 @@ use App\Http\Middleware\EnsureUserIsAdmin;
 use App\Http\Middleware\RecordLastSeen;
 use App\Http\Middleware\RedirectIndexPhp;
 use App\Http\Middleware\SignOutDeactivatedUsers;
+use App\Http\Middleware\ViewAsMember;
 use App\Models\Course\Course;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
@@ -23,6 +24,8 @@ return Application::configure(basePath: dirname(__DIR__))
 
         $middleware->web(append: [
             SignOutDeactivatedUsers::class,
+            // Before anything that writes: an admin viewing the site as a member changes nothing.
+            ViewAsMember::class,
             RecordLastSeen::class,
         ]);
 

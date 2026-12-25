@@ -68,10 +68,16 @@ class CourseAttendance
     {
         $entry = $course->rosterEntries()->where('user_id', $user->getKey())->first();
 
-        if ($entry === null) {
-            return null;
-        }
+        return $entry === null ? null : $this->forEntry($course, $entry);
+    }
 
+    /**
+     * One student's row, with the activities of each class (drafts only for the instructor).
+     *
+     * @return array{classes: Collection<int, CourseClassSession>, activities: array<int, list<CourseActivity>>, row: array{entry: CourseRosterEntry, marks: array<int, AttendanceMark|null>, presents: int, absences: int, counted: int, percent: float|null}}
+     */
+    public function forEntry(Course $course, CourseRosterEntry $entry, bool $withDrafts = false): array
+    {
         $classes = $this->conductedClasses($course);
         $marks = $entry->attendances()
             ->whereIn('course_class_session_id', $classes->modelKeys())
@@ -80,7 +86,7 @@ class CourseAttendance
 
         return [
             'classes' => $classes,
-            'activities' => $this->activitiesByClass($course, $classes, withDrafts: false),
+            'activities' => $this->activitiesByClass($course, $classes, $withDrafts),
             'row' => $this->row($entry, $classes, $marks),
         ];
     }
@@ -122,6 +128,48 @@ class CourseAttendance
                 $classSession->attendances()->whereIn('course_roster_entry_id', $dropped)->delete();
             }
 
+            ClassAttendance::query()->upsert($rows, ['course_class_session_id', 'course_roster_entry_id'], ['status', 'updated_at']);
+        });
+
+        return count($rows);
+    }
+
+    /**
+     * Saves one student's marks for the classes whose attendance was taken; an empty mark takes theirs away. Classes
+     * not in `$marks` stay as they are.
+     *
+     * @param  array<int|string, string|null>  $marks  class id => AttendanceMark value
+     */
+    public function recordForEntry(Course $course, CourseRosterEntry $entry, array $marks): int
+    {
+        $now = now();
+        $rows = [];
+        $blank = [];
+
+        foreach ($this->conductedClasses($course)->modelKeys() as $classId) {
+            if (! array_key_exists($classId, $marks)) {
+                continue;
+            }
+
+            $mark = AttendanceMark::tryFrom((string) $marks[$classId]);
+
+            if ($mark === null) {
+                $blank[] = $classId;
+
+                continue;
+            }
+
+            $rows[] = [
+                'course_class_session_id' => $classId,
+                'course_roster_entry_id' => $entry->id,
+                'status' => $mark->value,
+                'created_at' => $now,
+                'updated_at' => $now,
+            ];
+        }
+
+        DB::transaction(function () use ($entry, $rows, $blank): void {
+            $entry->attendances()->whereIn('course_class_session_id', $blank)->delete();
             ClassAttendance::query()->upsert($rows, ['course_class_session_id', 'course_roster_entry_id'], ['status', 'updated_at']);
         });
 

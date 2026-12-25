@@ -122,7 +122,11 @@
                                 <td data-tip="{{ $student }}">{{ $loop->iteration }}</td>
                                 <td class="font-monospace" data-tip="{{ $student }}">{{ $row['entry']->roll_number }}</td>
                                 <td data-tip="{{ $student }}">
-                                    {{ $row['entry']->name }}
+                                    @if ($canEdit && ! $dropped)
+                                        <a href="{{ route('instructor.courses.attendance.student', [$course, $row['entry']]) }}">{{ $row['entry']->name }}</a>
+                                    @else
+                                        {{ $row['entry']->name }}
+                                    @endif
                                     @if ($dropped)
                                         <span class="badge bg-label-secondary ms-1">Dropped</span>
                                     @endif
@@ -143,6 +147,9 @@
                 </table>
             </div>
             <div class="card-body small text-secondary pt-2 d-flex flex-wrap gap-3">
+                @if ($canEdit)
+                    <span>Click a name to mark all of that student's classes on one page.</span>
+                @endif
                 <span>Below 75% is shown in red.</span>
                 @include('courses.partials.activity-key', ['activitiesByClass' => $sheet['activities']])
                 <span><span class="attendance-key absences-warning me-1"></span>{{ \App\Services\Course\CourseAttendance::ABSENCES_WARNING }}–{{ \App\Services\Course\CourseAttendance::ABSENCES_HIGH - 1 }} absences</span>

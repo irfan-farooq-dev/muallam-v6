@@ -35,7 +35,7 @@ class InstructorRosterController extends Controller
         // Members who joined before their row was there, or before roll numbers were read from emails.
         $this->roster->linkAll($course);
 
-        $entries = $course->rosterEntries()->with('user:id,name,email')->get();
+        $entries = $course->rosterEntries()->with('user')->get();
         // Members in the course who are not on the roster (e.g. joined with another email).
         $notOnRoster = $course->enrollments()
             ->whereIn('status', [EnrollmentStatus::Approved, EnrollmentStatus::Pending])

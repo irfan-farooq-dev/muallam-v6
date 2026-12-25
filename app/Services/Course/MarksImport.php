@@ -27,24 +27,28 @@ use Illuminate\Support\Str;
  * and "Final ..." go to the exam of that name in the marks scheme. Question columns ("Midterm Q1") and columns
  * without a total that match nothing are ignored.
  *
- * Cells: a number; "Absent", or any other words ("SSI Visit"), is absent and counts as 0; an empty cell counts as
- * absent too unless the student already has marks or handed in work. Dropped students are skipped.
+ * Cells: a number; "Absent" counts as 0, and so do any other words ("SSI Visit", "Absent (ill)"), kept as the comment
+ * on the absence; an empty cell counts as absent too unless the student already has marks or handed in work.
+ * Dropped students are skipped. Students who aren't on the roster are offered to be added (`newStudents`); their
+ * cells have the key "new:ROLL" until then.
  */
 class MarksImport
 {
     public const ROWS_MAX = 1000;
 
+    private const NEW_STUDENT = 'new:';
+
     private const EXAMS = ['mid' => 'Midterm', 'final' => 'Final'];
 
-    public function __construct(private ActivityMarks $marks, private CourseResults $results) {}
+    public function __construct(private ActivityMarks $marks, private CourseResults $results, private CourseRoster $roster) {}
 
     /**
-     * What the sheet would save. `cells` and exam `cells` are roster entry id => marks and whether absent.
+     * What the sheet would save. `cells` and exam `cells` are roster entry id (or "new:ROLL") => marks and whether absent.
      *
      * @return array{
-     *     activities: list<array{id: int|null, title: string, total: float, old_total: float|null, date: string|null, class_id: int|null, class: string|null, cells: array<int, array{marks: float, absent: bool}>, new: int, changed: int, absent: int}>,
-     *     exams: list<array{id: int|null, name: string, total: float, old_total: float|null, breakdown: list<array{name: string, out_of: float}>, cells: array<int, array{marks: float, absent: bool, parts: array<string, float>}>, new: int, changed: int, absent: int}>,
-     *     students: int, addsScheme: bool,
+     *     activities: list<array{id: int|null, title: string, total: float, old_total: float|null, date: string|null, class_id: int|null, class: string|null, cells: array<int|string, array{marks: float, absent: bool, note: string|null}>, new: int, changed: int, absent: int}>,
+     *     exams: list<array{id: int|null, name: string, total: float, date: string|null, old_total: float|null, breakdown: list<array{name: string, out_of: float}>, cells: array<int|string, array{marks: float, absent: bool, note: string|null, parts: array<string, float>}>, new: int, changed: int, absent: int}>,
+     *     students: int, newStudents: array<string, array{name: string, email: string|null}>, addsScheme: bool,
      *     changes: list<string>, empty: array<string, list<string>>, words: array<string, list<string>>, noMarks: list<string>,
      *     dropped: list<string>, unknown: list<string>, missing: list<string>, unclear: list<string>, skipped: list<string>, errors: list<string>
      * }
@@ -52,7 +56,7 @@ class MarksImport
     public function read(Course $course, string $path, bool $createMissing = true, bool $emptyIsAbsent = true): array
     {
         $sheet = [
-            'activities' => [], 'exams' => [], 'students' => 0, 'addsScheme' => false,
+            'activities' => [], 'exams' => [], 'students' => 0, 'newStudents' => [], 'addsScheme' => false,
             'changes' => [], 'empty' => [], 'words' => [], 'noMarks' => [],
             'dropped' => [], 'unknown' => [], 'missing' => [], 'unclear' => [], 'skipped' => [], 'errors' => [],
         ];
@@ -68,6 +72,7 @@ class MarksImport
 
         $headings = $rows[$headingRow];
         $rollColumn = collect($headings)->search($isRollHeading);
+        $nameColumn = collect($headings)->search(fn (string $cell): bool => (bool) preg_match('/^(student\'?s?\s*)?name\b/i', trim($cell)));
         [$activityColumns, $examColumns] = $this->columns($course, $headings, $rollColumn, $createMissing, $sheet);
 
         if ($activityColumns === [] && $examColumns === []) {
@@ -76,7 +81,7 @@ class MarksImport
             return $sheet;
         }
 
-        $students = $this->studentRows($course, array_slice($rows, $headingRow + 1, self::ROWS_MAX, true), $rollColumn, $sheet);
+        $students = $this->studentRows($course, array_slice($rows, $headingRow + 1, self::ROWS_MAX, true), $rollColumn, $nameColumn === false ? null : $nameColumn, $sheet);
 
         foreach ($activityColumns as $index => $column) {
             $this->readActivity($course, $column, $index, $students, $emptyIsAbsent, $sheet);
@@ -97,13 +102,17 @@ class MarksImport
      * shows them; corrections to marks students already see show at once.
      *
      * @param  array<string, mixed>  $sheet  from read()
-     * @return array{marks: int, created: list<string>, hidden: bool}
+     * @param  list<string>  $addRollNumbers  the sheet's new students to put on the roster; the others are skipped
+     * @return array{marks: int, created: list<string>, hidden: bool, added: int}
      */
-    public function save(Course $course, array $sheet, User $grader): array
+    public function save(Course $course, array $sheet, User $grader, array $addRollNumbers = []): array
     {
-        $result = ['marks' => 0, 'created' => [], 'hidden' => false];
+        $result = ['marks' => 0, 'created' => [], 'hidden' => false, 'added' => 0];
 
-        DB::transaction(function () use ($course, $sheet, $grader, &$result): void {
+        DB::transaction(function () use ($course, $sheet, $grader, $addRollNumbers, &$result): void {
+            $newStudents = array_intersect_key($sheet['newStudents'] ?? [], array_flip($addRollNumbers));
+            $result['added'] = $this->roster->addStudents($course, $newStudents);
+            $sheet = $this->withAddedStudents($course, $sheet, array_keys($newStudents));
             $entries = $course->rosterEntries()->whereNull('dropped_on')->get()->keyBy('id');
 
             foreach ($sheet['activities'] as $column) {
@@ -118,11 +127,11 @@ class MarksImport
                     $entry = $entries->get($entryId);
                     $submission = $existing[$entryId] ?? null;
 
-                    if ($entry === null || self::sameMark($submission?->status === SubmissionStatus::Graded ? $submission->obtained_marks : null, (bool) $submission?->is_absent, $cell)) {
+                    if ($entry === null || self::sameMark($submission?->status === SubmissionStatus::Graded ? $submission->obtained_marks : null, (bool) $submission?->is_absent, $submission?->absence_note, $cell)) {
                         continue;
                     }
 
-                    $this->marks->grade($activity, $entry, $submission, $cell['marks'], $grader, $cell['absent']);
+                    $this->marks->grade($activity, $entry, $submission, $cell['marks'], $grader, $cell['absent'], $cell['note'] ?? $submission?->absence_note);
                     $result['marks']++;
                 }
 
@@ -142,11 +151,35 @@ class MarksImport
     }
 
     /**
+     * The sheet with the added students' cells under their new roster rows.
+     *
+     * @param  array<string, mixed>  $sheet
+     * @param  list<string>  $rollNumbers
+     * @return array<string, mixed>
+     */
+    private function withAddedStudents(Course $course, array $sheet, array $rollNumbers): array
+    {
+        $entryIds = $course->rosterEntries()->whereIn('roll_number', $rollNumbers)->pluck('id', 'roll_number');
+
+        foreach (['activities', 'exams'] as $kind) {
+            foreach ($sheet[$kind] as $index => $column) {
+                foreach ($entryIds as $rollNumber => $entryId) {
+                    if (isset($column['cells'][self::NEW_STUDENT.$rollNumber])) {
+                        $sheet[$kind][$index]['cells'][$entryId] = $column['cells'][self::NEW_STUDENT.$rollNumber];
+                    }
+                }
+            }
+        }
+
+        return $sheet;
+    }
+
+    /**
      * The sheet's columns: activities by column number, and each exam with its columns.
      *
      * @param  list<string>  $headings
      * @param  array<string, mixed>  $sheet
-     * @return array{0: array<int, array{activity: CourseActivity|null, title: string, total: float, date: string|null}>, 1: array<string, array{assessment: CourseAssessment|null, name: string, columns: array<int, array{name: string|null, out_of: float}>}>}
+     * @return array{0: array<int, array{activity: CourseActivity|null, title: string, total: float, date: string|null}>, 1: array<string, array{assessment: CourseAssessment|null, name: string, date?: string|null, columns: array<int, array{name: string|null, out_of: float}>}>}
      */
     private function columns(Course $course, array $headings, int $rollColumn, bool $createMissing, array &$sheet): array
     {
@@ -177,7 +210,7 @@ class MarksImport
             $existing = $activities->get(self::key($title));
 
             if ($existing === null && preg_match('/^(mid|final)[\s-]*(?:term)?\s*(?:exam(?:ination)?|paper)?\s*[-:]?\s*(CLO[\s-]*\d+|Q(?:uestion)?[\s.-]*\d+)?$/i', $title, $match)) {
-                $this->examColumn(mb_strtolower($match[1]), $match[2] ?? '', $total, $heading, $index, $assessments, $sheet, $examColumns);
+                $this->examColumn(mb_strtolower($match[1]), $match[2] ?? '', $total, $date, $heading, $index, $assessments, $sheet, $examColumns);
 
                 continue;
             }
@@ -213,7 +246,7 @@ class MarksImport
      * @param  array<string, mixed>  $sheet
      * @param  array<string, array<string, mixed>>  $examColumns
      */
-    private function examColumn(string $exam, string $part, ?float $total, string $heading, int $index, Collection $assessments, array &$sheet, array &$examColumns): void
+    private function examColumn(string $exam, string $part, ?float $total, ?string $date, string $heading, int $index, Collection $assessments, array &$sheet, array &$examColumns): void
     {
         if (preg_match('/^Q/i', $part)) {
             $sheet['skipped'][] = "“{$heading}”: marks per question aren't kept, only per CLO and in total.";
@@ -238,19 +271,22 @@ class MarksImport
         }
 
         $examColumns[$exam] ??= ['assessment' => $assessment, 'name' => $assessment->name ?? self::EXAMS[$exam], 'columns' => []];
+        $examColumns[$exam]['date'] ??= $date;
         $examColumns[$exam]['columns'][$index] = ['name' => $clo, 'out_of' => $total ?? (float) $assessment->out_of];
     }
 
     /**
-     * The rows of students on the roster who haven't dropped (a roll number listed twice counts from its last row).
+     * The rows of students on the roster who haven't dropped, and of new ones who can be added (a roll number listed
+     * twice counts from its last row).
      *
      * @param  array<int, list<string>>  $rows
      * @param  array<string, mixed>  $sheet
-     * @return array<int, array{entry: CourseRosterEntry, row: list<string>}>
+     * @return array<int|string, array{entry: CourseRosterEntry, row: list<string>}>
      */
-    private function studentRows(Course $course, array $rows, int $rollColumn, array &$sheet): array
+    private function studentRows(Course $course, array $rows, int $rollColumn, ?int $nameColumn, array &$sheet): array
     {
         $entries = $course->rosterEntries()->get()->keyBy('roll_number');
+        $emails = $this->roster->universityEmails($course);
         $students = [];
 
         foreach ($rows as $row) {
@@ -261,7 +297,11 @@ class MarksImport
                 continue;
             }
 
-            if ($entry === null) {
+            if ($entry === null && CourseRosterEntry::looksLikeRollNumber($roll)) {
+                $new = ['name' => mb_substr(Str::squish((string) ($nameColumn === null ? '' : ($row[$nameColumn] ?? ''))) ?: $roll, 0, CourseRosterEntry::NAME_MAX), 'email' => $emails($roll)];
+                $sheet['newStudents'][$roll] = $new;
+                $students[self::NEW_STUDENT.$roll] = ['entry' => new CourseRosterEntry(['roll_number' => $roll] + $new), 'row' => $row];
+            } elseif ($entry === null) {
                 $sheet['unknown'][] = $roll;
             } elseif ($entry->isDropped()) {
                 $sheet['dropped'][] = $roll;
@@ -270,7 +310,7 @@ class MarksImport
             }
         }
 
-        $sheet['students'] = count($students);
+        $sheet['students'] = count($students) - count($sheet['newStudents']);
         $sheet['missing'] = $entries->reject(fn (CourseRosterEntry $entry): bool => $entry->isDropped() || isset($students[$entry->id]))->pluck('roll_number')->values()->all();
 
         return $students;
@@ -278,7 +318,7 @@ class MarksImport
 
     /**
      * @param  array{activity: CourseActivity|null, title: string, total: float, date: string|null}  $column
-     * @param  array<int, array{entry: CourseRosterEntry, row: list<string>}>  $students
+     * @param  array<int|string, array{entry: CourseRosterEntry, row: list<string>}>  $students
      * @param  array<string, mixed>  $sheet
      */
     private function readActivity(Course $course, array $column, int $index, array $students, bool $emptyIsAbsent, array &$sheet): void
@@ -316,13 +356,13 @@ class MarksImport
                     continue;
                 }
 
-                $cell = ['marks' => 0.0, 'absent' => true];
+                $cell = ['marks' => 0.0, 'absent' => true, 'note' => null];
                 $sheet['empty'][$title][] = $roll;
             }
 
             $read['cells'][$entryId] = $cell;
             $old = $submission?->status === SubmissionStatus::Graded ? $submission->obtained_marks : null;
-            $this->compare($read, $sheet, "{$roll}, {$title}", $old, (bool) $submission?->is_absent, $cell);
+            $this->compare($read, $sheet, "{$roll}, {$title}", $old, (bool) $submission?->is_absent, $submission?->absence_note, $cell);
         }
 
         $sheet['activities'][] = $read;
@@ -330,7 +370,7 @@ class MarksImport
 
     /**
      * @param  array{assessment: CourseAssessment|null, name: string, columns: array<int, array{name: string|null, out_of: float}>}  $exam
-     * @param  array<int, array{entry: CourseRosterEntry, row: list<string>}>  $students
+     * @param  array<int|string, array{entry: CourseRosterEntry, row: list<string>}>  $students
      * @param  array<string, mixed>  $sheet
      */
     private function readExam(array $exam, array $students, bool $emptyIsAbsent, array &$sheet): void
@@ -351,6 +391,7 @@ class MarksImport
             'id' => $exam['assessment']?->id,
             'name' => $exam['name'],
             'total' => $total,
+            'date' => $exam['date'] ?? null,
             'old_total' => $oldTotal !== null && abs($oldTotal - $total) > 0.001 ? $oldTotal : null,
             'breakdown' => array_values(array_filter($exam['columns'], fn (array $column): bool => $column['name'] !== null)),
             'cells' => [], 'new' => 0, 'changed' => 0, 'absent' => 0,
@@ -366,7 +407,7 @@ class MarksImport
                     continue;
                 }
 
-                $cell = ['marks' => 0.0, 'absent' => true, 'parts' => []];
+                $cell = ['marks' => 0.0, 'absent' => true, 'note' => null, 'parts' => []];
                 $sheet['empty'][$exam['name']][] = $roll;
             } else {
                 $cell = $this->examCell($exam, $student['row'], $roll, $sheet);
@@ -378,7 +419,7 @@ class MarksImport
 
             $read['cells'][$entryId] = $cell;
             $sameParts = $mark === null || $cell['absent'] || ($mark->breakdown ?? []) == $cell['parts'];
-            $this->compare($read, $sheet, "{$roll}, {$exam['name']}", $mark?->obtained, (bool) $mark?->is_absent, $cell, $sameParts);
+            $this->compare($read, $sheet, "{$roll}, {$exam['name']}", $mark?->obtained, (bool) $mark?->is_absent, $mark?->absence_note, $cell, $sameParts);
         }
 
         $sheet['exams'][] = $read;
@@ -390,13 +431,14 @@ class MarksImport
      * @param  array{name: string, columns: array<int, array{name: string|null, out_of: float}>}  $exam
      * @param  list<string>  $row
      * @param  array<string, mixed>  $sheet
-     * @return array{marks: float, absent: bool, parts: array<string, float>}|null
+     * @return array{marks: float, absent: bool, note: string|null, parts: array<string, float>}|null
      */
     private function examCell(array $exam, array $row, string $roll, array &$sheet): ?array
     {
         $parts = [];
         $marks = 0.0;
         $absences = 0;
+        $note = null;
 
         foreach ($exam['columns'] as $index => $column) {
             $text = $row[$index] ?? '';
@@ -408,6 +450,7 @@ class MarksImport
 
             $absences += $cell === null || $cell['absent'] ? 1 : 0;
             $marks += $cell['marks'] ?? 0.0;
+            $note ??= $cell['note'] ?? null;
 
             if ($column['name'] !== null) {
                 $parts[$column['name']] = $cell['marks'] ?? 0.0;
@@ -416,14 +459,14 @@ class MarksImport
 
         $isAbsent = $absences === count($exam['columns']);
 
-        return ['marks' => round($marks, 2), 'absent' => $isAbsent, 'parts' => $isAbsent ? [] : $parts];
+        return ['marks' => round($marks, 2), 'absent' => $isAbsent, 'note' => $isAbsent ? $note : null, 'parts' => $isAbsent ? [] : $parts];
     }
 
     /**
      * Reads a cell; null when it is empty or can't be read (then it is listed).
      *
      * @param  array<string, mixed>  $sheet
-     * @return array{marks: float, absent: bool}|null
+     * @return array{marks: float, absent: bool, note: string|null}|null
      */
     private function cell(string $text, float $total, string $title, string $roll, array &$sheet): ?array
     {
@@ -434,15 +477,18 @@ class MarksImport
         }
 
         if (is_numeric($text) && (float) $text >= 0 && (float) $text <= $total) {
-            return ['marks' => round((float) $text, 2), 'absent' => false];
+            return ['marks' => round((float) $text, 2), 'absent' => false, 'note' => null];
         }
 
-        if (preg_match('/^[\p{L}\s.\/\'&-]+$/u', $text)) {
-            if (! preg_match('/^(a|abs|absent)\.?$/i', $text)) {
-                $sheet['words'][$text][] = "{$roll} ({$title})";
+        // Words ("SSI Visit", "Ill, came 2 days later"), but not a mistyped number ("l5", "7 marks").
+        if (preg_match('/^\p{L}[\p{L}\s.\/\'&-]*$|^\p{L}{2}/u', $text)) {
+            $note = self::absenceNote($text);
+
+            if ($note !== null) {
+                $sheet['words'][$note][] = "{$roll} ({$title})";
             }
 
-            return ['marks' => 0.0, 'absent' => true];
+            return ['marks' => 0.0, 'absent' => true, 'note' => $note];
         }
 
         $sheet['unclear'][] = "{$roll}, {$title}: “{$text}” is not a mark from 0 to ".CourseAssessment::number($total);
@@ -455,25 +501,25 @@ class MarksImport
      *
      * @param  array<string, mixed>  $read
      * @param  array<string, mixed>  $sheet
-     * @param  array{marks: float, absent: bool}  $cell
+     * @param  array{marks: float, absent: bool, note: string|null}  $cell
      */
-    private function compare(array &$read, array &$sheet, string $label, string|float|null $old, bool $wasAbsent, array $cell, bool $sameParts = true): void
+    private function compare(array &$read, array &$sheet, string $label, string|float|null $old, bool $wasAbsent, ?string $oldNote, array $cell, bool $sameParts = true): void
     {
         $read['absent'] += $cell['absent'] ? 1 : 0;
 
         if ($old === null) {
             $read['new']++;
-        } elseif (! self::sameMark($old, $wasAbsent, $cell) || ! $sameParts) {
+        } elseif (! self::sameMark($old, $wasAbsent, $oldNote, $cell) || ! $sameParts) {
             $read['changed']++;
-            $label .= ': '.self::markLabel((float) $old, $wasAbsent).' → '.self::markLabel($cell['marks'], $cell['absent']);
-            $sheet['changes'][] = $label.(self::sameMark($old, $wasAbsent, $cell) ? ' (marks per CLO)' : '');
+            $label .= ': '.self::markLabel((float) $old, $wasAbsent, $oldNote).' → '.self::markLabel($cell['marks'], $cell['absent'], $cell['note'] ?? $oldNote);
+            $sheet['changes'][] = $label.(self::sameMark($old, $wasAbsent, $oldNote, $cell) ? ' (marks per CLO)' : '');
         }
     }
 
     /**
      * Students with no mark in any activity of the sheet: they may have dropped.
      *
-     * @param  array<int, array{entry: CourseRosterEntry, row: list<string>}>  $students
+     * @param  array<int|string, array{entry: CourseRosterEntry, row: list<string>}>  $students
      * @param  array<string, mixed>  $sheet
      */
     private function listStudentsWithoutMarks(array $students, array &$sheet): void
@@ -536,6 +582,7 @@ class MarksImport
 
         $assessment->forceFill([
             'out_of' => $exam['total'],
+            'held_on' => $exam['date'] ?? $assessment->held_on,
             'breakdown' => $exam['breakdown'] ?: null,
             'marks_hidden' => $assessment->marks_hidden || $existing->isEmpty(),
         ])->save();
@@ -544,7 +591,7 @@ class MarksImport
             $mark = $existing->get($entryId);
             $parts = $cell['parts'] ?: null;
 
-            if (! $entries->has($entryId) || ($mark !== null && self::sameMark($mark->obtained, $mark->is_absent, $cell) && $mark->breakdown == $parts)) {
+            if (! $entries->has($entryId) || ($mark !== null && self::sameMark($mark->obtained, $mark->is_absent, $mark->absence_note, $cell) && $mark->breakdown == $parts)) {
                 continue;
             }
 
@@ -553,6 +600,7 @@ class MarksImport
                 'course_roster_entry_id' => $entryId,
                 'obtained' => $cell['marks'],
                 'is_absent' => $cell['absent'],
+                'absence_note' => $cell['absent'] ? ($cell['note'] ?? $mark?->absence_note) : null,
                 'breakdown' => $parts,
             ])->save();
             $result['marks']++;
@@ -562,16 +610,33 @@ class MarksImport
     }
 
     /**
-     * @param  array{marks: float, absent: bool}  $cell
+     * A plain "Absent" keeps the comment already saved, so it is not a change.
+     *
+     * @param  array{marks: float, absent: bool, note: string|null}  $cell
      */
-    private static function sameMark(string|float|null $old, bool $wasAbsent, array $cell): bool
+    private static function sameMark(string|float|null $old, bool $wasAbsent, ?string $oldNote, array $cell): bool
     {
-        return $old !== null && abs((float) $old - $cell['marks']) < 0.001 && $wasAbsent === $cell['absent'];
+        return $old !== null && abs((float) $old - $cell['marks']) < 0.001 && $wasAbsent === $cell['absent']
+            && ($cell['note'] === null || $cell['note'] === $oldNote);
     }
 
-    private static function markLabel(float $marks, bool $isAbsent): string
+    private static function markLabel(float $marks, bool $isAbsent, ?string $note): string
     {
-        return $isAbsent ? 'Absent' : CourseAssessment::number($marks);
+        return $isAbsent ? 'Absent'.($note === null ? '' : " ({$note})") : CourseAssessment::number($marks);
+    }
+
+    /**
+     * The comment of an absence: "SSI Visit" → SSI Visit, "Absent (ill)" → ill, "Absent" → null.
+     */
+    private static function absenceNote(string $text): ?string
+    {
+        $note = (string) preg_replace('/^(?:absent|abs|a(?=\.?\s*(?:[-:–—(]|$)))(?!\p{L})\.?[\s:,–—-]*/iu', '', Str::squish($text));
+
+        if (preg_match('/^\((.*)\)$/u', $note, $match)) {
+            $note = trim($match[1]);
+        }
+
+        return $note === '' ? null : mb_substr($note, 0, 255);
     }
 
     private static function isEmptyCell(string $text): bool

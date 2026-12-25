@@ -11,7 +11,9 @@
 
     <form method="POST" enctype="multipart/form-data" novalidate
           action="{{ $activity->exists ? route('instructor.courses.activities.update', [$course, $activity]) : route('instructor.courses.activities.store', $course) }}"
-          x-data="{ type: @js(old('activity_type', $activity->activity_type)), handIn: @js(old('hand_in', $activity->submission_link ? 'link' : ($activity->requires_submission ? 'online' : 'none'))), removeAttachment: false }">
+          x-data="{ type: @js(old('activity_type', $activity->activity_type)), handIn: @js(old('hand_in', $activity->submission_link ? 'link' : ($activity->requires_submission ? 'online' : 'none'))), removeAttachment: false,
+                    parts: @js($schemeParts ?? []), countIn: @js((string) old('count_in', '')),
+                    part() { const type = this.type.trim().replace(/\s+/g, ' ').toLowerCase(); return type === '' ? null : this.parts.find((part) => part.types.includes(type)); } }">
         @csrf
         @if ($activity->exists)
             @method('PUT')
@@ -39,6 +41,29 @@
                                @class(['form-control', 'is-invalid' => $errors->has('title')]) placeholder="e.g. Design a library database">
                         <div class="field-error">{{ $errors->first('title') }}</div>
                     </div>
+
+                    @if ($schemeParts !== null)
+                        <div class="col-12" data-counts-in>
+                            <div class="small" x-show="part()" x-cloak>
+                                <i class="bi bi-check2-circle text-success me-1"></i>Counts in the sessional as <strong x-text="part()?.name"></strong> (<span x-text="part()?.share"></span>).
+                                <a href="{{ route('instructor.courses.results', $course) }}#sessional-shares">Change the shares</a>
+                            </div>
+                            <div x-show="!part() && type.trim() !== ''" x-cloak>
+                                <label for="count_in" class="form-label fw-semibold">Counts in the sessional as</label>
+                                <select id="count_in" name="count_in" x-model="countIn" :disabled="!!part()" @class(['form-select', 'is-invalid' => $errors->has('count_in')])>
+                                    <option value="">Not counted in the result</option>
+                                    <option value="new">A new part for this type</option>
+                                    @foreach ($schemeParts as $schemePart)
+                                        <option value="{{ $schemePart['id'] }}">{{ $schemePart['name'] }} ({{ $schemePart['share'] }})</option>
+                                    @endforeach
+                                </select>
+                                <div class="field-error">{{ $errors->first('count_in') }}</div>
+                                <div class="option-help">Applies to every activity of this type. A new part starts at 0%; set its percentage on the Results tab.</div>
+                            </div>
+                        </div>
+                    @elseif (! $course->isSelfPaced())
+                        <div class="col-12 small text-secondary">To count activities in the final result, set the marks scheme on the <a href="{{ route('instructor.courses.results', $course) }}">Results</a> tab.</div>
+                    @endif
 
                     <div class="col-12">
                         <label for="instructions" class="form-label fw-semibold">Instructions</label>

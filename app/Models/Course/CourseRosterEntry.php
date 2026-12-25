@@ -85,6 +85,14 @@ class CourseRosterEntry extends Model
         return mb_strtoupper((string) preg_replace('/\s+/', '', $rollNumber));
     }
 
+    /**
+     * "BSEF22M014", not a total or average row at the bottom of a sheet.
+     */
+    public static function looksLikeRollNumber(string $rollNumber): bool
+    {
+        return mb_strlen($rollNumber) <= self::ROLL_NUMBER_MAX && preg_match('/^(?=(.*\d){3})[A-Z0-9][A-Z0-9\/_-]{3,}$/', $rollNumber) === 1;
+    }
+
     public static function normalizeEmail(?string $email): ?string
     {
         $email = mb_strtolower(trim((string) $email));

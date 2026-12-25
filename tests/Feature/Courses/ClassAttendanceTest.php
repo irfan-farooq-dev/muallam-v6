@@ -238,4 +238,36 @@ class ClassAttendanceTest extends TestCase
             ->assertSessionHas('success', "“EC2 basics” is added (it was already held or due, so students weren't notified).");
         $this->assertSame($class->id, $this->course->activities()->sole()->course_class_session_id);
     }
+
+    public function test_one_students_attendance_is_marked_for_all_classes_on_one_page(): void
+    {
+        $instructor = $this->course->instructor;
+        [$first, $second, $third, $notTaken] = [$this->classOn('2026-10-06'), $this->classOn('2026-10-08'), $this->classOn('2026-10-13'), $this->classOn('2026-10-15')];
+
+        foreach ([$first, $second, $third] as $class) {
+            ClassAttendance::factory()->for($class, 'classSession')->for($this->fatima, 'rosterEntry')->create(['status' => AttendanceMark::Present]);
+        }
+
+        $page = route('instructor.courses.attendance.student', [$this->course, $this->saad]);
+        $this->actingAs($instructor)->get(route('instructor.courses.attendance', $this->course))->assertOk()->assertSee($page);
+        $this->actingAs($instructor)->get($page)->assertOk()
+            ->assertSee('data-student-class="'.$first->id.'"', false)->assertDontSee('data-student-class="'.$notTaken->id.'"', false)
+            ->assertSee(route('instructor.courses.attendance.take', [$this->course, $notTaken]));
+
+        $record = route('instructor.courses.attendance.student.record', [$this->course, $this->saad]);
+        $this->actingAs($instructor)->put($record, ['marks' => [$first->id => 'present', $second->id => 'absent', $third->id => '', $notTaken->id => 'present']])
+            ->assertRedirect(route('instructor.courses.attendance', $this->course))->assertSessionHasNoErrors();
+        $this->assertSame([$first->id => 'present', $second->id => 'absent'], $this->saad->attendances()->orderBy('course_class_session_id')->get()->mapWithKeys(fn (ClassAttendance $mark): array => [$mark->course_class_session_id => $mark->status->value])->all());
+        $this->assertSame(3, $this->fatima->attendances()->count(), 'Other students keep theirs.');
+
+        // Emptying a mark takes it away.
+        $this->actingAs($instructor)->put($record, ['marks' => [$second->id => '']]);
+        $this->assertSame([$first->id], $this->saad->attendances()->pluck('course_class_session_id')->all());
+
+        $this->actingAs($instructor)->put($record, ['marks' => [$first->id => 'maybe']])->assertSessionHasErrors('marks.'.$first->id);
+        $this->actingAs($instructor)->put(route('instructor.courses.attendance.student.record', [$this->course, $this->ayesha]), ['marks' => [$first->id => 'present']])->assertStatus(409);
+        $this->actingAs(User::factory()->create())->get($page)->assertForbidden();
+        $other = CourseRosterEntry::factory()->create();
+        $this->actingAs($instructor)->get(route('instructor.courses.attendance.student', [$this->course, $other]))->assertNotFound();
+    }
 }

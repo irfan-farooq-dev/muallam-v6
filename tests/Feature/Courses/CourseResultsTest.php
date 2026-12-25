@@ -102,29 +102,67 @@ class CourseResultsTest extends TestCase
         $this->assertContains('1|BITF23M001|FATIMA MUSHARAF|6.88|9.38|28||16.26|44.26', $this->csvLines());
     }
 
-    public function test_suggested_weights_share_the_sessional_equally_or_by_item_count(): void
+    public function test_the_sessional_is_shared_by_percentages(): void
     {
         $instructor = $this->course->instructor;
-        $assignments = CourseAssessment::factory()->for($this->course)->create(['name' => 'Assignments', 'weight' => 15, 'activity_type' => 'Assignment']);
-        $labs = CourseAssessment::factory()->for($this->course)->create(['name' => 'Labs', 'weight' => 10, 'activity_type' => 'Lab']);
-        CourseAssessment::factory()->for($this->course)->exam('Final', 75, 100)->create();
+        $add = fn (string $name, string $type) => $this->actingAs($instructor)->post(route('instructor.courses.results.store', $this->course), ['kind' => 'activities', 'name' => $name, 'activity_type' => $type])->assertSessionHasNoErrors();
+        CourseAssessment::factory()->for($this->course)->exam('Final', 40, 120)->create();
 
-        $this->actingAs($instructor)->get(route('instructor.courses.results', $this->course))
-            ->assertSee('Not sure how to share the sessional 25?')
-            ->assertSee('Assignments 12.5, Labs 12.5')
-            ->assertSee('Assignments 16.67, Labs 8.33');
+        // The first part gets the whole sessional; later ones wait for their percentage.
+        $add('Labs', 'Lab');
+        $add('Assignments', 'Assignment');
+        $add('Quizzes', 'Quiz');
+        $this->assertSame(['Labs' => '25.00', 'Assignments' => '0.00', 'Quizzes' => '0.00'], $this->sessionalWeights());
 
-        $this->actingAs($instructor)->post(route('instructor.courses.results.suggest-weights', $this->course), ['mode' => 'by_count'])
-            ->assertSessionHas('success', 'Sessional weights shared by how many items each part has.');
-        $this->assertSame(['16.67', '8.33'], [$assignments->fresh()->weight, $labs->fresh()->weight]);
+        [$labs, $assignments, $quizzes] = $this->course->assessments()->where('kind', 'activities')->pluck('id')->all();
+        $share = fn (float $total, array $percent) => $this->put(route('instructor.courses.results.sessional', $this->course), ['total' => $total, 'percent' => $percent]);
 
-        // Counting only the best assignment makes it one item each.
-        $assignments->update(['count_best' => 1]);
-        $this->actingAs($instructor)->post(route('instructor.courses.results.suggest-weights', $this->course), ['mode' => 'by_count']);
-        $this->assertSame(['12.50', '12.50'], [$assignments->fresh()->weight, $labs->fresh()->weight]);
-        $this->assertSame('activities of type “Assignment” · each counts equally · best 1 count', $assignments->fresh()->ruleLabel());
+        $share(25, [$labs => 25, $assignments => 25, $quizzes => 50])->assertSessionHasNoErrors();
+        $this->assertSame(['Labs' => '6.25', 'Assignments' => '6.25', 'Quizzes' => '12.50'], $this->sessionalWeights());
 
-        $this->actingAs(User::factory()->create())->post(route('instructor.courses.results.suggest-weights', $this->course), ['mode' => 'equal'])->assertForbidden();
+        $share(25, [$labs => 35, $assignments => 15, $quizzes => 50])->assertSessionHasNoErrors();
+        $this->assertSame(['Labs' => '8.75', 'Assignments' => '3.75', 'Quizzes' => '12.50'], $this->sessionalWeights());
+        $this->get(route('instructor.courses.results', $this->course))->assertOk()->assertSee('Sessional shares')->assertSee('35%');
+
+        $share(25, [$labs => 35, $assignments => 25, $quizzes => 50])->assertSessionHasErrorsIn('sessional', ['percent']);
+        $share(25, [$labs => 50, $assignments => 50])->assertSessionHasErrorsIn('sessional', ['percent.'.$quizzes]);
+        $share(61, [$labs => 25, $assignments => 25, $quizzes => 50])->assertSessionHasErrorsIn('sessional', ['total']);
+        $this->assertSame(['Labs' => '8.75', 'Assignments' => '3.75', 'Quizzes' => '12.50'], $this->sessionalWeights());
+
+        // Rounded thirds still add up to the total.
+        $share(25, [$labs => 33.33, $assignments => 33.33, $quizzes => 33.34])->assertSessionHasNoErrors();
+        $this->assertSame(['Labs' => '8.33', 'Assignments' => '8.33', 'Quizzes' => '8.34'], $this->sessionalWeights());
+
+        // Removing a part leaves the sessional total to the others.
+        $share(25, [$labs => 25, $assignments => 25, $quizzes => 50]);
+        $this->delete(route('instructor.courses.results.destroy', [$this->course, $assignments]))->assertSessionHasNoErrors();
+        $this->assertSame(['Labs' => '8.33', 'Quizzes' => '16.67'], $this->sessionalWeights());
+
+        $this->actingAs(User::factory()->create());
+        $share(25, [$labs => 50, $quizzes => 50])->assertForbidden();
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    private function sessionalWeights(): array
+    {
+        return $this->course->assessments()->where('kind', 'activities')->pluck('weight', 'name')->map(fn ($weight): string => number_format((float) $weight, 2))->all();
+    }
+
+    public function test_an_exam_paper_is_scaled_and_its_date_can_be_added_later(): void
+    {
+        $exam = ['kind' => 'exam', 'name' => 'Final', 'weight' => 40, 'out_of' => 120];
+        $this->actingAs($this->course->instructor)->post(route('instructor.courses.results.store', $this->course), $exam)->assertSessionHasNoErrors();
+        $final = $this->course->assessments()->sole();
+        $this->assertNull($final->held_on);
+
+        $this->put(route('instructor.courses.results.update', [$this->course, $final]), [...$exam, 'held_on' => '2027-01-14'])->assertSessionHasNoErrors();
+        $this->assertSame('marks out of 120, scaled to 40 · held on 14 Jan 2027', $final->fresh()->ruleLabel());
+
+        $entry = $this->course->rosterEntries()->where('roll_number', 'BITF23M001')->sole();
+        $this->put(route('instructor.courses.results.exam.record', [$this->course, $final]), ['marks' => [$entry->id => '90']])->assertSessionHasNoErrors();
+        $this->assertContains('1|BITF23M001|FATIMA MUSHARAF|30|30', $this->csvLines());
     }
 
     public function test_the_scheme_adds_up_to_at_most_100(): void
@@ -134,7 +172,7 @@ class CourseResultsTest extends TestCase
         CourseAssessment::factory()->for($this->course)->exam('Midterm', 35, 50)->create();
 
         $this->actingAs($instructor)->post(route('instructor.courses.results.store', $this->course), [
-            'kind' => 'activities', 'name' => 'Quizzes', 'weight' => 30, 'activity_type' => 'Quiz',
+            'kind' => 'exam', 'name' => 'Viva', 'weight' => 30, 'out_of' => 10,
         ])->assertSessionHasErrorsIn('assessment', ['weight']);
         $this->actingAs($instructor)->post(route('instructor.courses.results.store', $this->course), ['kind' => 'exam', 'name' => 'Viva', 'weight' => 5])
             ->assertSessionHasErrorsIn('assessment', ['out_of']);

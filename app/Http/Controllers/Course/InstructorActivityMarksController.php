@@ -44,12 +44,14 @@ class InstructorActivityMarksController extends Controller
             'marks' => ['array'],
             'marks.*' => ['nullable', 'numeric', 'min:0', 'max:'.$total],
             'absent' => ['array'],
+            'notes' => ['array'],
+            'notes.*' => ['nullable', 'string', 'max:255'],
         ], [
             'marks.*.max' => 'Marks can be at most '.CourseAssessment::number($total).'.',
             'marks.*.numeric' => 'Enter a number.',
         ]);
 
-        $saved = $this->marks->recordGrid($activity, $validated['marks'] ?? [], $request->user(), $validated['absent'] ?? []);
+        $saved = $this->marks->recordGrid($activity, $validated['marks'] ?? [], $request->user(), $validated['absent'] ?? [], $validated['notes'] ?? []);
 
         return redirect()->route('instructor.courses.activities.marks', [$course, $activity])
             ->with('success', "Marks saved for “{$activity->title}”: ".trans_choice('{0} no students|{1} 1 student|[2,*] :count students', $saved).'.');
@@ -97,14 +99,16 @@ class InstructorActivityMarksController extends Controller
     public function saveImport(Request $request, Course $course): RedirectResponse
     {
         Gate::authorize('update', $course);
+        $validated = $request->validate(['add_students' => ['array'], 'add_students.*' => ['string']]);
         $sheet = $request->session()->pull(self::importKey($course));
         abort_if($sheet === null, 410, 'The import expired; upload the file again.');
 
-        $result = $this->import->save($course, $sheet, $request->user());
+        $result = $this->import->save($course, $sheet, $request->user(), $validated['add_students'] ?? []);
 
         return redirect()->route('instructor.courses.activities.index', $course)->with('success',
             trans_choice('{0} No marks changed|{1} 1 mark saved|[2,*] :count marks saved', $result['marks'])
-            .($result['created'] !== [] ? '. New activities: '.implode(', ', $result['created']) : '').'.');
+            .($result['created'] !== [] ? '. New activities: '.implode(', ', $result['created']) : '').'.'
+            .($result['added'] > 0 ? ' '.trans_choice('{1} 1 student was|[2,*] :count students were', $result['added']).' added to the roster; click a name on the Attendance tab to mark all their classes.' : ''));
     }
 
     private static function importKey(Course $course): string

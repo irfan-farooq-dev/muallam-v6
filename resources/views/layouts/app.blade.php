@@ -58,6 +58,8 @@
         @include('partials.footer')
     @endif
 
+    @include('partials.view-as-bar')
+
     <a href="#" id="scroll-top" class="scroll-top d-flex align-items-center justify-content-center" aria-label="Back to top">
         <i class="bi bi-arrow-up-short"></i>
     </a>

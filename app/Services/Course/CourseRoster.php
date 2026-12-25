@@ -9,6 +9,7 @@ use App\Models\Course\CourseRosterEntry;
 use App\Models\User;
 use App\Support\CsvFile;
 use Carbon\CarbonImmutable;
+use Closure;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -282,6 +283,66 @@ class CourseRoster
         $this->linkAll($course);
 
         return $result;
+    }
+
+    /**
+     * Puts students on the roster (those already on it stay as they are) and links the ones who joined.
+     *
+     * @param  array<string, array{name: string, email: string|null}>  $students  by roll number
+     */
+    public function addStudents(Course $course, array $students): int
+    {
+        $existing = $course->rosterEntries()->pluck('roll_number')->all();
+        $emails = $course->rosterEntries()->whereNotNull('email')->pluck('email')->all();
+        $added = 0;
+
+        foreach ($students as $rollNumber => $student) {
+            if (in_array((string) $rollNumber, $existing, true)) {
+                continue;
+            }
+
+            $course->rosterEntries()->create([
+                'roll_number' => (string) $rollNumber,
+                'name' => $student['name'],
+                'email' => in_array($student['email'], $emails, true) ? null : $student['email'],
+            ]);
+            $added++;
+        }
+
+        if ($added > 0) {
+            $this->linkAll($course);
+        }
+
+        return $added;
+    }
+
+    /**
+     * Makes the university email of a roll number (BSEF22M014 → bsef22m014@pucit.edu.pk), at the course's university
+     * domain or else the one most of its students, or its instructor, use. Null when there is none, or it is taken.
+     *
+     * @return Closure(string): ?string
+     */
+    public function universityEmails(Course $course): Closure
+    {
+        $entries = $course->rosterEntries()->with('user:id,email')->get();
+        $taken = $entries->pluck('email')->filter()->all();
+        $domain = $course->join_email_domain
+            ?? $entries->flatMap(fn (CourseRosterEntry $entry): array => array_unique(array_filter([$entry->email, CourseRosterEntry::normalizeEmail($entry->user?->email)])))
+                ->concat($course->enrollments()->with('user:id,email')->get()->pluck('user.email'))
+                ->push($course->instructor?->email)
+                ->filter()
+                ->map(fn (string $email): string => mb_strtolower($email))
+                ->filter(fn (string $email): bool => $this->isUniversityEmail($course, $email))
+                ->countBy(fn (string $email): string => substr((string) strrchr($email, '@'), 1))
+                ->sortDesc()
+                ->keys()
+                ->first();
+
+        return function (string $rollNumber) use ($domain, $taken): ?string {
+            $email = $domain === null ? null : mb_strtolower($rollNumber).'@'.$domain;
+
+            return $email === null || filter_var($email, FILTER_VALIDATE_EMAIL) === false || in_array($email, $taken, true) ? null : $email;
+        };
     }
 
     /**

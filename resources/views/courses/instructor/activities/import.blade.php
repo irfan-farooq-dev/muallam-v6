@@ -16,6 +16,7 @@
         $toSave = $all->sum(fn ($column) => $column['new'] + $column['changed']);
         $settingsChange = $all->contains(fn ($column) => $column['old_total'] !== null || ! empty($column['date']) || $column['id'] === null);
         $changesShown = 60;
+        $newStudents = $sheet['newStudents'] ?? [];
     @endphp
 
     <h2 class="h5 mb-3">Check the marks import</h2>
@@ -23,13 +24,12 @@
     <div class="card mb-4" data-import-summary>
         <ul class="list-group list-group-flush">
             <li class="list-group-item">
-                <strong>{{ $sheet['students'] }}</strong> {{ \Illuminate\Support\Str::plural('student', $sheet['students']) }} matched by roll number,
+                <strong>{{ $sheet['students'] }}</strong> {{ \Illuminate\Support\Str::plural('student', $sheet['students']) }} matched by roll number{{ $newStudents !== [] ? ' and '.count($newStudents).' not on the roster yet (below)' : '' }},
                 <strong>{{ $markCount }}</strong> marks: {{ $all->sum('new') }} new, {{ $all->sum('changed') }} changed, {{ $markCount - $toSave }} already saved.
             </li>
             @if ($sheet['unknown'] !== [])
                 <li class="list-group-item text-warning" data-import-unknown>
-                    <i class="bi bi-exclamation-triangle me-1"></i><strong>Not on the roster, skipped:</strong> {{ implode(', ', $sheet['unknown']) }}.
-                    Add them on the <a href="{{ route('instructor.courses.roster', $course) }}">Roster</a>, then upload the sheet again.
+                    <i class="bi bi-exclamation-triangle me-1"></i><strong>Not a roll number, skipped:</strong> {{ implode(', ', $sheet['unknown']) }}.
                 </li>
             @endif
             @if ($sheet['unclear'] !== [])
@@ -49,7 +49,7 @@
             @endif
             @if ($sheet['words'] !== [])
                 <li class="list-group-item" data-import-words>
-                    <strong>Words that will count as absent (0):</strong>
+                    <strong>Comments:</strong> these students count as absent (0), and the comment is kept with the absence.
                     @foreach ($sheet['words'] as $word => $cells)
                         “{{ $word }}”: {{ implode(', ', $cells) }}{{ $loop->last ? '.' : ';' }}
                     @endforeach
@@ -79,7 +79,7 @@
             @endif
             @if ($sheet['addsScheme'])
                 <li class="list-group-item" data-import-scheme>
-                    <strong>A marks scheme will be added</strong>, as the course has none: Quizzes 12.5 (best 5 count), Labs and assignments 12.5, Midterm 35, Final 40. You can change it on the Results tab.
+                    <strong>A marks scheme will be added</strong>, as the course has none: Sessional 25 (Quizzes 50%, best 5 count; Labs 25%; Assignments 25%), Midterm 35, Final 40. You can change it on the Results tab.
                 </li>
             @endif
         </ul>
@@ -125,7 +125,7 @@
                                     <div class="text-secondary">{{ collect($exam['breakdown'])->map(fn ($clo) => $clo['name'].' ('.$number($clo['out_of']).')')->implode(' + ') }}</div>
                                 @endif
                             </td>
-                            <td class="text-secondary">–</td>
+                            <td class="text-secondary">{{ empty($exam['date']) ? '–' : \Carbon\CarbonImmutable::parse($exam['date'])->format('D j M Y') }}</td>
                             <td class="text-end">{{ $number($exam['total']) }}@if ($exam['old_total'] !== null)<div class="text-warning">was {{ $number($exam['old_total']) }}</div>@endif</td>
                             <td class="text-end">{{ $exam['new'] }}</td>
                             <td class="text-end">{{ $exam['changed'] }}</td>
@@ -151,11 +151,37 @@
         </div>
     @endif
 
-    <form method="POST" action="{{ route('instructor.courses.activities.import-marks.save', $course) }}" class="d-flex gap-2">
+    <form method="POST" action="{{ route('instructor.courses.activities.import-marks.save', $course) }}">
         @csrf
         @method('PUT')
+        @if ($newStudents !== [])
+            <div class="card mb-4" data-import-new-students>
+                <div class="card-header">
+                    <h3 class="card-title mb-0">Students not on the roster ({{ count($newStudents) }})</h3>
+                    <div class="small text-secondary mt-1">
+                        Ticked students are added to the roster with their marks. Untick a mistyped roll number to skip that row.
+                        They need no account; one who signs up with this email and joins the course is matched to their marks.
+                    </div>
+                </div>
+                <ul class="list-group list-group-flush">
+                    @foreach ($newStudents as $roll => $student)
+                        <li class="list-group-item">
+                            <div class="form-check mb-0">
+                                <input class="form-check-input" type="checkbox" id="add-student-{{ $loop->index }}" name="add_students[]" value="{{ $roll }}" checked>
+                                <label class="form-check-label" for="add-student-{{ $loop->index }}">
+                                    <span class="font-monospace small">{{ $roll }}</span> <span class="fw-semibold">{{ $student['name'] }}</span>
+                                    <span class="small text-secondary">{{ $student['email'] ?? 'no email; you can add it on the Roster tab' }}</span>
+                                </label>
+                            </div>
+                        </li>
+                    @endforeach
+                </ul>
+            </div>
+        @endif
+        <div class="d-flex gap-2">
         <button type="submit" class="btn btn-accent" @disabled($toSave === 0 && ! $settingsChange)><i class="bi bi-check2 me-1"></i>Save marks</button>
         <a href="{{ route('instructor.courses.activities.index', $course) }}" class="btn btn-outline-secondary">Cancel</a>
+        </div>
     </form>
     <p class="small text-secondary mt-2">New marks stay hidden from students until you click “Show to students”. Corrections to marks they already see show at once.</p>
 @endsection

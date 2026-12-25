@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Course;
 
+use App\Enums\Course\AssessmentKind;
 use App\Enums\PostStatus;
 use App\Http\Requests\Posts\SavePostRequest;
 use App\Models\Course\Course;
@@ -76,6 +77,8 @@ class SaveActivityRequest extends FormRequest
             'timezone' => ['nullable', 'string'],
             'allow_late' => ['boolean'],
             'is_published' => ['boolean'],
+            // For a type no part of the marks scheme counts yet: the sessional part to count it in, or a new one.
+            'count_in' => ['nullable', 'string', Rule::in(['new', ...$course->assessments()->where('kind', AssessmentKind::Activities)->pluck('id')->map(strval(...))])],
         ];
     }
 
@@ -89,6 +92,7 @@ class SaveActivityRequest extends FormRequest
             'post_id.exists' => "Choose one of your own posts (drafts can't be linked).",
             'course_section_id.exists' => 'Choose one of this course\'s sections.',
             'course_class_session_id.exists' => 'Choose one of this course\'s classes.',
+            'count_in.in' => 'Choose one of the sessional parts.',
             'attachment.mimes' => 'Attach a PDF, Word, PowerPoint, Excel, CSV, text, ZIP or image file.',
             'submission_link.required' => 'Paste the link students use to hand in, e.g. your Google Form.',
             'submission_link.url' => 'Enter a full link starting with https://.',

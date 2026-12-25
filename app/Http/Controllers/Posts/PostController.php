@@ -10,6 +10,7 @@ use App\Services\PostComments;
 use App\Services\PostLikes;
 use App\Services\PostSharing;
 use App\Services\ShareLinks;
+use App\Services\ViewAs;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -86,12 +87,12 @@ class PostController extends Controller
     }
 
     /**
-     * One view per visitor session; authors reading their own post are not counted.
+     * One view per visitor session; authors reading their own post, and admins viewing as a member, are not counted.
      * While admins have view logging on, the view is also logged with the visitor's country (after the page is sent).
      */
     private function countView(Request $request, Post $post): void
     {
-        if ($request->user()?->is($post->user)) {
+        if ($request->user()?->is($post->user) || ViewAs::isActive($request)) {
             return;
         }
 

@@ -52,7 +52,7 @@
                             'bg-label-info' => $submission->status === \App\Enums\Course\SubmissionStatus::Submitted,
                             'bg-label-danger' => $submission->status === \App\Enums\Course\SubmissionStatus::Resubmit])>{{ $submission->status->label() }}</span>
                         @if ($submission->obtained_marks !== null)
-                            <span class="fw-semibold">{{ $submission->is_absent ? 'Absent' : $format($submission->obtained_marks).' / '.$format($total) }}</span>
+                            <span class="fw-semibold">{{ $submission->is_absent ? 'Absent'.($submission->absence_note ? ' ('.$submission->absence_note.')' : '') : $format($submission->obtained_marks).' / '.$format($total) }}</span>
                         @endif
                     @endif
                 </div>

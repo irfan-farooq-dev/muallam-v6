@@ -29,10 +29,15 @@ use Illuminate\Support\Facades\DB;
 class CourseResults
 {
     /**
+     * The university's sessional marks.
+     */
+    private const SESSIONAL = 25;
+
+    /**
      * The university scheme: Sessional 25 (split equally over the course's activity types and, if it has any,
      * its online quizzes), Midterm 35, Final 40.
      */
-    public function useUniversityScheme(Course $course, float $midtermOutOf = 35, float $finalOutOf = 40): void
+    public function useUniversityScheme(Course $course, float $midtermOutOf = 50, float $finalOutOf = 120): void
     {
         $types = $course->activities()->where('is_published', true)->pluck('activity_type')
             ->map(fn (string $type): string => trim($type))
@@ -70,16 +75,17 @@ class CourseResults
     }
 
     /**
-     * The scheme a marks import adds when the course has none: Sessional 25 as Quizzes 12.5 (best 5) and Labs and
-     * assignments 12.5 together, Midterm 35, Final 40.
+     * The scheme a marks import adds when the course has none: Sessional 25 as Quizzes 50% (best 5), Labs 25%
+     * and Assignments 25%, Midterm 35, Final 40.
      */
     public function useQuizzesAndLabsScheme(Course $course): void
     {
         $parts = [
             ['kind' => AssessmentKind::Activities, 'name' => 'Quizzes', 'weight' => 12.5, 'activity_type' => 'Quiz', 'count_best' => 5],
-            ['kind' => AssessmentKind::Activities, 'name' => 'Labs and assignments', 'weight' => 12.5, 'activity_type' => 'Lab, Assignment'],
-            ['kind' => AssessmentKind::Exam, 'name' => 'Midterm', 'weight' => 35, 'out_of' => 35],
-            ['kind' => AssessmentKind::Exam, 'name' => 'Final', 'weight' => 40, 'out_of' => 40],
+            ['kind' => AssessmentKind::Activities, 'name' => 'Labs', 'weight' => 6.25, 'activity_type' => 'Lab'],
+            ['kind' => AssessmentKind::Activities, 'name' => 'Assignments', 'weight' => 6.25, 'activity_type' => 'Assignment'],
+            ['kind' => AssessmentKind::Exam, 'name' => 'Midterm', 'weight' => 35, 'out_of' => 50],
+            ['kind' => AssessmentKind::Exam, 'name' => 'Final', 'weight' => 40, 'out_of' => 120],
         ];
 
         foreach ($parts as $order => $attributes) {
@@ -143,17 +149,109 @@ class CourseResults
     }
 
     /**
-     * @param  'equal'|'by_count'  $mode
+     * Shares the sessional total among its parts by percentages (adding up to 100): 25% of 25 is 6.25.
+     *
+     * @param  array<int, float>  $percentages  part id => percentage
      */
-    public function applySuggestedWeights(Course $course, string $mode): bool
+    public function shareSessional(Course $course, float $total, array $percentages): void
     {
-        $weights = $this->suggestedWeights($course)[$mode] ?? [];
+        $parts = $course->assessments()->get()->filter->isSessional();
+        $lastId = collect($percentages)->filter(fn (float $percentage): bool => $percentage > 0)->keys()->last();
+        $given = 0.0;
 
-        foreach ($weights as $id => $weight) {
-            $course->assessments()->whereKey($id)->update(['weight' => $weight]);
+        DB::transaction(function () use ($parts, $total, $percentages, $lastId, &$given): void {
+            foreach ($parts as $part) {
+                $part->weight = $part->id === $lastId ? round($total - $given, 2) : round($total * ($percentages[$part->id] ?? 0) / 100, 2);
+                $given += (float) $part->weight;
+                $part->save();
+            }
+        });
+    }
+
+    /**
+     * Each sessional part's percentage of the sessional total, to 1 decimal place and adding up to 100.
+     *
+     * @param  Collection<int, CourseAssessment>  $assessments
+     * @return array<int, float>
+     */
+    public static function sessionalPercentages(Collection $assessments): array
+    {
+        $parts = $assessments->filter->isSessional();
+
+        return self::percentagesOf($parts->mapWithKeys(fn (CourseAssessment $part): array => [$part->id => (float) $part->weight])->all());
+    }
+
+    /**
+     * @param  array<int, float>  $weights
+     * @return array<int, float>
+     */
+    public static function percentagesOf(array $weights): array
+    {
+        $total = array_sum($weights);
+
+        if ($total <= 0) {
+            return array_map(fn (): float => 0.0, $weights);
         }
 
-        return $weights !== [];
+        $percentages = array_map(fn (float $weight): float => round($weight / $total * 100, 1), $weights);
+        $lastId = array_key_last(array_filter($weights));
+        $percentages[$lastId] = round($percentages[$lastId] + 100 - array_sum($percentages), 1);
+
+        return $percentages;
+    }
+
+    /**
+     * A new sessional part: the first one gets the whole sessional (25, or what the exams leave), later ones start
+     * at 0% until the instructor shares the sessional again.
+     */
+    public function addSessionalPart(Course $course, CourseAssessment $part): void
+    {
+        $assessments = $course->assessments()->get();
+
+        $part->weight = $assessments->contains(fn (CourseAssessment $other): bool => $other->isSessional())
+            ? 0
+            : max(0, min(self::SESSIONAL, 100 - (float) $assessments->sum('weight')));
+        $part->sort_order = (int) $assessments->max('sort_order') + 1;
+        $part->save();
+    }
+
+    /**
+     * Removes a part. The sessional keeps its total: the other sessional parts share it in the same proportions.
+     */
+    public function removePart(Course $course, CourseAssessment $part): void
+    {
+        DB::transaction(function () use ($course, $part): void {
+            $total = (float) $course->assessments()->get()->filter->isSessional()->sum('weight');
+            $part->delete();
+            $others = $course->assessments()->get()->filter->isSessional();
+
+            if (! $part->isSessional() || $others->isEmpty()) {
+                return;
+            }
+
+            $left = (float) $others->sum('weight');
+            $this->shareSessional($course, $total, $others->mapWithKeys(fn (CourseAssessment $other): array => [
+                $other->id => $left > 0 ? (float) $other->weight / $left * 100 : 100 / $others->count(),
+            ])->all());
+        });
+    }
+
+    /**
+     * Makes activities of this type count in a sessional part (an existing one, or a new one named after the type).
+     */
+    public function countType(Course $course, string $type, ?CourseAssessment $part): CourseAssessment
+    {
+        if ($part !== null) {
+            $part->update(['activity_type' => $part->activity_type.', '.$type]);
+
+            return $part;
+        }
+
+        $part = $course->assessments()->make(['name' => mb_substr(str($type)->plural()->toString(), 0, CourseAssessment::NAME_MAX), 'activity_type' => $type]);
+        $part->kind = AssessmentKind::Activities;
+        $this->addSessionalPart($course, $part);
+
+        return $part;
     }
 
     /**
@@ -180,7 +278,7 @@ class CourseResults
      *     assessments: Collection<int, CourseAssessment>,
      *     weight: float,
      *     sessionalWeight: float,
-     *     rows: list<array{entry: CourseRosterEntry, parts: array<int, array{score: float|null, detail: string, pending: int, items: list<array{title: string, obtained: float, total: float, absent: bool, counted: bool}>}>, sessional: float|null, total: float|null}>
+     *     rows: list<array{entry: CourseRosterEntry, parts: array<int, array{score: float|null, detail: string, pending: int, items: list<array{title: string, obtained: float, total: float, absent: bool, note: string|null, counted: bool}>}>, sessional: float|null, total: float|null}>
      * }
      */
     public function sheet(Course $course): array
@@ -197,16 +295,27 @@ class CourseResults
     }
 
     /**
-     * The student's own result, or null when they are not on the roster.
+     * The student's own result (without marks still hidden), or null when they are not on the roster.
      *
-     * @return array{assessments: Collection<int, CourseAssessment>, weight: float, sessionalWeight: float, row: array{entry: CourseRosterEntry, parts: array<int, array{score: float|null, detail: string, pending: int, items: list<array{title: string, obtained: float, total: float, absent: bool, counted: bool}>}>, sessional: float|null, total: float|null}}|null
+     * @return array{assessments: Collection<int, CourseAssessment>, weight: float, sessionalWeight: float, row: array{entry: CourseRosterEntry, parts: array<int, array{score: float|null, detail: string, pending: int, items: list<array{title: string, obtained: float, total: float, absent: bool, note: string|null, counted: bool}>}>, sessional: float|null, total: float|null}}|null
      */
     public function forStudent(Course $course, User $user): ?array
     {
         $entry = $course->rosterEntries()->where('user_id', $user->getKey())->first();
+
+        return $entry === null ? null : $this->forEntry($course, $entry, true);
+    }
+
+    /**
+     * One student's result, or null while there is no marks scheme.
+     *
+     * @return array{assessments: Collection<int, CourseAssessment>, weight: float, sessionalWeight: float, row: array{entry: CourseRosterEntry, parts: array<int, array{score: float|null, detail: string, pending: int, items: list<array{title: string, obtained: float, total: float, absent: bool, note: string|null, counted: bool}>}>, sessional: float|null, total: float|null}}|null
+     */
+    public function forEntry(Course $course, CourseRosterEntry $entry, bool $forStudent = false): ?array
+    {
         $assessments = $course->assessments()->get();
 
-        if ($entry === null || $assessments->isEmpty()) {
+        if ($assessments->isEmpty()) {
             return null;
         }
 
@@ -214,7 +323,7 @@ class CourseResults
             'assessments' => $assessments,
             'weight' => (float) $assessments->sum('weight'),
             'sessionalWeight' => (float) $assessments->filter->isSessional()->sum('weight'),
-            'row' => $this->rows($course, $assessments, $entry->newCollection([$entry]), true)[0],
+            'row' => $this->rows($course, $assessments, $entry->newCollection([$entry]), $forStudent)[0],
         ];
     }
 
@@ -224,8 +333,9 @@ class CourseResults
      * @param  array<int|string, string|int|float|null>  $marks  roster entry id => obtained
      * @param  array<int|string, mixed>  $absent  roster entry id => ticked as absent (counts as 0)
      * @param  array<int|string, array<string, float>>  $breakdowns  roster entry id => CLO => obtained
+     * @param  array<int|string, string|null>  $notes  roster entry id => why they were absent
      */
-    public function recordExam(CourseAssessment $exam, array $marks, array $absent = [], array $breakdowns = []): int
+    public function recordExam(CourseAssessment $exam, array $marks, array $absent = [], array $breakdowns = [], array $notes = []): int
     {
         $entryIds = CourseRosterEntry::query()->where('course_id', $exam->course_id)->pluck('id')->all();
         $now = now();
@@ -248,6 +358,7 @@ class CourseResults
                 'course_roster_entry_id' => $entryId,
                 'obtained' => round((float) $value, 2),
                 'is_absent' => $isAbsent,
+                'absence_note' => $isAbsent ? ($notes[$entryId] ?? null) : null,
                 'breakdown' => ! $isAbsent && isset($breakdowns[$entryId]) ? json_encode($breakdowns[$entryId]) : null,
                 'created_at' => $now,
                 'updated_at' => $now,
@@ -256,7 +367,7 @@ class CourseResults
 
         DB::transaction(function () use ($exam, $rows, $blank): void {
             $exam->examMarks()->whereIn('course_roster_entry_id', $blank)->delete();
-            CourseExamMark::query()->upsert($rows, ['course_assessment_id', 'course_roster_entry_id'], ['obtained', 'is_absent', 'breakdown', 'updated_at']);
+            CourseExamMark::query()->upsert($rows, ['course_assessment_id', 'course_roster_entry_id'], ['obtained', 'is_absent', 'absence_note', 'breakdown', 'updated_at']);
         });
 
         return count($rows);
@@ -302,7 +413,7 @@ class CourseResults
     /**
      * @param  Collection<int, CourseAssessment>  $assessments
      * @param  Collection<int, CourseRosterEntry>  $entries
-     * @return list<array{entry: CourseRosterEntry, parts: array<int, array{score: float|null, detail: string, pending: int, items: list<array{title: string, obtained: float, total: float, absent: bool, counted: bool}>}>, sessional: float|null, total: float|null}>
+     * @return list<array{entry: CourseRosterEntry, parts: array<int, array{score: float|null, detail: string, pending: int, items: list<array{title: string, obtained: float, total: float, absent: bool, note: string|null, counted: bool}>}>, sessional: float|null, total: float|null}>
      */
     private function rows(Course $course, Collection $assessments, Collection $entries, bool $forStudent = false): array
     {
@@ -354,7 +465,7 @@ class CourseResults
     }
 
     /**
-     * @return array{score: float|null, detail: string, pending: int, items: list<array{title: string, obtained: float, total: float, absent: bool, counted: bool}>}
+     * @return array{score: float|null, detail: string, pending: int, items: list<array{title: string, obtained: float, total: float, absent: bool, note: string|null, counted: bool}>}
      */
     private function examPart(CourseAssessment $exam, ?CourseExamMark $mark): array
     {
@@ -364,7 +475,7 @@ class CourseResults
 
         return [
             'score' => round(min(1, (float) $mark->obtained / (float) $exam->out_of) * (float) $exam->weight, 2),
-            'detail' => $mark->is_absent ? 'absent' : CourseAssessment::number((float) $mark->obtained).' / '.CourseAssessment::number((float) $exam->out_of),
+            'detail' => $mark->is_absent ? 'absent'.($mark->absence_note === null ? '' : ': '.$mark->absence_note) : CourseAssessment::number((float) $mark->obtained).' / '.CourseAssessment::number((float) $exam->out_of),
             'pending' => 0,
             'items' => $mark->breakdown === null ? [] : array_map(
                 fn (array $clo): array => self::item($clo['name'], (float) ($mark->breakdown[$clo['name']] ?? 0), (float) $clo['out_of']),
@@ -376,7 +487,7 @@ class CourseResults
     /**
      * @param  Collection<int, CourseActivity>  $activities
      * @param  Collection<string, ActivitySubmission>  $submissions  keyed "activity id:roster entry id"
-     * @return array{score: float|null, detail: string, pending: int, items: list<array{title: string, obtained: float, total: float, absent: bool, counted: bool}>}
+     * @return array{score: float|null, detail: string, pending: int, items: list<array{title: string, obtained: float, total: float, absent: bool, note: string|null, counted: bool}>}
      */
     private function activityPart(CourseAssessment $category, Collection $activities, Collection $submissions, int $entryId): array
     {
@@ -392,7 +503,7 @@ class CourseResults
             }
 
             if ($submission !== null && $submission->status !== SubmissionStatus::Resubmit && $submission->obtained_marks !== null && $submission->graded_at !== null) {
-                $items[] = self::item($activity->title, (float) $submission->obtained_marks, $total, $submission->is_absent);
+                $items[] = self::item($activity->title, (float) $submission->obtained_marks, $total, $submission->is_absent, $submission->absence_note);
             } elseif ($submission !== null && ($submission->submitted_at !== null || $submission->status === SubmissionStatus::Resubmit)) {
                 $pending++;
             } elseif ($activity->isPastDue()) {
@@ -443,7 +554,7 @@ class CourseResults
      *
      * @param  Collection<int, CourseQuiz>  $quizzes
      * @param  Collection<string, array{score: float, max: float}>  $scores
-     * @return array{score: float|null, detail: string, pending: int, items: list<array{title: string, obtained: float, total: float, absent: bool, counted: bool}>}
+     * @return array{score: float|null, detail: string, pending: int, items: list<array{title: string, obtained: float, total: float, absent: bool, note: string|null, counted: bool}>}
      */
     private function quizPart(CourseAssessment $category, Collection $quizzes, Collection $scores, ?int $userId): array
     {
@@ -466,18 +577,18 @@ class CourseResults
     }
 
     /**
-     * @return array{title: string, obtained: float, total: float, absent: bool, counted: bool}
+     * @return array{title: string, obtained: float, total: float, absent: bool, note: string|null, counted: bool}
      */
-    private static function item(string $title, float $obtained, float $total, bool $absent = false): array
+    private static function item(string $title, float $obtained, float $total, bool $absent = false, ?string $note = null): array
     {
-        return ['title' => $title, 'obtained' => $obtained, 'total' => $total, 'absent' => $absent, 'counted' => true];
+        return ['title' => $title, 'obtained' => $obtained, 'total' => $total, 'absent' => $absent, 'note' => $note, 'counted' => true];
     }
 
     /**
      * A sessional category's score from its items: each counts equally (or by marks), the lowest N left out.
      *
-     * @param  list<array{title: string, obtained: float, total: float, absent: bool, counted: bool}>  $items
-     * @return array{score: float|null, detail: string, pending: int, items: list<array{title: string, obtained: float, total: float, absent: bool, counted: bool}>}
+     * @param  list<array{title: string, obtained: float, total: float, absent: bool, note: string|null, counted: bool}>  $items
+     * @return array{score: float|null, detail: string, pending: int, items: list<array{title: string, obtained: float, total: float, absent: bool, note: string|null, counted: bool}>}
      */
     private function combine(CourseAssessment $category, array $items, int $pending, ?string $note): array
     {

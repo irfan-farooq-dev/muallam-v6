@@ -400,6 +400,21 @@ a:hover {
 }
 
 /* Unverified email reminder under the header */
+/* An admin viewing the site as a member: stays at the bottom of the window. */
+.view-as-bar {
+    position: sticky;
+    bottom: 0;
+    z-index: 1030;
+    background: #7a2e0e;
+    color: #fff;
+    font-family: var(--nav-font);
+    font-size: 0.9rem;
+}
+
+.view-as-bar ~ .scroll-top {
+    bottom: 5.5rem;
+}
+
 .verify-email-banner {
     background: #fff8e1;
     border-bottom: 1px solid #f3e2a9;
@@ -588,6 +603,43 @@ a:hover {
 .member-area .list-group-flush > .list-group-item {
     border-left: 0;
     border-right: 0;
+}
+
+/* Tables and lists in a card line up with its heading instead of touching the sides. */
+.member-area .card,
+.classroom .card {
+    --card-side: 1.5rem;
+}
+
+@media (max-width: 575.98px) {
+    .member-area .card,
+    .classroom .card {
+        --card-side: 1rem;
+    }
+
+    .member-area .card-header {
+        padding-left: var(--card-side);
+        padding-right: var(--card-side);
+    }
+}
+
+.member-area .card .card-body,
+.member-area .card .list-group-flush > .list-group-item {
+    padding-left: var(--card-side);
+    padding-right: var(--card-side);
+}
+
+:is(.member-area, .classroom) .card .table:not(.table-bordered) > * > tr > :first-child {
+    padding-left: var(--card-side);
+}
+
+:is(.member-area, .classroom) .card .table:not(.table-bordered) > * > tr > :last-child {
+    padding-right: var(--card-side);
+}
+
+/* A table with a border all round gets a margin instead; it scrolls sideways inside it. */
+.member-area .card .table-responsive:has(> .table-bordered) {
+    margin: 1rem var(--card-side) 0;
 }
 
 .member-area .table > thead th {

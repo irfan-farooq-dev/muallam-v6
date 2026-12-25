@@ -12,7 +12,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Str;
 
 /**
- * One part of a university class's marks scheme, worth `weight` of the total (the parts add up to 100).
+ * One part of a university class's marks scheme, worth `weight` of the total (the parts add up to 100). The sessional
+ * parts share the sessional total by percentages (see CourseResults::shareSessional()); `weight` keeps the result.
  *
  * - Activities: the course's published activities of `activity_type` (or several: "Lab, Assignment"). Each item counts equally (a 10-mark lab
  *   and a 50-mark lab both count as one lab), or by marks with `weigh_by_marks`; with `count_best` only each student's best
@@ -22,7 +23,7 @@ use Illuminate\Support\Str;
  * - Exam: marks entered per roster student "out of" `out_of`, scaled to the weight; `breakdown` lists its CLOs
  *   and what each is out of, when the marks are kept per CLO.
  */
-#[Fillable(['name', 'weight', 'activity_type', 'weigh_by_marks', 'count_best', 'out_of', 'sort_order'])]
+#[Fillable(['name', 'weight', 'activity_type', 'weigh_by_marks', 'count_best', 'out_of', 'held_on', 'sort_order'])]
 class CourseAssessment extends Model
 {
     /** @use HasFactory<CourseAssessmentFactory> */
@@ -41,6 +42,7 @@ class CourseAssessment extends Model
             'weigh_by_marks' => 'boolean',
             'count_best' => 'integer',
             'out_of' => 'decimal:2',
+            'held_on' => 'immutable_date',
             'breakdown' => 'array',
             'marks_hidden' => 'boolean',
             'sort_order' => 'integer',
@@ -87,12 +89,13 @@ class CourseAssessment extends Model
     }
 
     /**
-     * "Assignment · each counts equally · best 5 count", "out of 50".
+     * "Assignment · each counts equally · best 5 count", "marks out of 50, scaled to 35 · held on 12 Nov 2026".
      */
     public function ruleLabel(): string
     {
         if ($this->isExam()) {
-            return 'entered out of '.self::number((float) $this->out_of);
+            return 'marks out of '.self::number((float) $this->out_of).', scaled to '.self::number((float) $this->weight)
+                .($this->held_on === null ? '' : ' · held on '.$this->held_on->format('j M Y'));
         }
 
         return implode(' · ', array_filter([

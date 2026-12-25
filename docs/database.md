@@ -723,6 +723,7 @@ A part of a university class's marks scheme (Results tab), worth `weight` of 100
 | weigh_by_marks | boolean, default false | activities, quizzes: count by marks instead of each item equally |
 | count_best | tinyint unsigned, null | activities, quizzes: only each student's best N count (null: all) |
 | out_of | decimal(6,2), null | exam: the paper's total; marks are scaled to the weight |
+| held_on | date, null | exam: its day, when known |
 | breakdown | json, null | exam kept per CLO: `[{"name": "CLO 1", "out_of": 30}, ...]` |
 | marks_hidden | boolean, default false | exam: imported marks not shown to students yet |
 | sort_order | smallint unsigned | |
@@ -739,6 +740,7 @@ Index: `(course_id, sort_order)`.
 | course_roster_entry_id | FK course_roster_entries, cascade on delete | |
 | obtained | decimal(6,2) | out of the exam's `out_of` |
 | is_absent | boolean, default false | missed it; `obtained` is 0 |
+| absence_note | varchar(255), null | why they were absent, e.g. "SSI Visit"; only while `is_absent` |
 | breakdown | json, null | marks per CLO: `{"CLO 1": 28.5, ...}` |
 | created_at, updated_at | timestamps | |
 
@@ -783,6 +785,7 @@ Index: `(course_id, sort_order)`.
 | mime_type | varchar(100), null | |
 | obtained_marks | decimal(6,2), null | |
 | is_absent | boolean, default false | missed it; `obtained_marks` is 0 |
+| absence_note | varchar(255), null | why they were absent, e.g. "SSI Visit"; only while `is_absent` |
 | feedback | text, null | |
 | status | varchar(20), default `submitted` | `SubmissionStatus`: submitted, late, graded, resubmit |
 | submitted_at | timestamp, null | updated on resubmission |
