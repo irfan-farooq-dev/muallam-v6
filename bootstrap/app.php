@@ -3,6 +3,7 @@
 use App\Enums\ThemePreference;
 use App\Http\Middleware\EnsureUserIsAdmin;
 use App\Http\Middleware\RecordLastSeen;
+use App\Http\Middleware\RedirectIndexPhp;
 use App\Http\Middleware\SignOutDeactivatedUsers;
 use App\Models\Course\Course;
 use Illuminate\Foundation\Application;
@@ -18,6 +19,8 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
+        $middleware->append(RedirectIndexPhp::class);
+
         $middleware->web(append: [
             SignOutDeactivatedUsers::class,
             RecordLastSeen::class,
