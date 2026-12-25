@@ -5,13 +5,12 @@
 
 @section('content')
     <section class="section classroom">
-        <div class="container site-container" style="max-width: 1000px;">
+        <div class="container-fluid site-container classroom-page">
             <x-breadcrumbs :items="[['My learning', route('learning.index')], [$course->title, route('classroom.show', $course)], ['Attendance']]" />
 
-            <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+            <div class="d-flex flex-wrap align-items-center gap-2 mb-4">
                 <h1 class="h3 mb-0 me-auto"><i class="bi bi-person-check me-2"></i>Your attendance</h1>
-                <a href="{{ route('classroom.schedule', $course) }}" class="btn btn-sm btn-outline-accent"><i class="bi bi-calendar-week me-1"></i>Schedule</a>
-                <a href="{{ route('classroom.show', $course) }}" class="btn btn-sm btn-outline-secondary"><i class="bi bi-door-open me-1"></i>Classroom</a>
+                @include('courses.partials.classroom-pages', ['current' => 'attendance'])
             </div>
 
             @if ($attendance === null)
@@ -21,7 +20,7 @@
                     roll number and the email you signed up with ({{ auth()->user()->email }}); your attendance shows here once they match you.
                 </div>
             @elseif ($attendance['row']['entry']->isDropped())
-                <div class="alert alert-secondary">You are marked as dropped from this class, so no attendance is kept. Ask your teacher if this is a mistake.</div>
+                <div class="alert alert-danger">You are marked as dropped from this class, so no attendance is kept. Ask your teacher if this is a mistake.</div>
             @elseif ($attendance['classes']->isEmpty())
                 <div class="alert alert-info">No attendance has been taken yet.</div>
             @else
@@ -32,6 +31,8 @@
                     $offset = 0;
                 @endphp
 
+                <div class="row g-4">
+                <div class="col-lg-7">
                 <div class="card mb-4" data-attendance-summary>
                     <div class="card-body d-flex flex-wrap align-items-center gap-4">
                         <svg class="attendance-ring" viewBox="0 0 36 36" role="img" aria-label="{{ $row['percent'] === null ? 'Not marked yet' : 'Attendance '.\App\Services\Course\CourseAttendance::percentLabel($row['percent']).'%' }}">
@@ -94,6 +95,8 @@
                     </div>
                 </div>
 
+                </div>
+                <div class="col-lg-5">
                 <div class="card" data-attendance-list>
                     <div class="card-header"><h2 class="h6 mb-0">Details, latest first</h2></div>
                     <ul class="list-group list-group-flush small">
@@ -114,6 +117,8 @@
                             </li>
                         @endforeach
                     </ul>
+                </div>
+                </div>
                 </div>
             @endif
         </div>

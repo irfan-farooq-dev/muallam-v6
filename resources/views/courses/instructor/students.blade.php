@@ -4,7 +4,7 @@
 
 @section('page_actions')
     <a href="{{ route('classroom.show', $course) }}" class="btn btn-link text-secondary"><i class="bi bi-door-open me-1"></i>Classroom</a>
-    <a href="{{ route('instructor.courses.index') }}" class="btn btn-link text-secondary"><i class="bi bi-arrow-left me-1"></i>My courses</a>
+    <a href="{{ route('instructor.courses.index') }}" class="btn btn-sm btn-outline-accent"><i class="bi bi-arrow-left me-1"></i>Back to my courses</a>
 @endsection
 
 @section('member_content')
@@ -200,9 +200,12 @@
                         </tr>
                     </thead>
                     <tbody>
+                        @php
+                            $droppedIds = $course->droppedUserIds();
+                        @endphp
                         @foreach ($approved as $enrollment)
-                            <tr>
-                                <td><div class="d-flex align-items-center gap-2"><x-user-avatar :user="$enrollment->user" :size="28" />{{ $enrollment->user->name }}</div></td>
+                            <tr @class(['row-dropped' => in_array($enrollment->user_id, $droppedIds, true)])>
+                                <td><div class="d-flex align-items-center gap-2"><x-user-avatar :user="$enrollment->user" :size="28" />{{ $enrollment->user->name }}@if (in_array($enrollment->user_id, $droppedIds, true)) <span class="badge badge-dropped">Dropped</span>@endif</div></td>
                                 <td class="small">{{ $enrollment->user->email }}</td>
                                 <td class="small">@if ($enrollment->approved_at)<x-local-time :at="$enrollment->approved_at" format="date" />@endif</td>
                                 <td class="small" style="min-width: 140px">

@@ -4,7 +4,7 @@
 
 @section('page_actions')
     <a href="{{ route('courses.show', $course) }}" class="btn btn-link text-secondary"><i class="bi bi-eye me-1"></i>Course page</a>
-    <a href="{{ route('instructor.courses.index') }}" class="btn btn-link text-secondary"><i class="bi bi-arrow-left me-1"></i>My courses</a>
+    <a href="{{ route('instructor.courses.index') }}" class="btn btn-sm btn-outline-accent"><i class="bi bi-arrow-left me-1"></i>Back to my courses</a>
 @endsection
 
 @section('member_content')
@@ -220,7 +220,7 @@
                     </thead>
                     <tbody>
                         @foreach ($entries as $entry)
-                            <tr @class(['text-secondary' => $entry->isDropped()]) id="{{ \App\Http\Controllers\Course\InstructorRosterController::rowAnchor($entry) }}" style="scroll-margin-top: 6rem" data-roster-entry="{{ $entry->id }}">
+                            <tr @class(['row-dropped' => $entry->isDropped()]) id="{{ \App\Http\Controllers\Course\InstructorRosterController::rowAnchor($entry) }}" style="scroll-margin-top: 6rem" data-roster-entry="{{ $entry->id }}">
                                 <td>{{ $loop->iteration }}</td>
                                 <td class="text-nowrap font-monospace small">{{ $entry->roll_number }}</td>
                                 <td>
@@ -231,7 +231,7 @@
                                 </td>
                                 <td class="small">
                                     @if ($entry->isDropped())
-                                        <span class="badge bg-label-secondary">Dropped {{ $entry->dropped_on->format('j M Y') }}</span>
+                                        <span class="badge badge-dropped">Dropped {{ $entry->dropped_on->format('j M Y') }}</span>
                                         @if ($entry->drop_reason)
                                             <div>{{ $entry->drop_reason }}</div>
                                         @endif
@@ -246,14 +246,16 @@
                                 </td>
                                 @if ($canEdit)
                                     <td class="text-end text-nowrap" x-data="{ dropping: false }">
-                                        @if ($entry->user && \App\Services\ViewAs::canView(auth()->user(), $entry->user))
+                                        @if (! $entry->isDropped() && $entry->user && \App\Services\ViewAs::canView(auth()->user(), $entry->user))
                                             <form method="POST" action="{{ route('admin.users.view-as', $entry->user) }}" class="d-inline">
                                                 @csrf
                                                 <input type="hidden" name="course" value="{{ $course->id }}">
                                                 <button type="submit" class="btn btn-sm btn-outline-secondary" title="See the class as this student"><i class="bi bi-eye me-1"></i>View as</button>
                                             </form>
                                         @endif
-                                        <a href="{{ route('instructor.courses.roster', [$course, 'edit' => $entry->id]) }}#entry-form" class="btn btn-sm btn-outline-secondary" aria-label="Edit {{ $entry->roll_number }}"><i class="bi bi-pencil"></i></a>
+                                        @unless ($entry->isDropped())
+                                            <a href="{{ route('instructor.courses.roster', [$course, 'edit' => $entry->id]) }}#entry-form" class="btn btn-sm btn-outline-secondary" aria-label="Edit {{ $entry->roll_number }}"><i class="bi bi-pencil"></i></a>
+                                        @endunless
                                         @if ($entry->isDropped())
                                             <form method="POST" action="{{ route('instructor.courses.roster.restore', [$course, $entry]) }}" class="d-inline">
                                                 @csrf

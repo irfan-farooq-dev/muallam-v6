@@ -3,7 +3,7 @@
 @section('title', $course->title)
 
 @section('page_actions')
-    <a href="{{ route('instructor.courses.attendance', $course) }}" class="btn btn-link text-secondary"><i class="bi bi-arrow-left me-1"></i>Attendance</a>
+    <a href="{{ route('instructor.courses.attendance', $course) }}" class="btn btn-sm btn-outline-accent"><i class="bi bi-arrow-left me-1"></i>Back to attendance</a>
 @endsection
 
 @section('member_content')
@@ -57,13 +57,13 @@
                     </thead>
                     <tbody>
                         @foreach ($entries as $entry)
-                            <tr @class(['text-secondary' => $entry->isDropped()]) data-take-row="{{ $entry->roll_number }}">
+                            <tr @class(['row-dropped' => $entry->isDropped()]) data-take-row="{{ $entry->roll_number }}">
                                 <td>{{ $loop->iteration }}</td>
                                 <td class="font-monospace small">{{ $entry->roll_number }}</td>
                                 <td>{{ $entry->name }}</td>
                                 <td class="text-end text-nowrap">
                                     @if ($entry->isDropped())
-                                        <span class="badge bg-label-secondary" title="Dropped {{ $entry->dropped_on->format('j M Y') }}">Dropped</span>
+                                        <span class="badge badge-dropped" title="Dropped {{ $entry->dropped_on->format('j M Y') }}">Dropped</span>
                                     @else
                                         <div class="btn-group btn-group-sm" role="radiogroup" aria-label="Attendance of {{ $entry->name }}">
                                             @foreach (\App\Enums\Course\AttendanceMark::cases() as $mark)

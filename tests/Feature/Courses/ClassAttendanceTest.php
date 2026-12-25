@@ -163,7 +163,7 @@ class ClassAttendanceTest extends TestCase
         ClassAttendance::factory()->for($second, 'classSession')->for($this->fatima, 'rosterEntry')->create(['status' => 'present']);
 
         $this->actingAs($student)->get(route('classroom.schedule', $this->course))
-            ->assertOk()->assertSee('Your attendance')->assertSee('1 of 2 classes')->assertSee('50%')
+            ->assertOk()->assertDontSee('1 of 2 classes')
             ->assertSee(route('classroom.attendance', $this->course));
         $this->actingAs($student)->get(route('classroom.show', $this->course))->assertOk()->assertSee('data-my-attendance', false)->assertSee('1 of 2 classes');
         $this->actingAs($student)->get(route('classroom.attendance', $this->course))
@@ -172,7 +172,7 @@ class ClassAttendanceTest extends TestCase
 
         // Leave counts as absent. Clearing a class takes it off the sheet.
         $this->actingAs($this->course->instructor)->delete(route('instructor.courses.attendance.clear', [$this->course, $first]));
-        $this->actingAs($student)->get(route('classroom.schedule', $this->course))->assertSee('1 of 1 classes')->assertSee('100%');
+        $this->actingAs($student)->get(route('classroom.show', $this->course))->assertSee('1 of 1 classes')->assertSee('100%');
     }
 
     public function test_students_not_matched_to_the_roster_are_told_and_the_instructor_is_warned(): void

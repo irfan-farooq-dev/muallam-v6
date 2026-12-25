@@ -48,6 +48,7 @@ class InstructorMarksSheetController extends Controller
     {
         Gate::authorize('update', $course);
         abort_unless($course->assessments()->exists(), 409, 'Set the marks scheme first.');
+        abort_if($rosterEntry->isDropped(), 409, 'This student is marked as dropped.');
 
         $page = redirect()->route('instructor.courses.results.student', [$course, $rosterEntry]);
         $email = $this->sheets->recipient($rosterEntry);

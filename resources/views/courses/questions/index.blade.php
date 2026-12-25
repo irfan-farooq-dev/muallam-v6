@@ -11,7 +11,7 @@
 
             <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
                 <h1 class="h3 mb-0 me-auto"><i class="bi bi-chat-square-text me-2"></i>Questions and answers</h1>
-                <a href="{{ route('classroom.show', $course) }}" class="btn btn-sm btn-outline-secondary"><i class="bi bi-door-open me-1"></i>Classroom</a>
+                @include('courses.partials.classroom-pages', ['current' => 'questions'])
             </div>
             <p class="text-secondary">
                 Ask {{ $course->instructor->name }} about the course. Everyone in the course can read questions and reply, so look for yours first.

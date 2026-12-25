@@ -57,11 +57,15 @@ class CourseCatalogTest extends TestCase
             ->assertOk()
             ->assertSee('Relational databases course')
             ->assertSee('PKR 5,000')
-            ->assertSee('0 of 25')
-            ->assertSee('5 students')
+            // How many students there are is for the instructor and admins only.
+            ->assertDontSee('0 of 25')
+            ->assertDontSee('5 students')
             ->assertSeeInOrder(['Syllabus', 'Week 1: Tables', 'What is a table?', 'Free preview'])
             ->assertSee('I teach databases.')
             ->assertSee('Sign in to enrol');
+        $this->actingAs(User::factory()->create())->get(route('courses.show', $course))->assertDontSee('Classes start with');
+        $this->actingAs($instructor)->get(route('courses.show', $course))->assertSee('0 of 25')->assertSee('5 students');
+        $this->actingAs(User::factory()->admin()->create())->get(route('courses.show', $course))->assertSee('0 of 25');
     }
 
     public function test_unlisted_courses_are_not_found_except_for_their_instructor_and_admins(): void

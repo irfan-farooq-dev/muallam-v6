@@ -3,7 +3,7 @@
 @section('title', 'Request a change · '.$course->title)
 
 @section('page_actions')
-    <a href="{{ route('instructor.courses.edit', $course) }}" class="btn btn-link text-secondary"><i class="bi bi-arrow-left me-1"></i>Details</a>
+    <a href="{{ route('instructor.courses.edit', $course) }}" class="btn btn-sm btn-outline-accent"><i class="bi bi-arrow-left me-1"></i>Back to details</a>
 @endsection
 
 @section('member_content')

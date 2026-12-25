@@ -4,7 +4,7 @@
 
 @section('page_actions')
     <a href="{{ route('instructor.courses.gradebook', $course) }}" class="btn btn-link text-secondary"><i class="bi bi-table me-1"></i>Gradebook</a>
-    <a href="{{ route('instructor.courses.activities.index', $course) }}" class="btn btn-link text-secondary"><i class="bi bi-arrow-left me-1"></i>Activities</a>
+    <a href="{{ route('instructor.courses.activities.index', $course) }}" class="btn btn-sm btn-outline-accent"><i class="bi bi-arrow-left me-1"></i>Back to activities</a>
 @endsection
 
 @section('member_content')
@@ -25,17 +25,21 @@
         @endunless
     </div>
 
+    @php
+        $droppedIds = $course->droppedUserIds();
+    @endphp
     @forelse ($students as $student)
         @php
+            $isDropped = in_array($student->id, $droppedIds, true);
             $submission = $submissions->get($student->id);
             $isThisForm = (string) old('student') === (string) $student->id;
         @endphp
-        <div class="card mb-3" id="submission-{{ $submission?->id ?? 'student-'.$student->id }}">
+        <div @class(['card mb-3', 'row-dropped' => $isDropped]) id="submission-{{ $submission?->id ?? 'student-'.$student->id }}">
             <div class="card-body">
                 <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
                     <x-user-avatar :user="$student" :size="32" />
                     <div class="me-auto">
-                        <div class="fw-semibold">{{ $student->name }}</div>
+                        <div class="fw-semibold">{{ $student->name }}@if ($isDropped) <span class="badge badge-dropped">Dropped</span>@endif</div>
                         <div class="small text-secondary">
                             @if ($submission?->submitted_at)
                                 Handed in <x-local-time :at="$submission->submitted_at" />
@@ -64,7 +68,7 @@
                     <a href="{{ route('classroom.activities.submission-file', [$course, $activity, $submission]) }}" class="small"><i class="bi bi-file-earmark-arrow-down me-1"></i>{{ $submission->original_name }}</a>
                 @endif
 
-                @if ($canEdit && ($submission || ! $activity->requires_submission))
+                @if ($canEdit && ! $isDropped && ($submission || ! $activity->requires_submission))
                     <form method="POST" action="{{ route('instructor.courses.activities.grade', [$course, $activity, $student]) }}" class="row g-2 align-items-start mt-2">
                         @csrf
                         <input type="hidden" name="student" value="{{ $student->id }}">

@@ -8,9 +8,9 @@
 
 @section('page_actions')
     @if ($post->exists && ! auth()->user()->is($post->user) && Route::has('admin.posts.index'))
-        <a href="{{ route('admin.posts.index') }}" class="btn btn-link text-secondary"><i class="bi bi-arrow-left me-1"></i>Admin: posts</a>
+        <a href="{{ route('admin.posts.index') }}" class="btn btn-sm btn-outline-accent"><i class="bi bi-arrow-left me-1"></i>Back to admin posts</a>
     @else
-        <a href="{{ route('posts.mine') }}" class="btn btn-link text-secondary"><i class="bi bi-arrow-left me-1"></i>My posts</a>
+        <a href="{{ route('posts.mine') }}" class="btn btn-sm btn-outline-accent"><i class="bi bi-arrow-left me-1"></i>Back to my posts</a>
     @endif
 @endsection
 

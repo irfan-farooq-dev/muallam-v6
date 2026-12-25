@@ -3,7 +3,7 @@
 @section('title', 'Changes by an admin')
 
 @section('page_actions')
-    <a href="{{ route('posts.edit', $post) }}" class="btn btn-link text-secondary"><i class="bi bi-arrow-left me-1"></i>Back to the editor</a>
+    <a href="{{ route('posts.edit', $post) }}" class="btn btn-sm btn-outline-accent"><i class="bi bi-arrow-left me-1"></i>Back to the editor</a>
 @endsection
 
 @section('member_content')

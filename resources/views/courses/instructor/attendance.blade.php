@@ -4,7 +4,7 @@
 
 @section('page_actions')
     <a href="{{ route('courses.show', $course) }}" class="btn btn-link text-secondary"><i class="bi bi-eye me-1"></i>Course page</a>
-    <a href="{{ route('instructor.courses.index') }}" class="btn btn-link text-secondary"><i class="bi bi-arrow-left me-1"></i>My courses</a>
+    <a href="{{ route('instructor.courses.index') }}" class="btn btn-sm btn-outline-accent"><i class="bi bi-arrow-left me-1"></i>Back to my courses</a>
 @endsection
 
 @section('member_content')
@@ -118,7 +118,7 @@
                         @foreach ($sheet['rows'] as $row)
                             @php($dropped = $row['entry']->isDropped())
                             @php($student = $row['entry']->name.' · '.$row['entry']->roll_number)
-                            <tr @class(['text-secondary' => $dropped, \App\Services\Course\CourseAttendance::absencesLevel($row)]) data-sheet-row="{{ $row['entry']->roll_number }}">
+                            <tr @class(['row-dropped' => $dropped, \App\Services\Course\CourseAttendance::absencesLevel($row)]) data-sheet-row="{{ $row['entry']->roll_number }}">
                                 <td data-tip="{{ $student }}">{{ $loop->iteration }}</td>
                                 <td class="font-monospace" data-tip="{{ $student }}">{{ $row['entry']->roll_number }}</td>
                                 <td data-tip="{{ $student }}">
@@ -128,7 +128,7 @@
                                         {{ $row['entry']->name }}
                                     @endif
                                     @if ($dropped)
-                                        <span class="badge bg-label-secondary ms-1">Dropped</span>
+                                        <span class="badge badge-dropped ms-1">Dropped</span>
                                     @endif
                                 </td>
                                 @foreach ($conducted as $class)

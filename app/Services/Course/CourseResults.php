@@ -106,6 +106,27 @@ class CourseResults
     }
 
     /**
+     * Hides every mark from students again: each graded activity and exam, and their result.
+     */
+    public function hideFromStudents(Course $course): void
+    {
+        DB::transaction(function () use ($course): void {
+            $course->activities()->whereHas('submissions', fn ($query) => $query->whereNotNull('graded_at'))->update(['marks_hidden' => true]);
+            $course->assessments()->whereHas('examMarks')->update(['marks_hidden' => true]);
+            $course->forceFill(['results_visible' => false])->save();
+        });
+    }
+
+    /**
+     * Whether students can see any mark: their result, or the marks of a graded activity.
+     */
+    public function studentsSeeMarks(Course $course): bool
+    {
+        return $course->results_visible
+            || $course->activities()->where('marks_hidden', false)->whereHas('submissions', fn ($query) => $query->whereNotNull('graded_at'))->exists();
+    }
+
+    /**
      * Names of the activities and exams whose marks students can't see yet.
      *
      * @return list<string>
@@ -131,14 +152,8 @@ class CourseResults
         }
 
         $total = round((float) $categories->sum('weight'), 2);
-        $activityTypes = $course->activities()->where('is_published', true)->pluck('activity_type')
-            ->map(fn (string $type): string => mb_strtolower(trim($type)))->countBy();
-        $quizCount = $course->quizzes()->where('is_published', true)->count();
-        $items = $categories->mapWithKeys(function (CourseAssessment $part) use ($activityTypes, $quizCount): array {
-            $count = $part->kind === AssessmentKind::OnlineQuizzes ? $quizCount : (int) $activityTypes->only($part->activityTypes())->sum();
-
-            return [$part->id => $part->count_best ? min($count, $part->count_best) : $count];
-        });
+        $counts = $this->itemCounts($course, $categories);
+        $items = $categories->mapWithKeys(fn (CourseAssessment $part): array => [$part->id => $part->count_best ? min($counts[$part->id], $part->count_best) : $counts[$part->id]]);
 
         return [
             'equal' => self::share($total, $categories->mapWithKeys(fn (CourseAssessment $part): array => [$part->id => 1])->all()),
@@ -149,20 +164,43 @@ class CourseResults
     }
 
     /**
+     * How many published activities (or online quizzes) each sessional part has.
+     *
+     * @param  Collection<int, CourseAssessment>  $assessments
+     * @return array<int, int>
+     */
+    public function itemCounts(Course $course, Collection $assessments): array
+    {
+        $activityTypes = $course->activities()->where('is_published', true)->pluck('activity_type')
+            ->map(fn (string $type): string => mb_strtolower(trim($type)))->countBy();
+        $quizCount = $course->quizzes()->where('is_published', true)->count();
+
+        return $assessments->filter->isSessional()->mapWithKeys(fn (CourseAssessment $part): array => [
+            $part->id => $part->kind === AssessmentKind::OnlineQuizzes ? $quizCount : (int) $activityTypes->only($part->activityTypes())->sum(),
+        ])->all();
+    }
+
+    /**
      * Shares the sessional total among its parts by percentages (adding up to 100): 25% of 25 is 6.25.
      *
      * @param  array<int, float>  $percentages  part id => percentage
+     * @param  array<int|string, int|string|null>  $best  part id => count only the best N (null counts all); parts not given keep theirs
      */
-    public function shareSessional(Course $course, float $total, array $percentages): void
+    public function shareSessional(Course $course, float $total, array $percentages, array $best = []): void
     {
         $parts = $course->assessments()->get()->filter->isSessional();
         $lastId = collect($percentages)->filter(fn (float $percentage): bool => $percentage > 0)->keys()->last();
         $given = 0.0;
 
-        DB::transaction(function () use ($parts, $total, $percentages, $lastId, &$given): void {
+        DB::transaction(function () use ($parts, $total, $percentages, $best, $lastId, &$given): void {
             foreach ($parts as $part) {
                 $part->weight = $part->id === $lastId ? round($total - $given, 2) : round($total * ($percentages[$part->id] ?? 0) / 100, 2);
                 $given += (float) $part->weight;
+
+                if (array_key_exists($part->id, $best)) {
+                    $part->count_best = $best[$part->id] === null ? null : (int) $best[$part->id];
+                }
+
                 $part->save();
             }
         });
@@ -328,7 +366,7 @@ class CourseResults
     }
 
     /**
-     * Saves an exam's marks (blank removes a student's marks).
+     * Saves an exam's marks (blank removes a student's marks; dropped students keep theirs as they are).
      *
      * @param  array<int|string, string|int|float|null>  $marks  roster entry id => obtained
      * @param  array<int|string, mixed>  $absent  roster entry id => ticked as absent (counts as 0)
@@ -337,7 +375,7 @@ class CourseResults
      */
     public function recordExam(CourseAssessment $exam, array $marks, array $absent = [], array $breakdowns = [], array $notes = []): int
     {
-        $entryIds = CourseRosterEntry::query()->where('course_id', $exam->course_id)->pluck('id')->all();
+        $entryIds = CourseRosterEntry::query()->where('course_id', $exam->course_id)->whereNull('dropped_on')->pluck('id')->all();
         $now = now();
         $rows = [];
         $blank = [];

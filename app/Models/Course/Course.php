@@ -374,6 +374,16 @@ class Course extends Model
     /**
      * Always open: each student starts any time and moves through the lessons at their own speed.
      */
+    /**
+     * Members marked as dropped on the roster.
+     *
+     * @return list<int>
+     */
+    public function droppedUserIds(): array
+    {
+        return $this->rosterEntries()->whereNotNull('dropped_on')->whereNotNull('user_id')->pluck('user_id')->all();
+    }
+
     public function isSelfPaced(): bool
     {
         return $this->delivery_mode === CourseDeliveryMode::SelfPaced;

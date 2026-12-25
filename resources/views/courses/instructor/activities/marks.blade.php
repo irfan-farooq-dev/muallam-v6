@@ -3,7 +3,7 @@
 @section('title', $course->title)
 
 @section('page_actions')
-    <a href="{{ route('instructor.courses.activities.index', $course) }}" class="btn btn-link text-secondary"><i class="bi bi-arrow-left me-1"></i>Activities</a>
+    <a href="{{ route('instructor.courses.activities.index', $course) }}" class="btn btn-sm btn-outline-accent"><i class="bi bi-arrow-left me-1"></i>Back to activities</a>
 @endsection
 
 @section('member_content')
@@ -54,10 +54,10 @@
                                     $isAbsent = $errors->any() ? old('absent.'.$entry->id) !== null : (bool) $submission?->is_absent;
                                     $value = old('marks.'.$entry->id, $submission?->obtained_marks !== null && ! $submission->is_absent ? \App\Models\Course\CourseAssessment::number((float) $submission->obtained_marks) : '');
                                 @endphp
-                                <tr @class(['text-secondary' => $entry->isDropped()]) x-data data-marks-row="{{ $entry->roll_number }}">
+                                <tr @class(['row-dropped' => $entry->isDropped()]) x-data data-marks-row="{{ $entry->roll_number }}">
                                     <td>{{ $loop->iteration }}</td>
                                     <td class="font-monospace small">{{ $entry->roll_number }}</td>
-                                    <td>{{ $entry->name }}@if ($entry->isDropped()) <span class="badge bg-label-secondary">Dropped</span>@endif</td>
+                                    <td>{{ $entry->name }}@if ($entry->isDropped()) <span class="badge badge-dropped">Dropped</span>@endif</td>
                                     <td class="small">
                                         @if ($submission?->submitted_at)
                                             <a href="{{ route('instructor.courses.activities.submissions', [$course, $activity]) }}#submission-{{ $submission->id }}">
@@ -69,14 +69,14 @@
                                     </td>
                                     <td>
                                         <div class="d-flex align-items-center gap-2">
-                                            <input type="checkbox" class="form-check-input mt-0" name="absent[{{ $entry->id }}]" value="1" aria-label="{{ $entry->name }} was absent" @checked($isAbsent) x-ref="absent">
-                                            <input type="text" name="notes[{{ $entry->id }}]" value="{{ old('notes.'.$entry->id, $submission?->absence_note) }}" maxlength="255" aria-label="Why {{ $entry->name }} was absent"
+                                            <input type="checkbox" class="form-check-input mt-0" name="absent[{{ $entry->id }}]" value="1" aria-label="{{ $entry->name }} was absent" @disabled($entry->isDropped()) @checked($isAbsent) x-ref="absent">
+                                            <input type="text" name="notes[{{ $entry->id }}]" value="{{ old('notes.'.$entry->id, $submission?->absence_note) }}" maxlength="255" aria-label="Why {{ $entry->name }} was absent" @disabled($entry->isDropped())
                                                    class="form-control form-control-sm" style="min-width: 8rem" placeholder="Comment" @input="if ($event.target.value.trim()) $refs.absent.checked = true">
                                         </div>
                                     </td>
                                     <td class="text-end">
                                         <label class="visually-hidden" for="mark-{{ $entry->id }}">Marks of {{ $entry->name }}</label>
-                                        <input type="number" id="mark-{{ $entry->id }}" name="marks[{{ $entry->id }}]" value="{{ $value }}" step="0.01" min="0" max="{{ (float) $activity->total_marks }}"
+                                        <input type="number" id="mark-{{ $entry->id }}" name="marks[{{ $entry->id }}]" value="{{ $value }}" step="0.01" min="0" @disabled($entry->isDropped()) max="{{ (float) $activity->total_marks }}"
                                                @class(['form-control form-control-sm d-inline-block text-end', 'is-invalid' => $errors->has('marks.'.$entry->id)]) style="width: 7rem">
                                         @error('marks.'.$entry->id)
                                             <div class="field-error">{{ $message }}</div>

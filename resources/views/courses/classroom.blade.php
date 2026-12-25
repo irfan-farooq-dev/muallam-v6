@@ -18,13 +18,7 @@
                     </div>
                 </div>
                 <div class="d-flex flex-wrap gap-2">
-                    @if ($hasSchedule)
-                        <a href="{{ route('classroom.schedule', $course) }}" class="btn btn-sm btn-outline-accent" data-classroom-schedule><i class="bi bi-calendar-week me-1"></i>Schedule</a>
-                    @endif
-                    @if ($hasAttendance)
-                        <a href="{{ route('classroom.attendance', $course) }}" class="btn btn-sm btn-outline-accent" data-classroom-attendance><i class="bi bi-person-check me-1"></i>Attendance</a>
-                    @endif
-                    <a href="{{ route('classroom.questions.index', $course) }}" class="btn btn-sm btn-outline-accent" data-classroom-qa><i class="bi bi-chat-square-text me-1"></i>Q&amp;A</a>
+                    @include('courses.partials.classroom-pages', ['current' => 'lessons'])
                     @if ($canManage)
                         <a href="{{ route('instructor.courses.syllabus', $course) }}" class="btn btn-sm btn-outline-accent"><i class="bi bi-list-ol me-1"></i>Edit syllabus</a>
                         <a href="{{ route('instructor.courses.students', $course) }}" class="btn btn-sm btn-outline-accent"><i class="bi bi-people me-1"></i>Students</a>
@@ -36,6 +30,7 @@
                 {{-- Syllabus: every lecture, the open one highlighted. --}}
                 <aside class="col-lg-4 col-xxl-3">
                     <nav class="card classroom-syllabus" aria-label="Syllabus">
+                        <div class="classroom-syllabus-scroll" tabindex="0" role="group" aria-label="Lessons and activities">
                         @if ($progressSummary)
                             <div class="classroom-progress px-3 pt-3 pb-2" data-classroom-progress>
                                 <div class="d-flex justify-content-between small mb-1">
@@ -120,28 +115,31 @@
                                 </ul>
                             </div>
                         @endif
-                    </nav>
-                    @if ($hasAttendance && $tracksProgress)
-                        <a href="{{ route('classroom.attendance', $course) }}" class="card mt-3 text-reset text-decoration-none" data-my-attendance>
-                            <span class="card-body d-flex flex-wrap align-items-center gap-2">
-                                <span class="h6 mb-0 me-auto"><i class="bi bi-person-check me-1"></i>Your attendance</span>
-                                @if ($myAttendance && $myAttendance['row']['percent'] !== null)
-                                    <span @class(['fw-semibold', 'text-danger' => $myAttendance['row']['percent'] < 75])>{{ \App\Services\Course\CourseAttendance::percentLabel($myAttendance['row']['percent']) }}%</span>
-                                    <span class="small text-secondary w-100">{{ $myAttendance['row']['presents'] }} of {{ $myAttendance['row']['counted'] }} classes. See each day</span>
-                                @else
-                                    <span class="small text-secondary">View</span>
+                        </div>
+                        @if ($tracksProgress && ($hasAttendance || $showsMarks))
+                            <div class="classroom-own">
+                                @if ($hasAttendance)
+                                    <a href="{{ route('classroom.attendance', $course) }}" class="classroom-own-link" data-my-attendance>
+                                        <span class="me-auto"><i class="bi bi-person-check me-1"></i>Your attendance
+                                            @if ($myAttendance && $myAttendance['row']['percent'] !== null)
+                                                <span class="d-block small fw-normal text-secondary">{{ $myAttendance['row']['presents'] }} of {{ $myAttendance['row']['counted'] }} classes</span>
+                                            @endif
+                                        </span>
+                                        @if ($myAttendance && $myAttendance['row']['percent'] !== null)
+                                            <span @class(['text-danger' => $myAttendance['row']['percent'] < 75])>{{ \App\Services\Course\CourseAttendance::percentLabel($myAttendance['row']['percent']) }}%</span>
+                                        @endif
+                                        <i class="bi bi-chevron-right small text-secondary"></i>
+                                    </a>
                                 @endif
-                            </span>
-                        </a>
-                    @endif
-                    @if ($showsMarks)
-                        <a href="{{ route('classroom.schedule', $course) }}#your-marks" class="card mt-3 text-reset text-decoration-none" data-my-marks-link>
-                            <span class="card-body d-flex align-items-center gap-2">
-                                <span class="h6 mb-0 me-auto"><i class="bi bi-award me-1"></i>Your marks</span>
-                                <span class="small text-secondary">View</span>
-                            </span>
-                        </a>
-                    @endif
+                                @if ($showsMarks)
+                                    <a href="{{ route('classroom.marks', $course) }}" class="classroom-own-link" data-my-marks-link>
+                                        <span class="me-auto"><i class="bi bi-award me-1"></i>Your marks</span>
+                                        <i class="bi bi-chevron-right small text-secondary"></i>
+                                    </a>
+                                @endif
+                            </div>
+                        @endif
+                    </nav>
                     @if ($nextClasses->isNotEmpty())
                         <div class="card mt-3" data-next-classes>
                             <div class="card-body">

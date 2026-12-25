@@ -50,6 +50,7 @@ use App\Http\Controllers\Course\LectureProgressController;
 use App\Http\Controllers\Course\MaterialDownloadController;
 use App\Http\Controllers\Course\StudentActivityController;
 use App\Http\Controllers\Course\StudentAttendanceController;
+use App\Http\Controllers\Course\StudentMarksController;
 use App\Http\Controllers\Course\StudentQuizController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\HomeController;
@@ -210,6 +211,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
     });
     Route::get('courses/{course}/classroom/schedule', ClassScheduleController::class)->name('classroom.schedule');
     Route::get('courses/{course}/classroom/attendance', StudentAttendanceController::class)->name('classroom.attendance');
+    Route::get('courses/{course}/classroom/marks', StudentMarksController::class)->name('classroom.marks');
     Route::get('courses/{course}/classroom/{lecture?}', [ClassroomController::class, 'show'])->scopeBindings()->name('classroom.show');
 
     // Instructor studio: a member's own courses (member area > Teaching).

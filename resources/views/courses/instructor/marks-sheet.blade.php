@@ -3,7 +3,7 @@
 @section('title', $course->title)
 
 @section('page_actions')
-    <a href="{{ route('instructor.courses.results', $course) }}" class="btn btn-link text-secondary"><i class="bi bi-arrow-left me-1"></i>Results</a>
+    <a href="{{ route('instructor.courses.results', $course) }}" class="btn btn-sm btn-outline-accent"><i class="bi bi-arrow-left me-1"></i>Back to results</a>
 @endsection
 
 @section('member_content')
@@ -17,7 +17,7 @@
 
     <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
         <div class="me-auto">
-            <h2 class="h5 mb-0">{{ $entry->name }} <span class="text-secondary fw-normal small font-monospace">{{ $entry->roll_number }}</span>@if ($entry->isDropped()) <span class="badge bg-label-secondary">Dropped</span>@endif</h2>
+            <h2 class="h5 mb-0">{{ $entry->name }} <span class="text-secondary fw-normal small font-monospace">{{ $entry->roll_number }}</span>@if ($entry->isDropped()) <span class="badge badge-dropped">Dropped</span>@endif</h2>
             <div class="small text-secondary">
                 @if ($recipient)
                     {{ $recipient }}
@@ -28,7 +28,7 @@
         </div>
         @if ($result)
             <a href="{{ route('instructor.courses.results.student.pdf', [$course, $entry]) }}" class="btn btn-outline-accent"><i class="bi bi-file-earmark-pdf me-1"></i>Download PDF</a>
-            @if ($canEdit && $recipient)
+            @if ($canEdit && $recipient && ! $entry->isDropped())
                 <form method="POST" action="{{ route('instructor.courses.results.student.email', [$course, $entry]) }}" data-confirm="{{ $confirm }}">
                     @csrf
                     <button type="submit" class="btn btn-accent"><i class="bi bi-envelope me-1"></i>Email to student</button>
@@ -36,6 +36,10 @@
             @endif
         @endif
     </div>
+
+    @if ($entry->isDropped())
+        <div class="alert alert-danger">This student is marked as dropped, so their marks are read-only. Undo the drop on the <a href="{{ route('instructor.courses.roster', $course) }}">Roster</a> tab to change them.</div>
+    @endif
 
     @if (! $result)
         <div class="alert alert-info">The marks sheet appears once the course has a marks scheme. Set it on the <a href="{{ route('instructor.courses.results', $course) }}">Results</a> tab.</div>

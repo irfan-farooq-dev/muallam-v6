@@ -4,7 +4,7 @@
 
 @section('page_actions')
     <a href="{{ route('courses.show', $course) }}" class="btn btn-link text-secondary"><i class="bi bi-eye me-1"></i>Course page</a>
-    <a href="{{ route('instructor.courses.index') }}" class="btn btn-link text-secondary"><i class="bi bi-arrow-left me-1"></i>My courses</a>
+    <a href="{{ route('instructor.courses.index') }}" class="btn btn-sm btn-outline-accent"><i class="bi bi-arrow-left me-1"></i>Back to my courses</a>
 @endsection
 
 @section('member_content')
@@ -111,7 +111,8 @@
                     @csrf
                     @method('PUT')
                     <h4 class="h6 mb-1">Sessional shares</h4>
-                    <p class="small text-secondary">Set the sessional total and each part's percentage of it. The percentages add up to 100%; the marks are worked out for you.</p>
+                    <p class="small text-secondary">Set the sessional total and each part's percentage of it. The percentages add up to 100%; the marks are worked out for you.
+                        “Count the best 5” keeps each student's 5 best marks in that part; leave it empty to count all.</p>
                     <div class="d-flex align-items-center gap-2 mb-3">
                         <label for="sessional-total" class="fw-semibold me-auto">Sessional total</label>
                         <input type="number" id="sessional-total" name="total" x-model="total" step="0.01" min="0.01" max="100"
@@ -119,8 +120,16 @@
                         <span class="small text-secondary text-nowrap flex-shrink-0" style="width: 6.25rem">marks</span>
                     </div>
                     @foreach ($sessionalParts as $part)
-                        <div class="d-flex align-items-center gap-2 mb-2" data-share="{{ $part->name }}">
-                            <label for="percent-{{ $part->id }}" class="me-auto">{{ $part->name }}</label>
+                        <div class="d-flex flex-wrap align-items-center justify-content-end gap-2 mb-2" data-share="{{ $part->name }}">
+                            <div style="flex: 1 1 13rem">
+                                <label for="percent-{{ $part->id }}">{{ $part->name }}</label>
+                                <div class="d-flex flex-wrap align-items-center gap-1 small text-secondary">
+                                    <label for="best-{{ $part->id }}">Count the best</label>
+                                    <input type="number" id="best-{{ $part->id }}" name="best[{{ $part->id }}]" min="1" max="50" value="{{ old('best.'.$part->id, $part->count_best) }}" placeholder="all"
+                                           @class(['form-control form-control-sm text-center px-1 py-0', 'is-invalid' => $sessionalErrors->has('best.'.$part->id)]) style="width: 3.25rem">
+                                    <span>of {{ $itemCounts[$part->id] }}</span>
+                                </div>
+                            </div>
                             <div class="input-group input-group-sm flex-shrink-0" style="width: 6rem">
                                 <input type="number" id="percent-{{ $part->id }}" name="percent[{{ $part->id }}]" x-model="percent[{{ $part->id }}]" step="0.01" min="0" max="100"
                                        @class(['form-control text-end px-1', 'is-invalid' => $sessionalErrors->has('percent.'.$part->id)])>
@@ -252,15 +261,6 @@
     <div class="card" data-result-sheet>
         <div class="card-header d-flex flex-wrap align-items-center gap-2">
             <h3 class="card-title mb-0 me-auto">Result sheet</h3>
-            @if ($canEdit)
-                <form method="POST" action="{{ route('instructor.courses.results.visibility', $course) }}" class="d-flex align-items-center gap-2">
-                    @csrf
-                    @method('PUT')
-                    <input type="hidden" name="results_visible" value="{{ $course->results_visible ? 0 : 1 }}">
-                    <span class="small text-secondary">{{ $course->results_visible ? 'Students see their marks.' : 'Hidden from students.' }}</span>
-                    <button type="submit" class="btn btn-sm btn-outline-secondary">{{ $course->results_visible ? 'Hide from students' : 'Show students their marks' }}</button>
-                </form>
-            @endif
             @if ($sheet['rows'] !== [] && $assessments->isNotEmpty())
                 <a href="{{ route('instructor.courses.results.export', $course) }}" class="btn btn-sm btn-outline-accent"><i class="bi bi-download me-1"></i>Download CSV</a>
             @endif
@@ -286,10 +286,10 @@
                     </thead>
                     <tbody>
                         @foreach ($sheet['rows'] as $row)
-                            <tr @class(['text-secondary' => $row['entry']->isDropped()]) data-result-row="{{ $row['entry']->roll_number }}">
+                            <tr @class(['row-dropped' => $row['entry']->isDropped()]) data-result-row="{{ $row['entry']->roll_number }}">
                                 <td>{{ $loop->iteration }}</td>
                                 <td class="font-monospace">{{ $row['entry']->roll_number }}</td>
-                                <td><a href="{{ route('instructor.courses.results.student', [$course, $row['entry']]) }}">{{ $row['entry']->name }}</a>@if ($row['entry']->isDropped()) <span class="badge bg-label-secondary">Dropped</span>@endif</td>
+                                <td>@if ($row['entry']->isDropped()){{ $row['entry']->name }}@else<a href="{{ route('instructor.courses.results.student', [$course, $row['entry']]) }}">{{ $row['entry']->name }}</a>@endif @if ($row['entry']->isDropped()) <span class="badge badge-dropped">Dropped</span>@endif</td>
                                 @foreach ($assessments as $part)
                                     @php($cell = $row['parts'][$part->id])
                                     <td class="text-center" title="{{ $cell['detail'] }}">

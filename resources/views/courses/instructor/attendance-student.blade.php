@@ -3,7 +3,7 @@
 @section('title', $course->title)
 
 @section('page_actions')
-    <a href="{{ route('instructor.courses.attendance', $course) }}" class="btn btn-link text-secondary"><i class="bi bi-arrow-left me-1"></i>Attendance</a>
+    <a href="{{ route('instructor.courses.attendance', $course) }}" class="btn btn-sm btn-outline-accent"><i class="bi bi-arrow-left me-1"></i>Back to attendance</a>
 @endsection
 
 @section('member_content')
@@ -21,7 +21,7 @@
     </div>
 
     @if ($entry->isDropped())
-        <div class="alert alert-secondary">This student is marked as dropped, so they need no attendance. Undo the drop on the <a href="{{ route('instructor.courses.roster', $course) }}">Roster</a> tab first.</div>
+        <div class="alert alert-danger">This student is marked as dropped, so they need no attendance. Undo the drop on the <a href="{{ route('instructor.courses.roster', $course) }}">Roster</a> tab first.</div>
     @elseif ($classes->isEmpty())
         <div class="alert alert-info">No attendance has been taken yet. Take it for a class first on the <a href="{{ route('instructor.courses.attendance', $course) }}">Attendance</a> page.</div>
     @else

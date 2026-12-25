@@ -6,7 +6,7 @@
     @if ($quiz->exists)
         <a href="{{ route('instructor.courses.quizzes.results', [$course, $quiz]) }}" class="btn btn-outline-accent"><i class="bi bi-bar-chart me-1"></i>Results</a>
     @endif
-    <a href="{{ route('instructor.courses.quizzes.index', $course) }}" class="btn btn-link text-secondary"><i class="bi bi-arrow-left me-1"></i>Quizzes</a>
+    <a href="{{ route('instructor.courses.quizzes.index', $course) }}" class="btn btn-sm btn-outline-accent"><i class="bi bi-arrow-left me-1"></i>Back to quizzes</a>
 @endsection
 
 @section('member_content')

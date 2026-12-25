@@ -3,11 +3,12 @@
 @section('title', 'Gradebook')
 
 @section('page_actions')
-    <a href="{{ route('instructor.courses.activities.index', $course) }}" class="btn btn-link text-secondary"><i class="bi bi-arrow-left me-1"></i>Activities</a>
+    <a href="{{ route('instructor.courses.activities.index', $course) }}" class="btn btn-sm btn-outline-accent"><i class="bi bi-arrow-left me-1"></i>Back to activities</a>
 @endsection
 
 @section('member_content')
     @php
+        $droppedIds = $course->droppedUserIds();
         $format = fn ($value) => rtrim(rtrim(number_format((float) $value, 2), '0'), '.');
     @endphp
 
@@ -37,8 +38,8 @@
                                 $byActivity = ($marks->get($student->id) ?? collect())->keyBy('course_activity_id');
                                 $sum = $byActivity->where('status', \App\Enums\Course\SubmissionStatus::Graded)->sum(fn ($submission) => (float) $submission->obtained_marks);
                             @endphp
-                            <tr>
-                                <td class="text-nowrap">{{ $student->name }}</td>
+                            <tr @class(['row-dropped' => in_array($student->id, $droppedIds, true)])>
+                                <td class="text-nowrap">{{ $student->name }}@if (in_array($student->id, $droppedIds, true)) <span class="badge badge-dropped">Dropped</span>@endif</td>
                                 @foreach ($activities as $activity)
                                     @php($submission = $byActivity->get($activity->id))
                                     <td class="text-center">

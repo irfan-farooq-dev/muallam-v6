@@ -4,7 +4,7 @@
 
 @section('page_actions')
     <a href="{{ route('instructor.courses.quizzes.edit', [$course, $quiz]) }}" class="btn btn-outline-accent"><i class="bi bi-pencil me-1"></i>Questions</a>
-    <a href="{{ route('instructor.courses.quizzes.index', $course) }}" class="btn btn-link text-secondary"><i class="bi bi-arrow-left me-1"></i>Quizzes</a>
+    <a href="{{ route('instructor.courses.quizzes.index', $course) }}" class="btn btn-sm btn-outline-accent"><i class="bi bi-arrow-left me-1"></i>Back to quizzes</a>
 @endsection
 
 @section('member_content')

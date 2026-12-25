@@ -4,7 +4,7 @@
 
 @section('page_actions')
     @if ($backTo)
-        <a href="{{ route('instructor.courses.schedule', $backTo) }}" class="btn btn-link text-secondary"><i class="bi bi-arrow-left me-1"></i>{{ $backTo->title }} schedule</a>
+        <a href="{{ route('instructor.courses.schedule', $backTo) }}" class="btn btn-sm btn-outline-accent"><i class="bi bi-arrow-left me-1"></i>Back to {{ $backTo->title }} schedule</a>
     @endif
     <a href="{{ route('instructor.terms.index') }}" class="btn btn-link text-secondary"><i class="bi bi-calendar3 me-1"></i>All terms</a>
 @endsection

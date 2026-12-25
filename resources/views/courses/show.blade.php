@@ -199,11 +199,13 @@
                                     <li class="d-flex justify-content-between py-2"><span class="text-secondary">{{ $course->end_date->isPast() ? 'Ended' : 'Ends' }}</span><strong>{{ $course->end_date->format('j M Y') }}</strong></li>
                                 @endif
                                 <li class="d-flex justify-content-between py-2"><span class="text-secondary">Category</span><strong>{{ $course->category?->name ?? '—' }}</strong></li>
+                                @can('manage', $course)
                                 <li class="d-flex justify-content-between py-2"><span class="text-secondary">Students</span>
                                     <strong>{{ number_format($studentsCount) }}{{ $course->max_students ? ' of '.$course->max_students : '' }}</strong></li>
                                 @unless ($course->isSelfPaced())
                                 <li class="d-flex justify-content-between py-2"><span class="text-secondary">Classes start with</span><strong>{{ $course->min_students }} {{ \Illuminate\Support\Str::plural('student', $course->min_students) }}</strong></li>
                                 @endunless
+                                @endcan
                             </ul>
                             @include('courses.partials.enrol-box')
                         </div>

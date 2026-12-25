@@ -3,7 +3,7 @@
 @section('title', $course->title)
 
 @section('page_actions')
-    <a href="{{ route('instructor.courses.activities.index', $course) }}" class="btn btn-link text-secondary"><i class="bi bi-arrow-left me-1"></i>Activities</a>
+    <a href="{{ route('instructor.courses.activities.index', $course) }}" class="btn btn-sm btn-outline-accent"><i class="bi bi-arrow-left me-1"></i>Back to activities</a>
 @endsection
 
 @section('member_content')
@@ -17,7 +17,7 @@
     <h2 class="h5 mb-1">Sample papers: {{ $activity->title }} <span class="text-secondary fw-normal small">out of {{ $number($activity->total_marks) }}</span></h2>
     <p class="text-secondary small mb-3">
         For the course file: the paper with the highest marks, one near the class average and the lowest. The students are suggested from the marks
-        @if ($average !== null)(class average {{ $number($average) }})@endif; you can pick someone else. Upload photos of each page, or one PDF.
+        @if ($average !== null)(average of the papers {{ $number($average) }})@endif; students who were absent or got 0 are left out. You can pick someone else. Upload photos of each page, or one PDF.
     </p>
 
     @if ($sampleErrors->any())
@@ -72,7 +72,7 @@
                             <label for="sample-student-{{ $position->value }}" class="form-label small fw-semibold">Student</label>
                             <select id="sample-student-{{ $position->value }}" name="course_roster_entry_id" class="form-select form-select-sm mb-2" required>
                                 <option value="">Choose…</option>
-                                @foreach ($entries as $entry)
+                                @foreach ($entries->reject(fn ($entry) => $entry->isDropped() && $entry->id !== $chosenId) as $entry)
                                     <option value="{{ $entry->id }}" @selected($chosenId === $entry->id)>{{ $entry->roll_number }} · {{ $entry->name }}</option>
                                 @endforeach
                             </select>

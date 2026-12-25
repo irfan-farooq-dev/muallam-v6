@@ -45,7 +45,8 @@ class ActivityMarks
 
     /**
      * The students whose papers make good samples: the highest marks, the one nearest the class average and the
-     * lowest (dropped students left out; ties go to the first roll number). Fewer when few are graded.
+     * lowest. Only papers that were written: absent and dropped students and marks below 1 are left out (also of the
+     * average); ties go to the first roll number. Fewer when few are graded.
      *
      * @param  Collection<int, CourseRosterEntry>  $entries
      * @return array{average: float|null, picks: array<string, array{entry: CourseRosterEntry, marks: float}>}
@@ -53,7 +54,7 @@ class ActivityMarks
     public function samplePicks(CourseActivity $activity, Collection $entries): array
     {
         $graded = collect($this->forEntries($activity, $entries))
-            ->filter(fn (ActivitySubmission $submission): bool => $submission->status === SubmissionStatus::Graded && $submission->obtained_marks !== null)
+            ->filter(fn (ActivitySubmission $submission): bool => $submission->status === SubmissionStatus::Graded && ! $submission->is_absent && (float) $submission->obtained_marks >= 1)
             ->map(fn (ActivitySubmission $submission, int $entryId): array => ['entry' => $entries->firstWhere('id', $entryId), 'marks' => (float) $submission->obtained_marks])
             ->reject(fn (array $pick): bool => $pick['entry']->isDropped())
             ->sortBy(fn (array $pick): string => $pick['entry']->roll_number)
@@ -89,7 +90,8 @@ class ActivityMarks
      */
     public function recordGrid(CourseActivity $activity, array $marks, User $grader, array $absent = [], array $notes = []): int
     {
-        $entries = CourseRosterEntry::query()->where('course_id', $activity->course_id)->get();
+        // Dropped students are read-only: their marks stay as they are.
+        $entries = CourseRosterEntry::query()->where('course_id', $activity->course_id)->whereNull('dropped_on')->get();
         $existing = $this->forEntries($activity, $entries);
         $saved = 0;
 

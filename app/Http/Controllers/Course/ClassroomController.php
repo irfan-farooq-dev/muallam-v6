@@ -10,6 +10,7 @@ use App\Models\Course\Course;
 use App\Models\Course\CourseActivity;
 use App\Models\Course\CourseEnrollment;
 use App\Models\Course\CourseLecture;
+use App\Services\Course\ClassroomPages;
 use App\Services\Course\ClassScheduler;
 use App\Services\Course\CourseAttendance;
 use App\Services\Course\CourseCompletion;
@@ -78,7 +79,7 @@ class ClassroomController extends Controller
     /**
      * The classroom: the syllabus on the side and one lecture open (the next scheduled one, else the first).
      */
-    public function show(Request $request, Course $course, CourseProgress $progress, QuizAttempts $quizAttempts, CourseCompletion $completion, ClassScheduler $scheduler, CourseAttendance $attendance, ?CourseLecture $lecture = null): View
+    public function show(Request $request, Course $course, CourseProgress $progress, QuizAttempts $quizAttempts, CourseCompletion $completion, ClassScheduler $scheduler, CourseAttendance $attendance, ClassroomPages $pages, ?CourseLecture $lecture = null): View
     {
         Gate::authorize('accessClassroom', $course);
 
@@ -118,7 +119,6 @@ class ClassroomController extends Controller
             'updates' => $course->updates()->limit(self::UPDATES_SHOWN)->get(),
             // Instructor-led classes on a timetable: the next ones, and a link to the full schedule.
             'nextClasses' => $course->isSelfPaced() ? collect() : $scheduler->upcoming($course, self::NEXT_CLASSES_SHOWN),
-            'hasSchedule' => ! $course->isSelfPaced() && $course->classSessions()->exists(),
             // University classes with a roster: the student's own attendance (null when not matched to the roster).
             'hasAttendance' => $hasAttendance = ! $course->isSelfPaced() && $course->rosterEntries()->exists(),
             'myAttendance' => $hasAttendance ? $attendance->forStudent($course, $request->user()) : null,
@@ -136,7 +136,7 @@ class ClassroomController extends Controller
                 ->keyBy('course_activity_id')
                 ->map(fn (ActivitySubmission $submission): ?ActivitySubmission => $submission->forStudent($activities->find($submission->course_activity_id)))
                 ->filter(),
-            'showsMarks' => $tracksProgress && $course->results_visible && $course->assessments()->exists() && $course->rosterEntries()->whereBelongsTo($request->user())->exists(),
+            'showsMarks' => $tracksProgress && $pages->showsMarks($course, $request->user()),
         ]);
     }
 }

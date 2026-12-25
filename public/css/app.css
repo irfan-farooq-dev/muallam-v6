@@ -605,6 +605,35 @@ a:hover {
     border-right: 0;
 }
 
+/* Students marked as dropped: dark red and read-only wherever they are listed. */
+.row-dropped {
+    --dropped-color: #8b0000;
+    --bs-table-bg: rgba(139, 0, 0, 0.09);
+    --bs-table-striped-bg: rgba(139, 0, 0, 0.09);
+}
+
+.row-dropped,
+.row-dropped > td,
+.row-dropped a:not(.btn),
+.row-dropped .text-secondary {
+    color: var(--dropped-color) !important;
+}
+
+.row-dropped .form-control:disabled,
+.row-dropped .form-check-input:disabled {
+    cursor: not-allowed;
+    opacity: 0.45;
+}
+
+.card.row-dropped {
+    background-color: rgba(139, 0, 0, 0.09);
+}
+
+.badge-dropped {
+    background-color: #8b0000;
+    color: #fff;
+}
+
 /* Tables and lists in a card line up with its heading instead of touching the sides. */
 .member-area .card,
 .classroom .card {
@@ -686,6 +715,11 @@ a:hover {
 .attendance-ring {
     width: 9rem;
     height: 9rem;
+}
+
+.attendance-ring-sm {
+    width: 5.5rem;
+    height: 5.5rem;
 }
 
 .attendance-ring circle {
@@ -935,11 +969,61 @@ a:hover {
 }
 
 /* Classroom */
+.classroom-page {
+    max-width: 1500px;
+}
+
 .classroom-syllabus {
+    display: flex;
+    flex-direction: column;
+    /* Short enough to show the student's links under it before the page is scrolled. */
+    max-height: max(24rem, calc(100vh - 230px));
+    overflow: hidden;
+}
+
+/* Only when nothing follows it: a sticky panel would slide over the cards below. */
+.classroom-syllabus:last-child {
     position: sticky;
     top: calc(var(--member-header-height, 82px) + 1rem);
-    max-height: calc(100vh - 120px);
+}
+
+.classroom-syllabus-scroll {
+    flex: 1 1 auto;
+    min-height: 0;
     overflow-y: auto;
+}
+
+/* The student's attendance and marks: fixed under the scrolling lessons. */
+.classroom-own {
+    flex-shrink: 0;
+    border-top: 2px solid var(--accent-color);
+    background: rgba(var(--bs-emphasis-color-rgb), 0.04);
+}
+
+.classroom-own-link {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.7rem 1rem;
+    color: inherit;
+    font-weight: 600;
+}
+
+.classroom-own-link + .classroom-own-link {
+    border-top: 1px solid rgba(var(--bs-emphasis-color-rgb), 0.12);
+}
+
+.classroom-own-link:hover {
+    background: rgba(var(--bs-emphasis-color-rgb), 0.06);
+}
+
+.my-mark-title {
+    flex: 0 0 11rem;
+}
+
+.my-mark-value {
+    min-width: 5rem;
+    text-align: right;
 }
 
 .classroom-section + .classroom-section {

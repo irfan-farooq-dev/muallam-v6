@@ -6,7 +6,7 @@
     <a href="{{ route('courses.show', $course) }}" class="btn btn-link text-secondary" target="_blank">
         <i class="bi bi-eye me-1"></i>{{ $course->isListed() ? 'View course page' : 'Preview' }}
     </a>
-    <a href="{{ route('instructor.courses.index') }}" class="btn btn-link text-secondary"><i class="bi bi-arrow-left me-1"></i>My courses</a>
+    <a href="{{ route('instructor.courses.index') }}" class="btn btn-sm btn-outline-accent"><i class="bi bi-arrow-left me-1"></i>Back to my courses</a>
 @endsection
 
 @section('member_content')

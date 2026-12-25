@@ -473,3 +473,14 @@
 [data-bs-theme="dark"] .quiz-answer {
     border-color: #444564;
 }
+
+/* Dropped students: a dark red row with readable text. */
+[data-bs-theme="dark"] .row-dropped {
+    --dropped-color: #f0a0a0;
+    --bs-table-bg: rgba(139, 0, 0, 0.35);
+    --bs-table-striped-bg: rgba(139, 0, 0, 0.35);
+}
+
+[data-bs-theme="dark"] .member-area .card.row-dropped {
+    background-color: rgba(139, 0, 0, 0.35);
+}

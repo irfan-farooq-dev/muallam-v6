@@ -37,10 +37,16 @@ class SamplePapersTest extends TestCase
             });
         $instructor = $course->instructor;
 
+        // Absent students and marks below 1 are not papers to sample.
+        foreach ([['BITF23M006', true], ['BITF23M007', false]] as [$roll, $isAbsent]) {
+            $entry = CourseRosterEntry::factory()->for($course)->create(['roll_number' => $roll]);
+            ActivitySubmission::factory()->for($quiz, 'activity')->graded(0)->create(['user_id' => null, 'course_roster_entry_id' => $entry->id, 'is_absent' => $isAbsent]);
+        }
+
         // Average 5.5: Ali (5) and Saad (6) are as near; the first roll number wins.
         $this->actingAs($instructor)->get(route('instructor.courses.activities.samples', [$course, $quiz]))
             ->assertOk()
-            ->assertSee('class average 5.5')
+            ->assertSee('average of the papers 5.5')
             ->assertSee('Suggested: FATIMA (BITF23M001), 9')
             ->assertSee('Suggested: SAAD (BITF23M002), 6')
             ->assertSee('Suggested: HINA (BITF23M004), 2');

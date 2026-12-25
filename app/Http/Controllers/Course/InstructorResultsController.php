@@ -38,6 +38,8 @@ class InstructorResultsController extends Controller
             'editing' => $sheet['assessments']->firstWhere('id', $request->integer('edit')),
             'activityTypes' => $course->activities()->pluck('activity_type')->map(fn (string $type): string => trim($type))->unique(fn (string $type): string => mb_strtolower($type))->values(),
             'hiddenMarks' => $this->results->hiddenMarks($course),
+            'studentsSeeMarks' => $this->results->studentsSeeMarks($course),
+            'itemCounts' => $this->results->itemCounts($course, $sheet['assessments']),
             'hasRoster' => $course->rosterEntries()->exists(),
             'percentages' => CourseResults::sessionalPercentages($sheet['assessments']),
             'suggested' => $this->results->suggestedWeights($course),
@@ -67,7 +69,7 @@ class InstructorResultsController extends Controller
         abort_if($parts->isEmpty(), 409);
         $exams = (float) $assessments->reject->isSessional()->sum('weight');
 
-        $rules = ['total' => ['required', 'numeric', 'gt:0', 'max:'.(100 - $exams)], 'percent' => ['required', 'array']];
+        $rules = ['total' => ['required', 'numeric', 'gt:0', 'max:'.(100 - $exams)], 'percent' => ['required', 'array'], 'best' => ['array'], 'best.*' => ['nullable', 'integer', 'min:1', 'max:50']];
 
         foreach ($parts as $part) {
             $rules["percent.{$part->id}"] = ['required', 'numeric', 'min:0', 'max:100'];
@@ -75,6 +77,7 @@ class InstructorResultsController extends Controller
 
         $validated = $request->validateWithBag('sessional', $rules, [
             'total.max' => 'The sessional can be at most '.CourseAssessment::number(100 - $exams).'; the exams have the rest of the 100.',
+            'best.*' => 'Count at least the best 1, or leave the box empty to count all.',
             'percent.*.required' => 'Enter a percentage for every part (0 is fine).',
         ]);
         $percentages = $parts->mapWithKeys(fn (CourseAssessment $part): array => [$part->id => (float) $validated['percent'][$part->id]])->all();
@@ -83,7 +86,7 @@ class InstructorResultsController extends Controller
             throw ValidationException::withMessages(['percent' => 'The percentages add up to '.CourseAssessment::number(array_sum($percentages)).'%; they must add up to 100%.'])->errorBag('sessional');
         }
 
-        $this->results->shareSessional($course, (float) $validated['total'], $percentages);
+        $this->results->shareSessional($course, (float) $validated['total'], $percentages, $validated['best'] ?? []);
 
         return redirect()->route('instructor.courses.results', $course)->with('success', 'Sessional shares saved.');
     }
@@ -197,7 +200,7 @@ class InstructorResultsController extends Controller
 
     /**
      * Whether students see their marks (each part, sessional and total) in the classroom. Showing them also shows
-     * the marks hidden since an import.
+     * the marks hidden since an import; hiding them hides every mark, also on the activities themselves.
      */
     public function visibility(Request $request, Course $course): RedirectResponse
     {
@@ -206,11 +209,11 @@ class InstructorResultsController extends Controller
         if ($request->boolean('results_visible')) {
             $this->results->showToStudents($course);
         } else {
-            $course->forceFill(['results_visible' => false])->save();
+            $this->results->hideFromStudents($course);
         }
 
         return redirect()->route($request->input('from') === 'activities' ? 'instructor.courses.activities.index' : 'instructor.courses.results', $course)
-            ->with('success', $course->results_visible ? 'Students can now see their marks.' : 'Marks are hidden from students.');
+            ->with('success', $course->results_visible ? 'Students can now see their marks.' : 'Marks are hidden from students. Click “Show to students” when they are ready.');
     }
 
     public function export(Course $course): StreamedResponse

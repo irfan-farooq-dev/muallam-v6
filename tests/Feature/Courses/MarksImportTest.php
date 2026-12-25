@@ -210,14 +210,14 @@ class MarksImportTest extends TestCase
 
         // A result already shown leaves hidden marks out.
         $this->course->forceFill(['results_visible' => true])->save();
-        $this->actingAs($this->fatima)->get(route('classroom.schedule', $this->course))->assertOk()->assertSee('Your marks')->assertDontSee('Quiz 1')->assertDontSee('7 / 10');
+        $this->actingAs($this->fatima)->get(route('classroom.marks', $this->course))->assertOk()->assertSee('Your marks')->assertDontSee('Quiz 1')->assertDontSee('7 / 10');
 
         $this->show();
 
         $this->actingAs($this->fatima)->get(route('classroom.activities.show', [$this->course, $quiz]))->assertOk()->assertSee('8 / 10');
         $this->actingAs($this->fatima)->get(route('classroom.show', $this->course))->assertOk()->assertSee('8/10')->assertSee('Absent')->assertSee('data-my-marks-link', false);
         // Best 5 of 6: (0.8 + 0.9 + 0.5 + 1 + 0.9) / 5 of 12.5; the missed one isn't counted.
-        $this->actingAs($this->fatima)->get(route('classroom.schedule', $this->course))->assertOk()
+        $this->actingAs($this->fatima)->get(route('classroom.marks', $this->course))->assertOk()
             ->assertSee('10.25 / 12.5')->assertSee('24.5 / 35')
             ->assertSeeInOrder(['Quiz 3', 'Not counted', 'Absent', 'Quiz 4'])
             ->assertSee('Your best 5 count.');
@@ -317,7 +317,7 @@ class MarksImportTest extends TestCase
         $this->assertSame('Leave - 2 days', CourseExamMark::where('course_roster_entry_id', $this->rows['BITF23M001']->id)->sole()->absence_note);
 
         $this->show();
-        $this->actingAs($this->fatima)->get(route('classroom.schedule', $this->course))->assertOk()->assertSee('Absent (SSI Visit)')->assertSee('absent: Leave - 2 days');
+        $this->actingAs($this->fatima)->get(route('classroom.marks', $this->course))->assertOk()->assertSee('Absent (SSI Visit)')->assertSee('absent: Leave - 2 days');
 
         // A plain "Absent" keeps the comment, another one replaces it, and a mark removes it.
         $this->upload(['BITF23M001,FATIMA,Absent,Hospital,45'], $headings);

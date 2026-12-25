@@ -193,11 +193,11 @@ class CourseResultsTest extends TestCase
             'course_roster_entry_id' => $this->course->rosterEntries()->where('user_id', $this->fatima->id)->value('id'), 'obtained' => 40,
         ]);
 
-        $this->actingAs($this->fatima)->get(route('classroom.schedule', $this->course))->assertOk()->assertDontSee('Your marks');
+        $this->actingAs($this->fatima)->get(route('classroom.marks', $this->course))->assertOk()->assertSee('shown the marks yet')->assertDontSee('data-my-result', false);
 
         $this->actingAs($this->course->instructor)->put(route('instructor.courses.results.visibility', $this->course), ['results_visible' => '1']);
 
-        $this->actingAs($this->fatima)->get(route('classroom.schedule', $this->course))
+        $this->actingAs($this->fatima)->get(route('classroom.marks', $this->course))
             ->assertOk()->assertSee('Your marks')->assertSee('37.75 / 50')->assertSee('40 / 50')->assertSee('9.75 / 15');
     }
 
@@ -242,6 +242,74 @@ class CourseResultsTest extends TestCase
         $this->actingAs($instructor)->post(route('instructor.courses.results.store', $this->course), ['kind' => 'quizzes', 'name' => 'Quizzes', 'weight' => 5])
             ->assertSessionHasNoErrors();
         $this->assertNull($this->course->assessments()->where('name', 'Quizzes')->sole()->activity_type);
+    }
+
+    public function test_marks_can_be_hidden_from_students_again(): void
+    {
+        $midterm = CourseAssessment::factory()->for($this->course)->exam('Midterm', 35, 50)->create();
+        CourseAssessment::factory()->for($this->course)->create(['name' => 'Assignments', 'weight' => 15]);
+        CourseExamMark::factory()->for($midterm, 'assessment')->create(['course_roster_entry_id' => $this->course->rosterEntries()->where('user_id', $this->fatima->id)->value('id'), 'obtained' => 40]);
+        $show = fn (string $visible) => $this->actingAs($this->course->instructor)->put(route('instructor.courses.results.visibility', $this->course), ['results_visible' => $visible, 'from' => 'activities']);
+
+        $show('1');
+        $this->get(route('instructor.courses.activities.index', $this->course))->assertOk()->assertSee('Hide from students');
+        $this->get(route('instructor.courses.results', $this->course))->assertOk()->assertSee('Hide from students');
+        $this->actingAs($this->fatima)->get(route('classroom.show', $this->course))->assertOk()->assertSee('8/10')->assertSee('data-classroom-page="marks"', false);
+
+        $show('0')->assertRedirect(route('instructor.courses.activities.index', $this->course));
+        $this->get(route('instructor.courses.activities.index', $this->course))->assertOk()->assertSee('Show to students')->assertDontSee('Hide from students');
+        $this->actingAs($this->fatima)->get(route('classroom.show', $this->course))->assertOk()->assertDontSee('8/10')->assertDontSee('data-classroom-page="marks"', false);
+        $this->get(route('classroom.marks', $this->course))->assertOk()->assertDontSee('data-my-result', false);
+
+        $show('1');
+        $this->actingAs($this->fatima)->get(route('classroom.marks', $this->course))->assertOk()->assertSee('40 / 50');
+        $this->actingAs($this->course->instructor)->get(route('classroom.marks', $this->course))->assertRedirect(route('instructor.courses.results', $this->course));
+    }
+
+    public function test_the_best_items_to_count_are_set_with_the_sessional_shares(): void
+    {
+        $part = CourseAssessment::factory()->for($this->course)->create(['name' => 'Assignments', 'weight' => 25]);
+        $share = fn (?string $best) => $this->actingAs($this->course->instructor)
+            ->put(route('instructor.courses.results.sessional', $this->course), ['total' => 25, 'percent' => [$part->id => 100], 'best' => [$part->id => $best]]);
+
+        $this->actingAs($this->course->instructor)->get(route('instructor.courses.results', $this->course))->assertOk()->assertSeeInOrder(['Count the best', 'of 2']);
+        // Fatima has 8 / 10 and 25 / 50.
+        $share('1')->assertSessionHasNoErrors();
+        $this->assertSame(1, $part->fresh()->count_best);
+        $this->assertContains('1|BITF23M001|FATIMA MUSHARAF|20|20|20', $this->csvLines());
+
+        $share('')->assertSessionHasNoErrors();
+        $this->assertNull($part->fresh()->count_best);
+        $share('0')->assertSessionHasErrorsIn('sessional', ['best.'.$part->id]);
+    }
+
+    public function test_dropped_students_are_read_only_and_keep_their_marks(): void
+    {
+        $midterm = CourseAssessment::factory()->for($this->course)->exam('Midterm', 35, 50)->create();
+        $entries = $this->course->rosterEntries()->get()->keyBy('roll_number');
+        $dropped = $entries['BITF23M003'];
+        CourseExamMark::factory()->for($midterm, 'assessment')->create(['course_roster_entry_id' => $dropped->id, 'obtained' => 21]);
+        $dropped->forceFill(['dropped_on' => now()])->save();
+        $this->actingAs($this->course->instructor);
+
+        // Their disabled boxes are not sent: the mark stays, and can't be changed.
+        $record = fn (array $marks) => $this->put(route('instructor.courses.results.exam.record', [$this->course, $midterm]), ['marks' => $marks])->assertSessionHasNoErrors();
+        $record([$entries['BITF23M001']->id => '40']);
+        $record([$entries['BITF23M001']->id => '40', $dropped->id => '50']);
+        $this->assertSame('21.00', $midterm->examMarks()->where('course_roster_entry_id', $dropped->id)->sole()->obtained);
+
+        $lab = CourseActivity::where('activity_type', 'Lab')->sole();
+        $this->put(route('instructor.courses.activities.marks.update', [$this->course, $lab]), ['marks' => [$dropped->id => '9']]);
+        $this->assertFalse($lab->submissions()->where('course_roster_entry_id', $dropped->id)->exists());
+
+        foreach ([route('instructor.courses.results.exam', [$this->course, $midterm]), route('instructor.courses.activities.marks', [$this->course, $lab])] as $url) {
+            $this->get($url)->assertOk()->assertSee('row-dropped', false)->assertSee('disabled', false);
+        }
+        foreach (['results', 'attendance', 'roster', 'gradebook'] as $page) {
+            $this->get(route('instructor.courses.'.$page, $this->course))->assertOk()->assertSee('badge-dropped', false);
+        }
+        $this->get(route('instructor.courses.results.student', [$this->course, $dropped]))->assertOk()->assertSee('read-only')->assertDontSee('Email to student');
+        $this->post(route('instructor.courses.results.student.email', [$this->course, $dropped]))->assertStatus(409);
     }
 
     /**

@@ -48,6 +48,7 @@ class InstructorActivityController extends Controller
             'hasRoster' => ! $course->isSelfPaced() && $course->rosterEntries()->exists(),
             'canEdit' => Gate::allows('update', $course),
             'hiddenMarks' => $this->results->hiddenMarks($course),
+            'studentsSeeMarks' => $this->results->studentsSeeMarks($course),
         ]);
     }
 
