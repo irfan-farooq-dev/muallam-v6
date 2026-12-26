@@ -243,6 +243,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
             Route::get('courses/{course}/results/students/{rosterEntry}', 'show')->name('courses.results.student');
             Route::get('courses/{course}/results/students/{rosterEntry}/pdf', 'pdf')->name('courses.results.student.pdf');
             Route::post('courses/{course}/results/students/{rosterEntry}/email', 'email')->middleware('throttle:20,1')->name('courses.results.student.email');
+            Route::post('courses/{course}/results/email-marks', 'emailAll')->middleware('throttle:6,1')->name('courses.results.email-marks');
+            Route::delete('courses/{course}/results/email-marks', 'stopEmails')->name('courses.results.email-marks.stop');
         });
 
         Route::controller(InstructorCourseChangeController::class)->group(function () {

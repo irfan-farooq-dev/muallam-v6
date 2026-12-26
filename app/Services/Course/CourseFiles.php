@@ -13,11 +13,14 @@ use App\Services\Pdf\PdfStamper;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use Symfony\Component\HttpFoundation\HeaderUtils;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
  * Course files on the private "local" disk (storage/app/private): lecture materials, activity attachments,
- * payment proofs and submissions. PDFs from instructors are stamped with the site's watermark (PdfStamper). They are never public; MaterialDownloadController streams them after a
- * permission check. The database deletes rows by cascade, so callers collect file paths first and delete them here.
+ * payment proofs and submissions. Every PDF that is downloaded carries the site's watermark (PdfStamper): instructors'
+ * PDFs are stamped when uploaded, all others on the way out. Files are never public; controllers check permission and
+ * then stream them with download(). The database deletes rows by cascade, so callers collect file paths first and delete them here.
  */
 class CourseFiles
 {
@@ -88,11 +91,38 @@ class CourseFiles
     }
 
     /**
-     * Instructors' PDFs (lesson notes, worksheets) get the site's watermark and footer; students' files are left alone.
+     * Instructors' PDFs (lesson notes, worksheets) are stamped once, when uploaded; students' files are kept as handed in.
      */
     private function stampIfPdf(string $path, string $extension): bool
     {
         return $extension === 'pdf' && $this->stamper->stamp(Storage::disk(self::DISK)->path($path));
+    }
+
+    /**
+     * Sends a private file (404 when it is gone). A PDF without the watermark gets it in the copy that is sent; the
+     * stored file stays as it was uploaded.
+     */
+    public function download(?string $path, ?string $name, bool $inline = false): StreamedResponse
+    {
+        $disk = Storage::disk(self::DISK);
+        abort_unless($path && $disk->exists($path), 404);
+
+        $name ??= 'file';
+        $headers = ['Cache-Control' => 'private, no-store', 'X-Content-Type-Options' => 'nosniff'];
+
+        if (Str::lower(pathinfo($path, PATHINFO_EXTENSION)) === 'pdf' && ! $this->stamper->isStamped($content = (string) $disk->get($path))) {
+            $content = $this->stamper->stampContent($content);
+
+            return response()->stream(function () use ($content): void {
+                echo $content;
+            }, 200, $headers + [
+                'Content-Type' => 'application/pdf',
+                'Content-Length' => (string) strlen($content),
+                'Content-Disposition' => HeaderUtils::makeDisposition($inline ? 'inline' : 'attachment', $name, str_replace(['%', '/', '\\'], '', Str::ascii($name)) ?: 'file.pdf'),
+            ]);
+        }
+
+        return $inline ? $disk->response($path, $name, $headers) : $disk->download($path, $name, $headers);
     }
 
     private function extension(UploadedFile $file): string

@@ -2,7 +2,9 @@
 
 namespace Tests\Feature\Courses;
 
+use App\Models\Course\ActivitySubmission;
 use App\Models\Course\Course;
+use App\Models\Course\CourseActivity;
 use App\Models\Course\CourseLecture;
 use App\Models\Course\CourseSection;
 use App\Services\Pdf\PdfStamper;
@@ -84,5 +86,20 @@ class PdfStamperTest extends TestCase
         $this->assertStringContainsString('/ExtGState', Storage::disk('local')->get($storedPdf->file_path));
         $this->assertSame(Storage::disk('local')->size($storedPdf->file_path), $storedPdf->file_size);
         $this->assertSame('plain notes', Storage::disk('local')->get($storedText->file_path));
+    }
+
+    public function test_a_students_pdf_is_stamped_when_downloaded_and_kept_as_it_was(): void
+    {
+        Storage::fake('local');
+        $course = Course::factory()->enrolling()->create();
+        $activity = CourseActivity::factory()->for($course)->create(['is_published' => true]);
+        Storage::disk('local')->put('courses/1/submissions/work.pdf', $original = $this->makePdf(1));
+        $submission = ActivitySubmission::factory()->for($activity, 'activity')->create(['file_path' => 'courses/1/submissions/work.pdf', 'original_name' => 'My work.pdf']);
+
+        $response = $this->actingAs($course->instructor)->get(route('classroom.activities.submission-file', [$course, $activity, $submission]))
+            ->assertOk()->assertHeader('Content-Type', 'application/pdf')->assertDownload('My work.pdf');
+
+        $this->assertTrue(app(PdfStamper::class)->isStamped($response->streamedContent()));
+        $this->assertSame($original, Storage::disk('local')->get('courses/1/submissions/work.pdf'));
     }
 }

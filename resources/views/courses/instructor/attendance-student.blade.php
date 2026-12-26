@@ -33,7 +33,7 @@
               x-data="{ marks: @js((object) $initial), count(value) { return Object.values(this.marks).filter((mark) => mark === value).length; },
                         all(value) { for (const id in this.marks) this.marks[id] = value; },
                         fill(value) { for (const id in this.marks) this.marks[id] ||= value; },
-                        percent() { const marked = Object.keys(this.marks).length - this.count(''); return marked ? Math.round(this.count('present') / marked * 10000) / 100 + '%' : '–'; } }">
+                        percent() { const held = Object.keys(this.marks).length; return held ? Math.round(this.count('present') / held * 10000) / 100 + '%' : '–'; } }">
             @csrf
             @method('PUT')
             <div class="card" data-student-attendance>

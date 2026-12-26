@@ -8,9 +8,12 @@ use App\Models\Course\Course;
 use App\Models\Course\CourseActivity;
 use App\Models\Course\CourseClassSession;
 use App\Models\Course\CourseEnrollment;
+use App\Models\Course\CourseLecture;
 use App\Models\Course\CourseRosterEntry;
+use App\Models\Course\CourseSection;
 use App\Models\Course\CourseTimetableSlot;
 use App\Models\User;
+use App\Services\Course\CourseAttendance;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
 use Tests\TestCase;
@@ -175,6 +178,25 @@ class ClassAttendanceTest extends TestCase
         $this->actingAs($student)->get(route('classroom.show', $this->course))->assertSee('1 of 1 classes')->assertSee('100%');
     }
 
+    public function test_classes_without_a_mark_count_for_a_student_added_late(): void
+    {
+        $student = User::factory()->create();
+        CourseEnrollment::factory()->for($this->course)->for($student)->approved()->create();
+        $this->saad->forceFill(['user_id' => $student->id])->save();
+
+        foreach (['2026-10-06', '2026-10-08', '2026-10-13', '2026-10-15'] as $day) {
+            ClassAttendance::factory()->for($class = $this->classOn($day), 'classSession')->for($this->fatima, 'rosterEntry')->create(['status' => 'present']);
+        }
+        ClassAttendance::factory()->for($class, 'classSession')->for($this->saad, 'rosterEntry')->create(['status' => 'present']);
+
+        $this->actingAs($student)->get(route('classroom.attendance', $this->course))
+            ->assertOk()->assertSee('Attendance 25%')->assertSee('Present in 1 of 4 classes')->assertSee('3 classes have no mark for you yet');
+        $rows = collect(app(CourseAttendance::class)->sheet($this->course)['rows'])->keyBy(fn (array $row): string => $row['entry']->roll_number);
+        $this->assertSame([1, 0, 3, 4, 25.0], array_values(collect($rows['BITF23M003'])->only(['presents', 'absences', 'unmarked', 'counted', 'percent'])->all()));
+        $this->assertSame(100.0, $rows['BITF23M001']['percent']);
+        $this->assertNull($rows['BITF23M005']['percent']);
+    }
+
     public function test_students_not_matched_to_the_roster_are_told_and_the_instructor_is_warned(): void
     {
         $student = User::factory()->create();
@@ -211,17 +233,45 @@ class ClassAttendanceTest extends TestCase
             ClassAttendance::factory()->for($class, 'classSession')->for($this->saad, 'rosterEntry')->create(['status' => 'present']);
         }
 
-        // The chosen class wins over the due day; without one the class on the due day is used.
+        // The chosen class wins over the due day; without one the class on the due day is used, but not for
+        // assignments: they are done at home.
         CourseActivity::factory()->for($this->course)->create(['activity_type' => 'Lab', 'title' => 'EC2 basics', 'course_class_session_id' => $lab->id, 'due_at' => '2026-10-19 10:00']);
+        CourseActivity::factory()->for($this->course)->create(['activity_type' => 'Viva', 'title' => 'Oral test', 'due_at' => '2026-10-15 10:00']);
         CourseActivity::factory()->for($this->course)->create(['activity_type' => 'Assignment', 'title' => 'Cloud report', 'due_at' => '2026-10-15 18:00']);
         CourseActivity::factory()->for($this->course)->create(['activity_type' => 'Quiz', 'title' => 'Secret quiz', 'course_class_session_id' => $plain->id, 'is_published' => false]);
 
         $this->actingAs($student)->get(route('classroom.attendance', $this->course))
-            ->assertOk()->assertSeeInOrder(['Assignment: Cloud report', 'Lab: EC2 basics'])->assertSee('bi-pc-display')->assertDontSee('Secret quiz');
+            ->assertOk()->assertSeeInOrder(['data-bs-title="Tue 13 Oct · Lab: EC2 basics"', 'data-bs-title="Thu 15 Oct · Viva: Oral test"', 'data-attendance-list'], false)
+            ->assertSee('bi-pc-display')->assertDontSee('Secret quiz')->assertDontSee('Cloud report');
         $this->actingAs($this->course->instructor)->get(route('instructor.courses.attendance', $this->course))
             ->assertSee('data-tip="Tuesday 13 October 2026 · Lab: EC2 basics"', false)
-            ->assertSee('data-tip="Thursday 15 October 2026 · Assignment: Cloud report"', false)
+            ->assertSee('data-tip="Thursday 15 October 2026 · Viva: Oral test"', false)
             ->assertSee('data-tip="Monday 19 October 2026 · Quiz: Secret quiz (draft)"', false);
+    }
+
+    public function test_activities_are_not_linked_while_their_marks_are_hidden(): void
+    {
+        $student = User::factory()->create();
+        CourseEnrollment::factory()->for($this->course)->for($student)->approved()->create();
+        $this->saad->forceFill(['user_id' => $student->id])->save();
+        $class = $this->classOn('2026-10-13');
+        ClassAttendance::factory()->for($class, 'classSession')->for($this->saad, 'rosterEntry')->create(['status' => 'present']);
+        $quiz = CourseActivity::factory()->for($this->course)->create(['activity_type' => 'Quiz', 'title' => 'Quiz 1', 'course_class_session_id' => $class->id]);
+        $quiz->forceFill(['marks_hidden' => true])->save();
+        $link = route('classroom.activities.show', [$this->course, $quiz]);
+
+        $this->actingAs($student)->get(route('classroom.attendance', $this->course))
+            ->assertOk()->assertSee('Quiz: Quiz 1')->assertSee('data-marks-hidden-note', false)->assertDontSee($link);
+
+        $lesson = CourseLecture::factory()->for(CourseSection::factory()->for($this->course), 'section')->create(['title' => 'EC2 and S3']);
+        $class->update(['course_lecture_id' => $lesson->id, 'room' => 'Lab 4']);
+        ClassAttendance::factory()->for($class, 'classSession')->for($this->fatima, 'rosterEntry')->create(['status' => 'absent']);
+        $this->actingAs($student)->get($link)->assertOk()
+            ->assertSeeInOrder(['Tuesday 13 October 2026', 'Lab 4', 'Lesson that day', 'EC2 and S3', 'Your attendance', 'Present'])
+            ->assertDontSee('FATIMA')->assertDontSee('>Absent<', false);
+
+        $quiz->forceFill(['marks_hidden' => false])->save();
+        $this->actingAs($student)->get(route('classroom.attendance', $this->course))->assertSee($link)->assertDontSee('data-marks-hidden', false);
     }
 
     public function test_the_instructor_chooses_the_class_of_an_activity(): void

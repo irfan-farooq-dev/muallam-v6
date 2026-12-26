@@ -205,7 +205,8 @@ class MarksImportTest extends TestCase
         $quiz = CourseActivity::where('title', 'Quiz 1')->sole();
 
         $this->actingAs($this->instructor)->get(route('instructor.courses.activities.index', $this->course))->assertSee('data-hidden-marks', false)->assertSee('Marks not shown');
-        $this->actingAs($this->fatima)->get(route('classroom.activities.show', [$this->course, $quiz]))->assertOk()->assertDontSee('data-grade', false);
+        $this->actingAs($this->fatima)->get(route('classroom.activities.show', [$this->course, $quiz]))->assertOk()->assertDontSee('data-grade', false)
+            ->assertSee('data-marks-hidden', false)->assertDontSee('data-counts-in', false);
         $this->actingAs($this->fatima)->get(route('classroom.show', $this->course))->assertOk()->assertDontSee('8/10')->assertDontSee('data-my-marks-link', false);
 
         // A result already shown leaves hidden marks out.
@@ -214,7 +215,8 @@ class MarksImportTest extends TestCase
 
         $this->show();
 
-        $this->actingAs($this->fatima)->get(route('classroom.activities.show', [$this->course, $quiz]))->assertOk()->assertSee('8 / 10');
+        $this->actingAs($this->fatima)->get(route('classroom.activities.show', [$this->course, $quiz]))->assertOk()->assertSee('8 / 10')->assertSee('80%')
+            ->assertSeeInOrder(['Total marks', 'Teacher', $this->instructor->name, 'Counts in', 'Quizzes', 'best 5', 'Counted'])->assertDontSee('data-marks-hidden', false);
         $this->actingAs($this->fatima)->get(route('classroom.show', $this->course))->assertOk()->assertSee('8/10')->assertSee('Absent')->assertSee('data-my-marks-link', false);
         // Best 5 of 6: (0.8 + 0.9 + 0.5 + 1 + 0.9) / 5 of 12.5; the missed one isn't counted.
         $this->actingAs($this->fatima)->get(route('classroom.marks', $this->course))->assertOk()

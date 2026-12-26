@@ -258,6 +258,10 @@
         </div>
     @endunless
 
+    @if ($marksEmails)
+        @include('courses.instructor.partials.email-marks')
+    @endif
+
     <div class="card" data-result-sheet>
         <div class="card-header d-flex flex-wrap align-items-center gap-2">
             <h3 class="card-title mb-0 me-auto">Result sheet</h3>

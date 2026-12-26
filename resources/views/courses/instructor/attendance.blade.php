@@ -150,6 +150,7 @@
                 @if ($canEdit)
                     <span>Click a name to mark all of that student's classes on one page.</span>
                 @endif
+                <span>% is out of all {{ $sheet['classes']->count() }} classes conducted; a class shown as – counts too, so fill those in for students added late.</span>
                 <span>Below 75% is shown in red.</span>
                 @include('courses.partials.activity-key', ['activitiesByClass' => $sheet['activities']])
                 <span><span class="attendance-key absences-warning me-1"></span>{{ \App\Services\Course\CourseAttendance::ABSENCES_WARNING }}–{{ \App\Services\Course\CourseAttendance::ABSENCES_HIGH - 1 }} absences</span>

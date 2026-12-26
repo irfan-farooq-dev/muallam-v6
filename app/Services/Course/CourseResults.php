@@ -508,7 +508,7 @@ class CourseResults
     private function examPart(CourseAssessment $exam, ?CourseExamMark $mark): array
     {
         if ($mark === null || (float) $exam->out_of <= 0) {
-            return ['score' => null, 'detail' => 'not entered', 'pending' => 0, 'items' => []];
+            return ['score' => null, 'detail' => 'not marked yet', 'pending' => 0, 'items' => []];
         }
 
         return [

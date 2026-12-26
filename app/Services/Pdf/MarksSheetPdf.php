@@ -33,7 +33,8 @@ class MarksSheetPdf
         $pdf = new FPDF('P', 'mm', 'A4');
         $pdf->SetMargins(15, 15, 15);
         $pdf->SetAutoPageBreak(true, 18);
-        $pdf->SetTitle($this->text('Marks sheet: '.$sheet['entry']->roll_number));
+        $title = $this->text('Marks sheet: '.$sheet['entry']->roll_number);
+        $pdf->SetTitle($title);
         $pdf->SetCreator($this->stamper->siteName());
         $pdf->SetDrawColor(222, 226, 230);
         $pdf->SetFillColor(241, 245, 249);
@@ -45,9 +46,9 @@ class MarksSheetPdf
 
         $pdf->Ln(6);
         $this->font($pdf, '', 8, self::MUTED);
-        $pdf->MultiCell(self::WIDTH, 4, $this->text('Marks as of '.now()->format('j F Y').'. Made on '.$this->stamper->siteName().'.'));
+        $pdf->MultiCell(self::WIDTH, 4, $this->text('Marks as of '.now()->format('j F Y').'.'));
 
-        return $pdf->Output('S');
+        return $this->stamper->stampContent($pdf->Output('S'), $title);
     }
 
     private function drawHeading(FPDF $pdf, Course $course, CourseRosterEntry $entry): void

@@ -8,6 +8,7 @@ use App\Http\Requests\Course\SaveAssessmentRequest;
 use App\Models\Course\Course;
 use App\Models\Course\CourseAssessment;
 use App\Services\Course\CourseResults;
+use App\Services\Course\StudentMarksSheet;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -25,7 +26,7 @@ class InstructorResultsController extends Controller
 {
     public function __construct(private CourseResults $results) {}
 
-    public function show(Request $request, Course $course): View
+    public function show(Request $request, Course $course, StudentMarksSheet $marksSheets): View
     {
         Gate::authorize('manage', $course);
         abort_if($course->isSelfPaced(), 404);
@@ -43,7 +44,8 @@ class InstructorResultsController extends Controller
             'hasRoster' => $course->rosterEntries()->exists(),
             'percentages' => CourseResults::sessionalPercentages($sheet['assessments']),
             'suggested' => $this->results->suggestedWeights($course),
-            'canEdit' => Gate::allows('update', $course),
+            'canEdit' => $canEdit = Gate::allows('update', $course),
+            'marksEmails' => $canEdit && $sheet['assessments']->isNotEmpty() && $sheet['rows'] !== [] ? $marksSheets->emailOverview($course, $sheet['rows']) : null,
         ]);
     }
 

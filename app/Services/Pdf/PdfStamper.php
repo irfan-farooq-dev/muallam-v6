@@ -4,11 +4,12 @@ namespace App\Services\Pdf;
 
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
+use setasign\Fpdi\PdfParser\StreamReader;
 use Throwable;
 
 /**
  * Marks a PDF as coming from this site: a large, faint, horizontal watermark with the site's address across the middle
- * of every page, and a small "Downloaded from …" line at the bottom. The original page is imported untouched and the
+ * of every page, and a black "Visit … for more information" line at the bottom. The original page is imported untouched and the
  * marks are drawn see-through on top, so text and pictures stay readable (scanned pages included).
  *
  * The free FPDI parser cannot read some PDFs (compressed cross-reference tables, PDF 1.5+, or encrypted files);
@@ -20,20 +21,46 @@ class PdfStamper
 
     private const WATERMARK_WIDTH_SHARE = 0.6;
 
-    private const FOOTER_FONT_SIZE = 8;
+    private const FOOTER_FONT_SIZE = 9;
 
     /**
      * Stamps the PDF at this path in place. Returns false (and leaves the file alone) when it can't be read.
      */
     public function stamp(string $path, ?string $siteName = null): bool
     {
-        $siteName ??= $this->siteName();
+        $stamped = $this->compose($path, $siteName ?? $this->siteName(), $path);
 
+        return $stamped !== null && file_put_contents($path, $stamped) !== false;
+    }
+
+    /**
+     * The stamped copy of a PDF, or the PDF as it was when it can't be read.
+     */
+    public function stampContent(string $pdf, ?string $title = null): string
+    {
+        return $this->compose(StreamReader::createByString($pdf), $this->siteName(), 'generated or downloaded file', $title) ?? $pdf;
+    }
+
+    /**
+     * Whether the PDF was stamped before (its creator is this site).
+     */
+    public function isStamped(string $pdf): bool
+    {
+        return str_contains($pdf, '/Creator ('.$this->siteName().')');
+    }
+
+    private function compose(string|StreamReader $source, string $siteName, string $label, ?string $title = null): ?string
+    {
         try {
             $pdf = new TransparentFpdi;
             $pdf->SetAutoPageBreak(false);
             $pdf->SetCreator($siteName);
-            $pageCount = $pdf->setSourceFile($path);
+
+            if ($title !== null) {
+                $pdf->SetTitle($title);
+            }
+
+            $pageCount = $pdf->setSourceFile($source);
 
             for ($pageNumber = 1; $pageNumber <= $pageCount; $pageNumber++) {
                 $template = $pdf->importPage($pageNumber);
@@ -44,14 +71,12 @@ class PdfStamper
                 $this->drawFooter($pdf, $siteName, $size['width'], $size['height']);
             }
 
-            $stamped = $pdf->Output('S');
+            return $pdf->Output('S');
         } catch (Throwable $exception) {
-            Log::warning('PDF left unstamped: '.$exception->getMessage(), ['path' => $path]);
+            Log::warning('PDF left unstamped: '.$exception->getMessage(), ['path' => $label]);
 
-            return false;
+            return null;
         }
-
-        return file_put_contents($path, $stamped) !== false;
     }
 
     /**
@@ -80,12 +105,12 @@ class PdfStamper
 
     private function drawFooter(TransparentFpdi $pdf, string $siteName, float $width, float $height): void
     {
-        $line = 'Downloaded from '.$siteName;
+        $line = 'Visit '.$siteName.' for more information';
 
         $pdf->SetFont('Helvetica', '', self::FOOTER_FONT_SIZE);
-        $pdf->SetTextColor(110, 110, 110);
-        $pdf->setOpacity(0.85);
-        $pdf->Text(($width - $pdf->GetStringWidth($line)) / 2, $height - 4, $line);
-        $pdf->setOpacity(1);
+        $pdf->SetTextColor(0, 0, 0);
+        $lineWidth = $pdf->GetStringWidth($line);
+        $pdf->Text(($width - $lineWidth) / 2, $height - 5, $line);
+        $pdf->Link(($width - $lineWidth) / 2, $height - 9, $lineWidth, 6, 'https://'.$siteName);
     }
 }

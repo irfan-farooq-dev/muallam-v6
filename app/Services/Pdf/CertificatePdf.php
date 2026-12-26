@@ -34,7 +34,8 @@ class CertificatePdf
     {
         $pdf = new FPDF('L', 'mm', 'A4');
         $pdf->SetAutoPageBreak(false);
-        $pdf->SetTitle($this->text('Certificate: '.$certificate->course_title));
+        $title = $this->text('Certificate: '.$certificate->course_title);
+        $pdf->SetTitle($title);
         $pdf->SetCreator($this->stamper->siteName());
         $pdf->SetMargins(30, 20, 30);
         $pdf->AddPage();
@@ -43,7 +44,7 @@ class CertificatePdf
         $this->drawBody($pdf, $certificate);
         $this->drawFooter($pdf, $certificate);
 
-        return $pdf->Output('S');
+        return $this->stamper->stampContent($pdf->Output('S'), $title);
     }
 
     public function fileName(CourseCertificate $certificate): string

@@ -9,7 +9,6 @@ use App\Models\Course\CourseLecture;
 use App\Models\Course\LectureMaterial;
 use App\Services\Course\CourseFiles;
 use Illuminate\Support\Facades\Gate;
-use Illuminate\Support\Facades\Storage;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
@@ -18,15 +17,11 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
  */
 class MaterialDownloadController extends Controller
 {
-    public function __invoke(Course $course, CourseLecture $lecture, LectureMaterial $material): StreamedResponse
+    public function __invoke(Course $course, CourseLecture $lecture, LectureMaterial $material, CourseFiles $files): StreamedResponse
     {
         abort_unless(Gate::allows('viewLecture', [$course, $lecture]), 404);
         abort_unless($material->kind === MaterialKind::File && $material->file_path, 404);
-        abort_unless(Storage::disk(CourseFiles::DISK)->exists($material->file_path), 404);
 
-        return Storage::disk(CourseFiles::DISK)->download($material->file_path, $material->original_name ?? 'file', [
-            'Cache-Control' => 'private, no-store',
-            'X-Content-Type-Options' => 'nosniff',
-        ]);
+        return $files->download($material->file_path, $material->original_name);
     }
 }

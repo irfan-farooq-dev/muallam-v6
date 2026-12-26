@@ -20,7 +20,7 @@
             <h2 class="h5 mb-0">{{ $entry->name }} <span class="text-secondary fw-normal small font-monospace">{{ $entry->roll_number }}</span>@if ($entry->isDropped()) <span class="badge badge-dropped">Dropped</span>@endif</h2>
             <div class="small text-secondary">
                 @if ($recipient)
-                    {{ $recipient }}
+                    {{ $recipient }}@if ($entry->marks_emailed_at) · last emailed <x-local-time :at="$entry->marks_emailed_at" />@endif
                 @else
                     No email yet. Add it on the <a href="{{ route('instructor.courses.roster', [$course, 'edit' => $entry->id]) }}#entry-form">Roster</a> tab to send the marks.
                 @endif

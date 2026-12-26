@@ -108,6 +108,15 @@ class CourseActivity extends Model
     }
 
     /**
+     * Done at home (assignments, projects, homework): its due day can be a Sunday or a holiday, so it says nothing
+     * about a class.
+     */
+    public function isTakeHome(): bool
+    {
+        return preg_match('/\b(assignment|project|homework)/', mb_strtolower($this->activity_type)) === 1;
+    }
+
+    /**
      * The Bootstrap icon for its type (free text, so matched by word).
      */
     public function typeIcon(): string

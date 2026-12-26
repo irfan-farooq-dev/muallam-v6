@@ -18,8 +18,7 @@ use Illuminate\Support\Facades\DB;
  * in the university's layout. Dropped students need no attendance: their row shows dashes and no %.
  *
  * A class counts as conducted once its attendance is taken. A student's % is their presents (leave counts as
- * absent) out of the conducted classes they were marked for, so classes before they were on the roster don't
- * count against them.
+ * absent) out of all conducted classes, also those they have no mark for yet (e.g. a student added late).
  */
 class CourseAttendance
 {
@@ -35,7 +34,7 @@ class CourseAttendance
      *     classes: Collection<int, CourseClassSession>,
      *     activities: array<int, list<CourseActivity>>,
      *     planned: int,
-     *     rows: list<array{entry: CourseRosterEntry, marks: array<int, AttendanceMark|null>, presents: int, absences: int, counted: int, percent: float|null}>
+     *     rows: list<array{entry: CourseRosterEntry, marks: array<int, AttendanceMark|null>, presents: int, absences: int, unmarked: int, counted: int, percent: float|null}>
      * }
      */
     public function sheet(Course $course): array
@@ -62,7 +61,7 @@ class CourseAttendance
     /**
      * The student's own row (for the classroom), or null when they are not on the roster.
      *
-     * @return array{classes: Collection<int, CourseClassSession>, activities: array<int, list<CourseActivity>>, row: array{entry: CourseRosterEntry, marks: array<int, AttendanceMark|null>, presents: int, absences: int, counted: int, percent: float|null}}|null
+     * @return array{classes: Collection<int, CourseClassSession>, activities: array<int, list<CourseActivity>>, row: array{entry: CourseRosterEntry, marks: array<int, AttendanceMark|null>, presents: int, absences: int, unmarked: int, counted: int, percent: float|null}}|null
      */
     public function forStudent(Course $course, User $user): ?array
     {
@@ -74,7 +73,7 @@ class CourseAttendance
     /**
      * One student's row, with the activities of each class (drafts only for the instructor).
      *
-     * @return array{classes: Collection<int, CourseClassSession>, activities: array<int, list<CourseActivity>>, row: array{entry: CourseRosterEntry, marks: array<int, AttendanceMark|null>, presents: int, absences: int, counted: int, percent: float|null}}
+     * @return array{classes: Collection<int, CourseClassSession>, activities: array<int, list<CourseActivity>>, row: array{entry: CourseRosterEntry, marks: array<int, AttendanceMark|null>, presents: int, absences: int, unmarked: int, counted: int, percent: float|null}}
      */
     public function forEntry(Course $course, CourseRosterEntry $entry, bool $withDrafts = false): array
     {
@@ -255,8 +254,26 @@ class CourseAttendance
     }
 
     /**
-     * The labs, quizzes, assignments and other activities of each class: the class chosen on the activity, or
-     * without one the class on its due day. Classes without any are left out.
+     * The class an activity is held in: the one the instructor chose, or without one the class on its due day (not
+     * for assignments and projects).
+     */
+    public function classOf(CourseActivity $activity): ?CourseClassSession
+    {
+        if ($activity->course_class_session_id !== null || $activity->due_at === null || $activity->isTakeHome()) {
+            return $activity->classSession;
+        }
+
+        return CourseClassSession::query()
+            ->where('course_id', $activity->course_id)
+            ->where('status', ClassSessionStatus::Scheduled)
+            ->whereDate('held_on', $activity->due_at->toDateString())
+            ->orderBy('starts_at')
+            ->first();
+    }
+
+    /**
+     * The quizzes, labs and other activities of each class: the class chosen on the activity, or without one the
+     * class on its due day. Assignments and projects are only on a class the instructor chose. Classes without any are left out.
      *
      * @param  Collection<int, CourseClassSession>  $classes
      * @return array<int, list<CourseActivity>> class id => activities
@@ -267,7 +284,8 @@ class CourseAttendance
         $byClass = [];
 
         foreach ($course->activities()->when(! $withDrafts, fn ($query) => $query->where('is_published', true))->get() as $activity) {
-            $classId = $activity->course_class_session_id ?? $classIdsByDay->get((string) $activity->due_at?->toDateString());
+            $classId = $activity->course_class_session_id
+                ?? ($activity->isTakeHome() ? null : $classIdsByDay->get((string) $activity->due_at?->toDateString()));
 
             if ($classId !== null && $classes->contains('id', $classId)) {
                 $byClass[$classId][] = $activity;
@@ -280,29 +298,32 @@ class CourseAttendance
     /**
      * @param  Collection<int, CourseClassSession>  $classes
      * @param  array<int, AttendanceMark>  $marks  class id => mark
-     * @return array{entry: CourseRosterEntry, marks: array<int, AttendanceMark|null>, presents: int, absences: int, counted: int, percent: float|null}
+     * @return array{entry: CourseRosterEntry, marks: array<int, AttendanceMark|null>, presents: int, absences: int, unmarked: int, counted: int, percent: float|null}
      */
     private function row(CourseRosterEntry $entry, Collection $classes, array $marks): array
     {
         $cells = [];
         $presents = 0;
-        $counted = 0;
+        $marked = 0;
 
         foreach ($classes as $class) {
             $mark = $entry->isDropped() ? null : ($marks[$class->id] ?? null);
             $cells[$class->id] = $mark;
 
             if ($mark !== null) {
-                $counted++;
+                $marked++;
                 $presents += $mark->countsAsPresent() ? 1 : 0;
             }
         }
+
+        $counted = $entry->isDropped() ? 0 : $classes->count();
 
         return [
             'entry' => $entry,
             'marks' => $cells,
             'presents' => $presents,
-            'absences' => $counted - $presents,
+            'absences' => $marked - $presents,
+            'unmarked' => $counted - $marked,
             'counted' => $counted,
             'percent' => $counted > 0 ? round($presents / $counted * 100, 2) : null,
         ];

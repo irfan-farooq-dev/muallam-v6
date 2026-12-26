@@ -2,6 +2,7 @@
 
 namespace App\Models\Course;
 
+use App\Enums\Course\MarksEmailStatus;
 use App\Models\User;
 use App\Services\Course\ActivityMarks;
 use Database\Factories\Course\CourseRosterEntryFactory;
@@ -43,7 +44,7 @@ class CourseRosterEntry extends Model
      */
     protected function casts(): array
     {
-        return ['dropped_on' => 'immutable_date'];
+        return ['dropped_on' => 'immutable_date', 'marks_email_status' => MarksEmailStatus::class, 'marks_emailed_at' => 'immutable_datetime'];
     }
 
     /**

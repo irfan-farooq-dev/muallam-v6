@@ -90,18 +90,14 @@ class InstructorStudentsController extends Controller
     /**
      * The receipt a student uploaded with their request.
      */
-    public function proof(Course $course, CourseEnrollment $enrollment): StreamedResponse
+    public function proof(Course $course, CourseEnrollment $enrollment, CourseFiles $files): StreamedResponse
     {
         Gate::authorize('manage', $course);
         abort_unless($enrollment->payment_proof_path && Storage::disk(CourseFiles::DISK)->exists($enrollment->payment_proof_path), 404);
 
         $extension = pathinfo($enrollment->payment_proof_path, PATHINFO_EXTENSION);
 
-        return Storage::disk(CourseFiles::DISK)->download(
-            $enrollment->payment_proof_path,
-            str($enrollment->user->name)->slug()->append("-receipt.{$extension}")->toString(),
-            ['Cache-Control' => 'private, no-store', 'X-Content-Type-Options' => 'nosniff'],
-        );
+        return $files->download($enrollment->payment_proof_path, str($enrollment->user->name)->slug()->append("-receipt.{$extension}")->toString());
     }
 
     /**

@@ -691,6 +691,8 @@ A university class's list of students (Roster tab): imported from the university
 | email | varchar(255), null | lower case |
 | dropped_on | date, null | set = dropped from that day (attendance NA from then); dropping can also set the enrolment to `dropped` |
 | drop_reason | varchar(255), null | |
+| marks_email_status | varchar(10), null | `MarksEmailStatus`: queued, sent, failed |
+| marks_emailed_at | timestamp, null | when their marks sheet was last emailed |
 | created_at, updated_at | timestamps | |
 
 Indexes: unique `(course_id, roll_number)`; `(course_id, email)`; `(course_id, user_id)`.

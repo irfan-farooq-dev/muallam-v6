@@ -104,7 +104,7 @@
                                 @endforeach
                             </select>
                             <div class="field-error">{{ $errors->first('course_class_session_id') }}</div>
-                            <div class="option-help">Highlights that date on the attendance sheet and on your students' attendance page. Without a class, the class on its due day is highlighted.</div>
+                            <div class="option-help">Highlights that date on the attendance sheet and on your students' attendance page. Without a class, the class on its due day is highlighted, except for assignments and projects.</div>
                         </div>
                     @endif
 

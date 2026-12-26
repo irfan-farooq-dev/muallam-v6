@@ -12,7 +12,6 @@ use App\Services\Course\CourseFiles;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -82,10 +81,7 @@ class InstructorSamplePapersController extends Controller
     {
         Gate::authorize('manage', $course);
 
-        return Storage::disk(CourseFiles::DISK)->response($samplePaper->file_path, $samplePaper->original_name, [
-            'Cache-Control' => 'private, no-store',
-            'X-Content-Type-Options' => 'nosniff',
-        ]);
+        return $this->files->download($samplePaper->file_path, $samplePaper->original_name, inline: true);
     }
 
     public function destroy(Course $course, CourseActivity $activity, ActivitySamplePaper $samplePaper): RedirectResponse

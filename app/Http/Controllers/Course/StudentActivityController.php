@@ -8,12 +8,12 @@ use App\Http\Requests\Course\SubmitActivityRequest;
 use App\Models\Course\ActivitySubmission;
 use App\Models\Course\Course;
 use App\Models\Course\CourseActivity;
+use App\Services\Course\ActivityDetails;
 use App\Services\Course\CourseFiles;
 use App\Services\Notifier;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
@@ -24,7 +24,7 @@ class StudentActivityController extends Controller
 {
     public function __construct(private CourseFiles $files, private Notifier $notifier) {}
 
-    public function show(Request $request, Course $course, CourseActivity $activity): View
+    public function show(Request $request, Course $course, CourseActivity $activity, ActivityDetails $details): View
     {
         Gate::authorize('viewActivity', [$course, $activity]);
 
@@ -32,6 +32,7 @@ class StudentActivityController extends Controller
             'course' => $course->load('instructor'),
             'activity' => $activity->load(['post', 'section:id,title']),
             'submission' => $activity->submissions()->whereBelongsTo($request->user())->first()?->forStudent($activity),
+            'details' => $details->for($course, $activity, $request->user()),
             'canSubmit' => $request->user()->can('submitActivity', [$course, $activity]),
             'canManage' => $request->user()->can('manage', $course),
         ]);
@@ -82,7 +83,7 @@ class StudentActivityController extends Controller
     {
         abort_unless(auth()->user()?->can('viewActivity', [$course, $activity]), 404);
 
-        return $this->download($activity->attachment_path, $activity->attachment_name);
+        return $this->files->download($activity->attachment_path, $activity->attachment_name);
     }
 
     /**
@@ -93,13 +94,6 @@ class StudentActivityController extends Controller
         $user = auth()->user();
         abort_unless($user !== null && ($submission->user_id === $user->getKey() || $user->can('manage', $course)), 404);
 
-        return $this->download($submission->file_path, $submission->original_name);
-    }
-
-    private function download(?string $path, ?string $name): StreamedResponse
-    {
-        abort_unless($path && Storage::disk(CourseFiles::DISK)->exists($path), 404);
-
-        return Storage::disk(CourseFiles::DISK)->download($path, $name ?? 'file', ['Cache-Control' => 'private, no-store', 'X-Content-Type-Options' => 'nosniff']);
+        return $this->files->download($submission->file_path, $submission->original_name);
     }
 }

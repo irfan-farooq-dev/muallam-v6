@@ -2,6 +2,8 @@
 
 namespace Tests\Feature\Courses;
 
+use App\Enums\Course\MarksEmailStatus;
+use App\Jobs\EmailMarksSheet;
 use App\Models\Course\ActivitySubmission;
 use App\Models\Course\Course;
 use App\Models\Course\CourseActivity;
@@ -97,5 +99,84 @@ class StudentMarksSheetTest extends TestCase
 
         $other = CourseRosterEntry::factory()->create();
         $this->actingAs($this->course->instructor)->get(route('instructor.courses.results.student', [$this->course, $other]))->assertNotFound();
+    }
+
+    public function test_all_students_with_marks_and_an_email_are_emailed_in_the_background(): void
+    {
+        Notification::fake();
+        $quiz = $this->course->activities()->firstOrFail();
+        $second = $this->markedStudent($quiz, ['email' => 'second@pucit.edu.pk']);
+        $withoutEmail = $this->markedStudent($quiz, ['name' => 'No Email', 'email' => null]);
+        $dropped = $this->markedStudent($quiz, ['email' => 'dropped@pucit.edu.pk', 'dropped_on' => now()->subDay()]);
+        $withoutMarks = CourseRosterEntry::factory()->for($this->course)->create(['name' => 'No Marks', 'email' => 'nomarks@pucit.edu.pk']);
+
+        $this->actingAs($this->course->instructor)->get(route('instructor.courses.results', $this->course))->assertOk()
+            ->assertSeeInOrder(['Email to all students', 'No email address, left out: 1', 'No Email', 'No marks yet, left out: 1', 'No Marks']);
+        $this->actingAs($this->course->instructor)->post(route('instructor.courses.results.email-marks', $this->course))->assertSessionHas('success');
+
+        Notification::assertNothingSent();
+        $this->assertDatabaseCount('jobs', 2);
+        $this->actingAs($this->course->instructor)->get(route('instructor.courses.results', $this->course))->assertSee('Sending: 2 still to go')->assertDontSee('Email to all students');
+
+        $this->workQueue();
+
+        Notification::assertSentOnDemandTimes(StudentMarksSheetNotification::class, 2);
+        foreach ([$this->entry, $second] as $entry) {
+            $this->assertSame(MarksEmailStatus::Sent, $entry->refresh()->marks_email_status);
+            $this->assertNotNull($entry->marks_emailed_at);
+        }
+        foreach ([$withoutEmail, $dropped, $withoutMarks] as $entry) {
+            $this->assertNull($entry->refresh()->marks_email_status);
+        }
+    }
+
+    public function test_sending_to_all_can_be_stopped(): void
+    {
+        Notification::fake();
+        $this->actingAs($this->course->instructor)->post(route('instructor.courses.results.email-marks', $this->course));
+        $this->actingAs($this->course->instructor)->delete(route('instructor.courses.results.email-marks.stop', $this->course))
+            ->assertSessionHas('success', 'Stopped. 1 student was not emailed.');
+
+        $this->workQueue();
+
+        Notification::assertNothingSent();
+        $this->assertNull($this->entry->refresh()->marks_email_status);
+    }
+
+    public function test_only_the_failed_ones_can_be_tried_again(): void
+    {
+        $second = $this->markedStudent($this->course->activities()->firstOrFail(), ['email' => 'second@pucit.edu.pk', 'marks_email_status' => MarksEmailStatus::Sent]);
+        $this->entry->forceFill(['marks_email_status' => MarksEmailStatus::Queued])->save();
+        (new EmailMarksSheet($this->course, $this->entry))->failed(null);
+        $this->assertSame(MarksEmailStatus::Failed, $this->entry->refresh()->marks_email_status);
+
+        $this->actingAs($this->course->instructor)->get(route('instructor.courses.results', $this->course))->assertSee('Could not be sent: Athar Ali');
+        $this->actingAs($this->course->instructor)->post(route('instructor.courses.results.email-marks', $this->course), ['only' => 'failed']);
+
+        $this->assertSame(MarksEmailStatus::Queued, $this->entry->refresh()->marks_email_status);
+        $this->assertSame(MarksEmailStatus::Sent, $second->refresh()->marks_email_status);
+    }
+
+    public function test_others_can_not_email_the_class(): void
+    {
+        $this->actingAs(User::factory()->create())->post(route('instructor.courses.results.email-marks', $this->course))->assertForbidden();
+        $this->actingAs(User::factory()->create())->delete(route('instructor.courses.results.email-marks.stop', $this->course))->assertForbidden();
+        $this->assertDatabaseCount('jobs', 0);
+    }
+
+    /**
+     * @param  array<string, mixed>  $attributes
+     */
+    private function markedStudent(CourseActivity $quiz, array $attributes): CourseRosterEntry
+    {
+        $entry = CourseRosterEntry::factory()->for($this->course)->create($attributes);
+        ActivitySubmission::factory()->graded()->for($quiz, 'activity')->create(['user_id' => null, 'course_roster_entry_id' => $entry->id, 'obtained_marks' => 5, 'submitted_at' => null]);
+
+        return $entry;
+    }
+
+    private function workQueue(): void
+    {
+        $this->artisan('queue:work', ['connection' => 'database', '--queue' => EmailMarksSheet::QUEUE, '--stop-when-empty' => true])->assertSuccessful();
     }
 }

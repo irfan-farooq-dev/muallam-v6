@@ -60,6 +60,9 @@
                             </div>
                             <div class="small text-secondary mt-3">
                                 Present in {{ $row['presents'] }} of {{ $row['counted'] }} classes. Leave counts as absent.
+                                @if ($row['unmarked'] > 0)
+                                    <span data-unmarked>{{ trans_choice('{1} 1 class has|[2,*] :count classes have', $row['unmarked']) }} no mark for you yet; ask your teacher to add {{ $row['unmarked'] === 1 ? 'it' : 'them' }}.</span>
+                                @endif
                                 @if ($row['percent'] !== null && $row['percent'] < 75)
                                     <span class="text-danger fw-semibold">Your attendance is below 75%.</span>
                                 @endif
@@ -76,14 +79,16 @@
                             <div class="attendance-tiles mb-4">
                                 @foreach ($monthClasses as $class)
                                     @php($mark = $row['marks'][$class->id])
-                                    <div @class(['attendance-tile small', 'tile-'.$mark?->tone() => $mark, 'has-activity' => isset($activities[$class->id])])>
+                                    @php($held = collect($activities[$class->id] ?? [])->map(fn ($activity) => $activity->activity_type.': '.$activity->title)->implode(', '))
+                                    <div @class(['attendance-tile small', 'tile-'.$mark?->tone() => $mark, 'has-activity' => $held !== ''])
+                                         @if ($held !== '') tabindex="0" data-bs-toggle="tooltip" data-bs-title="{{ $class->held_on->format('D j M') }} · {{ $held }}" @endif>
                                         <span class="text-secondary">{{ $class->held_on->format('D') }}</span>
                                         <span class="fw-semibold fs-6">{{ $class->held_on->format('j') }}</span>
                                         <span>{{ $mark?->label() ?? '–' }}</span>
                                         @isset($activities[$class->id])
                                             <span>
                                                 @foreach ($activities[$class->id] as $activity)
-                                                    <i class="bi {{ $activity->typeIcon() }}" title="{{ $activity->activity_type }}: {{ $activity->title }}"></i>
+                                                    <i class="bi {{ $activity->typeIcon() }}" aria-hidden="true"></i>
                                                 @endforeach
                                             </span>
                                         @endisset
@@ -106,7 +111,11 @@
                                 <span style="min-width: 8rem">{{ $class->held_on->format('D j M Y') }}</span>
                                 <span class="me-auto">
                                     @foreach ($activities[$class->id] ?? [] as $activity)
-                                        <a href="{{ route('classroom.activities.show', [$course, $activity]) }}" class="me-3"><i class="bi {{ $activity->typeIcon() }} me-1"></i>{{ $activity->activity_type }}: {{ $activity->title }}</a>
+                                        @if ($activity->marks_hidden)
+                                            <span class="me-3 text-secondary" tabindex="0" data-marks-hidden data-bs-toggle="tooltip" data-bs-title="Your teacher hasn't shown the marks yet. The link opens once they do."><i class="bi {{ $activity->typeIcon() }} me-1"></i>{{ $activity->activity_type }}: {{ $activity->title }}<i class="bi bi-lock ms-1" aria-hidden="true"></i></span>
+                                        @else
+                                            <a href="{{ route('classroom.activities.show', [$course, $activity]) }}" class="me-3"><i class="bi {{ $activity->typeIcon() }} me-1"></i>{{ $activity->activity_type }}: {{ $activity->title }}</a>
+                                        @endif
                                     @endforeach
                                 </span>
                                 @if ($mark)
@@ -117,6 +126,9 @@
                             </li>
                         @endforeach
                     </ul>
+                    @if (collect($activities)->flatten()->contains('marks_hidden', true))
+                        <div class="card-footer small text-secondary" data-marks-hidden-note><i class="bi bi-lock me-1"></i>Marks not shown yet. These open once your teacher shows the marks.</div>
+                    @endif
                 </div>
                 </div>
                 </div>

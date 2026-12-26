@@ -8,6 +8,7 @@ use App\Models\Course\CourseRosterEntry;
 use App\Services\Course\CourseResults;
 use App\Services\Course\StudentMarksSheet;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\View\View;
@@ -66,5 +67,31 @@ class InstructorMarksSheetController extends Controller
         }
 
         return $page->with('success', "Marks sheet sent to {$email}.");
+    }
+
+    /**
+     * Every student's sheet, sent in the background a few at a time; `only=failed` tries just those again.
+     */
+    public function emailAll(Request $request, Course $course): RedirectResponse
+    {
+        Gate::authorize('update', $course);
+        abort_if($course->isSelfPaced(), 404);
+        abort_unless($course->assessments()->exists(), 409, 'Set the marks scheme first.');
+
+        $count = $this->sheets->emailAll($course, $request->input('only') === 'failed');
+
+        return redirect()->route('instructor.courses.results', $course)->with(...$count === 0
+            ? ['error', 'Nobody to email: students need marks and an email address.']
+            : ['success', 'Marks sheets are on their way to '.trans_choice('{1} 1 student|[2,*] :count students', $count).'. A few go out each minute.']);
+    }
+
+    public function stopEmails(Course $course): RedirectResponse
+    {
+        Gate::authorize('update', $course);
+        $count = $this->sheets->stopEmails($course);
+
+        return redirect()->route('instructor.courses.results', $course)->with('success', $count === 0
+            ? 'All marks sheets had already been sent.'
+            : 'Stopped. '.trans_choice('{1} 1 student was|[2,*] :count students were', $count).' not emailed.');
     }
 }
