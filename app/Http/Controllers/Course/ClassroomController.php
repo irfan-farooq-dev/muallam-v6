@@ -2,13 +2,11 @@
 
 namespace App\Http\Controllers\Course;
 
-use App\Enums\Course\CourseStatus;
 use App\Enums\Course\EnrollmentStatus;
 use App\Http\Controllers\Controller;
 use App\Models\Course\ActivitySubmission;
 use App\Models\Course\Course;
 use App\Models\Course\CourseActivity;
-use App\Models\Course\CourseEnrollment;
 use App\Models\Course\CourseLecture;
 use App\Services\Course\ClassroomPages;
 use App\Services\Course\ClassScheduler;
@@ -39,16 +37,8 @@ class ClassroomController extends Controller
             ->latest('updated_at')
             ->get();
 
-        // Finished: the student completed the course, or an instructor-led course is over. A closed self-paced course
-        // ("completed" status) stays current for its students until they finish it.
-        $finished = $enrollments->filter(fn (CourseEnrollment $enrollment): bool => $enrollment->status === EnrollmentStatus::Approved
-            && ($enrollment->isCompleted() || (! $enrollment->course->isSelfPaced() && $enrollment->course->status === CourseStatus::Completed)))->values();
-
-        $current = $enrollments->filter(fn (CourseEnrollment $enrollment): bool => $enrollment->status === EnrollmentStatus::Approved
-            && ! $finished->contains($enrollment)
-            && ($enrollment->course->isSelfPaced()
-                ? in_array($enrollment->course->status, [CourseStatus::Enrolling, CourseStatus::InProgress, CourseStatus::Completed], true)
-                : in_array($enrollment->course->status, [CourseStatus::Enrolling, CourseStatus::InProgress], true)))->values();
+        $finished = $enrollments->filter->isFinished()->values();
+        $current = $enrollments->filter->isCurrent()->values();
 
         return view('courses.learning', [
             'suggestedCourses' => $suggestions->for($request->user()),

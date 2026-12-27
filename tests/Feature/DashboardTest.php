@@ -2,7 +2,11 @@
 
 namespace Tests\Feature;
 
+use App\Enums\Course\CourseStatus;
+use App\Enums\Course\EnrollmentStatus;
 use App\Models\Category;
+use App\Models\Course\Course;
+use App\Models\Course\CourseEnrollment;
 use App\Models\Post;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -112,5 +116,29 @@ class DashboardTest extends TestCase
     {
         $this->actingAs(User::factory()->create())->get(route('home'))
             ->assertSee(route('dashboard'));
+    }
+
+    public function test_members_open_the_courses_they_are_enrolled_in(): void
+    {
+        $user = User::factory()->create();
+        $enrol = fn (Course $course, EnrollmentStatus $status = EnrollmentStatus::Approved) => CourseEnrollment::factory()->for($course)->for($user)->create(['status' => $status, 'approved_at' => now()]);
+
+        $enrol($waiting = Course::factory()->enrolling()->create(['title' => 'Waiting course']), EnrollmentStatus::Pending);
+        $enrol($left = Course::factory()->enrolling()->create(['title' => 'Left course']), EnrollmentStatus::Dropped);
+        $this->actingAs($user)->get(route('dashboard'))->assertDontSee('data-enrolled-courses', false)->assertDontSee($waiting->title)->assertDontSee($left->title);
+
+        $cloud = Course::factory()->enrolling()->create(['title' => 'Cloud Computing', 'class_section' => 'Morning']);
+        $enrol($cloud);
+        $this->actingAs($user)->get(route('dashboard'))->assertSee('Your course</h3>', false)->assertSee('Morning')
+            ->assertSee('href="'.route('classroom.show', $cloud).'"', false)->assertSee(route('classroom.questions.index', $cloud))
+            ->assertDontSee(route('classroom.marks', $cloud));
+
+        $finished = Course::factory()->create(['title' => 'Old course', 'status' => CourseStatus::Completed]);
+        $enrol($finished);
+        $enrol(Course::factory()->enrolling()->create(['title' => 'Web Engineering']));
+        $enrol(Course::factory()->create(['title' => 'Archived course', 'status' => CourseStatus::Archived]));
+        $this->actingAs($user)->get(route('dashboard'))->assertSee('Your courses</h3>', false)
+            ->assertSeeInOrder(['Web Engineering', 'Cloud Computing', 'Old course', 'Finished'])->assertDontSee('Archived course');
+        $this->actingAs($user)->get(route('classroom.show', $finished))->assertOk();
     }
 }

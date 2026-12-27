@@ -2,26 +2,31 @@
 
 namespace App\Http\Controllers;
 
+use App\Enums\Course\EnrollmentStatus;
 use App\Enums\PostStatus;
+use App\Models\Course\CourseEnrollment;
 use App\Models\Post;
 use App\Models\User;
+use App\Services\Course\ClassroomPages;
 use App\Services\Course\SuggestedCourses;
 use App\Services\Course\TeachingChecklist;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\View\View;
 
 class DashboardController extends Controller
 {
     private const RECENT_POSTS = 5;
 
-    public function __invoke(Request $request, TeachingChecklist $checklist, SuggestedCourses $suggestions): View
+    public function __invoke(Request $request, TeachingChecklist $checklist, SuggestedCourses $suggestions, ClassroomPages $pages): View
     {
         /** @var User $user */
         $user = $request->user();
 
         return view('member.dashboard', [
             'suggestedCourses' => $suggestions->for($user),
+            'courses' => $this->courses($user, $pages),
             'teaching' => $checklist->for($user),
             'stats' => $this->postStats($user),
             'adminEditedPosts' => $user->posts()
@@ -35,6 +40,27 @@ class DashboardController extends Controller
                 ->take(self::RECENT_POSTS)
                 ->get(),
         ]);
+    }
+
+    /**
+     * The courses they are enrolled in, current ones first, with the classroom pages they can open.
+     *
+     * @return Collection<int, array{enrollment: CourseEnrollment, pages: list<array{key: string, label: string, icon: string, url: string}>}>
+     */
+    private function courses(User $user, ClassroomPages $pages): Collection
+    {
+        $enrollments = $user->courseEnrollments()
+            ->where('status', EnrollmentStatus::Approved)
+            ->with('course.instructor:id,name')
+            ->latest('approved_at')
+            ->latest('id')
+            ->get();
+
+        return $enrollments->filter->isCurrent()
+            ->concat($enrollments->filter(fn (CourseEnrollment $enrollment): bool => $enrollment->isFinished() && $enrollment->course->isListed()))
+            ->toBase()
+            ->map(fn (CourseEnrollment $enrollment): array => ['enrollment' => $enrollment, 'pages' => $pages->for($enrollment->course, $user)])
+            ->values();
     }
 
     /**

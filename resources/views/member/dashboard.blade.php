@@ -9,9 +9,41 @@
 @endsection
 
 @section('member_content')
-    <p class="text-secondary mb-4">Hi {{ auth()->user()->name }}, here's how your writing is doing.</p>
+    <p class="text-secondary mb-4">Hi {{ auth()->user()->name }}, {{ $courses->isEmpty() ? "here's how your writing is doing." : 'welcome back.' }}</p>
 
     @include('courses.partials.suggested-courses')
+
+    @if ($courses->isNotEmpty())
+        <div class="card mb-4" data-enrolled-courses>
+            <div class="card-header d-flex align-items-center justify-content-between gap-2">
+                <h3 class="card-title mb-0"><i class="bi bi-mortarboard me-1"></i>{{ $courses->count() === 1 ? 'Your course' : 'Your courses' }}</h3>
+                <a href="{{ route('learning.index') }}" class="small">My learning</a>
+            </div>
+            <div class="list-group list-group-flush">
+                @foreach ($courses as ['enrollment' => $enrollment, 'pages' => $pages])
+                    @php
+                        $course = $enrollment->course;
+                    @endphp
+                    <div class="list-group-item px-4 py-3 d-flex flex-wrap align-items-center gap-3" data-enrolled-course="{{ $course->slug }}">
+                        <div style="flex: 1 1 16rem; min-width: 0">
+                            <a href="{{ route('classroom.show', $course) }}" class="fw-semibold">{{ $course->title }}</a>
+                            @if ($enrollment->isFinished())
+                                <span class="badge bg-label-success ms-1">Finished</span>
+                            @endif
+                            <div class="small text-secondary">{{ $course->instructor->name }}@if ($course->classDetailsLabel()) &middot; {{ $course->classDetailsLabel() }}@endif</div>
+                            <div class="d-flex flex-wrap column-gap-3 row-gap-1 mt-2 small">
+                                @foreach ($pages as $page)
+                                    @continue($page['key'] === 'lessons')
+                                    <a href="{{ $page['url'] }}"><i class="bi {{ $page['icon'] }} me-1"></i>{{ $page['label'] }}</a>
+                                @endforeach
+                            </div>
+                        </div>
+                        <a href="{{ route('classroom.show', $course) }}" class="btn btn-sm btn-accent"><i class="bi bi-door-open me-1"></i>Go to classroom</a>
+                    </div>
+                @endforeach
+            </div>
+        </div>
+    @endif
 
     @if ($teaching)
         @php

@@ -2,6 +2,7 @@
 
 namespace App\Models\Course;
 
+use App\Enums\Course\CourseStatus;
 use App\Enums\Course\EnrollmentStatus;
 use App\Models\User;
 use App\Services\Course\CourseRoster;
@@ -128,5 +129,23 @@ class CourseEnrollment extends Model
     public function approvedBy(): BelongsTo
     {
         return $this->belongsTo(User::class, 'approved_by');
+    }
+
+    /**
+     * The student completed the course, or an instructor-led course is over. A closed self-paced course ("completed"
+     * status) stays current for its students until they finish it.
+     */
+    public function isFinished(): bool
+    {
+        return $this->status === EnrollmentStatus::Approved
+            && ($this->isCompleted() || (! $this->course->isSelfPaced() && $this->course->status === CourseStatus::Completed));
+    }
+
+    /**
+     * Enrolled in a course that is open or running (not cancelled or archived).
+     */
+    public function isCurrent(): bool
+    {
+        return $this->status === EnrollmentStatus::Approved && ! $this->isFinished() && $this->course->isListed();
     }
 }
