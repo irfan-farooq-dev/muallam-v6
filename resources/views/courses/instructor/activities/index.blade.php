@@ -29,6 +29,21 @@
         </div>
     @endif
 
+    @if ($hasRoster && $activities->isNotEmpty())
+        <div class="card mb-3" data-marks-export>
+            <div class="card-body py-3 d-flex flex-wrap align-items-center gap-2">
+                <div style="flex: 1 1 16rem">
+                    <div class="fw-semibold"><i class="bi bi-download me-1"></i>Download the marks sheet</div>
+                    <div class="small text-secondary">Every activity and exam, one column each. An empty cell means no mark yet. You can edit the file and upload it again below.</div>
+                </div>
+                @if (\App\Support\XlsxFile::isSupported())
+                    <a href="{{ route('instructor.courses.activities.export-marks', [$course, 'xlsx']) }}" class="btn btn-sm btn-outline-accent"><i class="bi bi-file-earmark-excel me-1"></i>Excel (.xlsx)</a>
+                @endif
+                <a href="{{ route('instructor.courses.activities.export-marks', [$course, 'csv']) }}" class="btn btn-sm btn-outline-accent"><i class="bi bi-filetype-csv me-1"></i>CSV</a>
+            </div>
+        </div>
+    @endif
+
     @if ($hasRoster && $canEdit)
         <details class="card mb-4" data-marks-import @if ($errors->getBag('marksImport')->any()) open @endif>
             <summary class="card-header"><span class="h6"><i class="bi bi-upload me-1"></i>Import marks from a spreadsheet</span></summary>
@@ -36,7 +51,7 @@
                 <form method="POST" action="{{ route('instructor.courses.activities.import-marks.read', $course) }}" enctype="multipart/form-data">
                     @csrf
                     <p class="small text-secondary mb-2">
-                        Your marks sheet saved as CSV, with a <strong>Roll No.</strong> column and one column per quiz, lab, assignment or exam.
+                        Your marks sheet as an Excel (.xlsx) or CSV file, with a <strong>Roll No.</strong> column and one column per quiz, lab, assignment or exam.
                         Put the total marks and the date in the heading:
                     </p>
                     <ul class="small text-secondary">
@@ -48,7 +63,7 @@
                         Students who aren't on the roster can be added in the next step. You check everything before it is saved,
                         and you can upload the corrected sheet again at any time.
                     </p>
-                    <input type="file" name="file" accept=".csv,text/csv,text/plain" required aria-label="Marks CSV file"
+                    <input type="file" name="file" accept=".xlsx,.csv,text/csv,text/plain" required aria-label="Marks sheet, Excel or CSV"
                            @class(['form-control', 'is-invalid' => $errors->getBag('marksImport')->has('file')])>
                     <div class="field-error">{{ $errors->getBag('marksImport')->first('file') }}</div>
                     <div class="form-check mt-3">

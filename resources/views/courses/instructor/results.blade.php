@@ -27,6 +27,19 @@
         In a part each activity counts equally unless you count it by marks.
     </p>
 
+    @if ($uncounted->isNotEmpty())
+        <div class="alert alert-warning" data-uncounted>
+            <div class="fw-semibold"><i class="bi bi-exclamation-triangle me-1"></i>These have marks but don't count in the result</div>
+            <ul class="small mb-1 ps-3">
+                @foreach ($uncounted as $activity)
+                    <li><a href="{{ route('instructor.courses.activities.edit', [$course, $activity]) }}">{{ $activity->title }}</a>:
+                        {{ $activity->is_published ? 'no part counts the type “'.$activity->activity_type.'”' : 'it is a draft, so students can\'t see it' }}</li>
+                @endforeach
+            </ul>
+            <div class="small">Open one to publish it or to choose the part it counts in. Students see these marks only in the classroom's Activities list, not on their Marks page.</div>
+        </div>
+    @endif
+
     <div class="card mb-4" data-scheme>
         <div class="card-header d-flex flex-wrap align-items-center gap-2">
             <h3 class="card-title mb-0 me-auto">Marks scheme</h3>

@@ -8,7 +8,6 @@ use App\Models\Course\CourseActivity;
 use App\Models\Course\CourseClassSession;
 use App\Models\Course\CourseRosterEntry;
 use App\Models\User;
-use Illuminate\Support\Str;
 
 /**
  * What a member sees about an activity besides its marks: the class it was held in with its lesson, and, for a
@@ -43,7 +42,7 @@ class ActivityDetails
     private function result(Course $course, CourseActivity $activity, ?CourseRosterEntry $entry): array
     {
         $result = $entry !== null && $course->results_visible && ! $activity->marks_hidden ? $this->results->forEntry($course, $entry, true) : null;
-        $part = $result === null ? null : $result['assessments']->first(fn ($part): bool => in_array(Str::lower(trim($activity->activity_type)), $part->activityTypes(), true));
+        $part = $result === null ? null : $result['assessments']->first(fn ($part): bool => in_array(CourseActivity::typeKey($activity->activity_type), $part->activityTypes(), true));
 
         if ($part === null) {
             return ['part' => null, 'best' => null, 'counted' => null];

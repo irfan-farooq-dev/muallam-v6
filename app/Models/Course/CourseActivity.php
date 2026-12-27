@@ -11,6 +11,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Str;
 
 /**
  * A task the instructor sets: any label (Assignment, Lab, Quiz, Viva...), marks, a due time and optional submission.
@@ -105,6 +106,14 @@ class CourseActivity extends Model
     public function wasAlreadyHeld(): bool
     {
         return $this->due_at !== null ? $this->isPastDue() : (bool) $this->classSession?->held_on->lt(today());
+    }
+
+    /**
+     * How types are compared: "Labs", "lab" and " Lab" are the same type.
+     */
+    public static function typeKey(string $type): string
+    {
+        return Str::singular(mb_strtolower(Str::squish($type)));
     }
 
     /**

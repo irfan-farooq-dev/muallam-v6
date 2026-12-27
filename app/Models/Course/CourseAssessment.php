@@ -76,16 +76,16 @@ class CourseAssessment extends Model
     }
 
     /**
-     * The activity types this category counts, in lower case. A type is matched as typed first, so one that has a
-     * comma in its own name still works.
+     * The activity types this category counts, as CourseActivity::typeKey(). A type is matched as typed first, so one
+     * that has a comma in its own name still works.
      *
      * @return list<string>
      */
     public function activityTypes(): array
     {
-        $typed = mb_strtolower(Str::squish((string) $this->activity_type));
+        $typed = Str::squish((string) $this->activity_type);
 
-        return collect([$typed, ...explode(',', $typed)])->map(fn (string $type): string => trim($type))->filter()->unique()->values()->all();
+        return collect([$typed, ...explode(',', $typed)])->map(CourseActivity::typeKey(...))->filter()->unique()->values()->all();
     }
 
     /**

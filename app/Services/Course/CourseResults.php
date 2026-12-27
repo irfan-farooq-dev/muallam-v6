@@ -41,7 +41,7 @@ class CourseResults
     {
         $types = $course->activities()->where('is_published', true)->pluck('activity_type')
             ->map(fn (string $type): string => trim($type))
-            ->unique(fn (string $type): string => mb_strtolower($type))
+            ->unique(CourseActivity::typeKey(...))
             ->values();
         $hasOnlineQuizzes = $course->quizzes()->where('is_published', true)->exists();
         $types = $types->isEmpty() && ! $hasOnlineQuizzes ? collect(['Assignment', 'Quiz']) : $types;
@@ -138,6 +138,21 @@ class CourseResults
     }
 
     /**
+     * Activities with marks that are left out of the result: no part counts their type, or they are still a draft.
+     *
+     * @param  Collection<int, CourseAssessment>  $assessments
+     * @return Collection<int, CourseActivity>
+     */
+    public function uncountedActivities(Course $course, Collection $assessments): Collection
+    {
+        $types = $assessments->where('kind', AssessmentKind::Activities)->flatMap(fn (CourseAssessment $part): array => $part->activityTypes())->all();
+
+        return $course->activities()->whereHas('submissions', fn ($query) => $query->whereNotNull('graded_at'))->get()
+            ->reject(fn (CourseActivity $activity): bool => $activity->is_published && in_array(CourseActivity::typeKey($activity->activity_type), $types, true))
+            ->values();
+    }
+
+    /**
      * Two ways to share the current sessional weight among the sessional categories: equally, or by how many
      * items each has (counting only the best N where set). Rounded to 2 places; the last part takes the rounding.
      *
@@ -172,7 +187,7 @@ class CourseResults
     public function itemCounts(Course $course, Collection $assessments): array
     {
         $activityTypes = $course->activities()->where('is_published', true)->pluck('activity_type')
-            ->map(fn (string $type): string => mb_strtolower(trim($type)))->countBy();
+            ->map(CourseActivity::typeKey(...))->countBy();
         $quizCount = $course->quizzes()->where('is_published', true)->count();
 
         return $assessments->filter->isSessional()->mapWithKeys(fn (CourseAssessment $part): array => [
@@ -460,8 +475,8 @@ class CourseResults
             ->where('is_published', true)
             ->when($forStudent, fn ($query) => $query->where('marks_hidden', false))
             ->get()
-            ->filter(fn (CourseActivity $activity): bool => in_array(mb_strtolower(trim($activity->activity_type)), $types, true))
-            ->groupBy(fn (CourseActivity $activity): string => mb_strtolower(trim($activity->activity_type)))
+            ->filter(fn (CourseActivity $activity): bool => in_array(CourseActivity::typeKey($activity->activity_type), $types, true))
+            ->groupBy(fn (CourseActivity $activity): string => CourseActivity::typeKey($activity->activity_type))
             ->toBase();
         // Marks belong to the roster row (also for students who never joined), or to the linked member.
         $entryByUser = $entries->whereNotNull('user_id')->pluck('id', 'user_id');

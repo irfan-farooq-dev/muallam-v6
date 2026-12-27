@@ -23,6 +23,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Str;
 use Illuminate\View\View;
 
 /**
@@ -126,7 +127,7 @@ class InstructorActivityController extends Controller
         $type = (string) $request->validated('activity_type');
         $parts = $course->assessments()->where('kind', AssessmentKind::Activities)->get();
 
-        if ($choice === null || $course->isSelfPaced() || $parts->contains(fn (CourseAssessment $part): bool => in_array(mb_strtolower($type), $part->activityTypes(), true))) {
+        if ($choice === null || $course->isSelfPaced() || $parts->contains(fn (CourseAssessment $part): bool => in_array(CourseActivity::typeKey($type), $part->activityTypes(), true))) {
             return '';
         }
 
@@ -258,7 +259,8 @@ class InstructorActivityController extends Controller
         return $assessments->where('kind', AssessmentKind::Activities)->map(fn (CourseAssessment $part): array => [
             'id' => (string) $part->id,
             'name' => $part->name,
-            'types' => $part->activityTypes(),
+            // Typed in the form as one or many: "lab", "labs".
+            'types' => collect($part->activityTypes())->flatMap(fn (string $type): array => [$type, Str::plural($type)])->unique()->values()->all(),
             'share' => CourseAssessment::number($percentages[$part->id]).'% of the sessional, '.CourseAssessment::number((float) $part->weight).' marks',
         ])->values()->all();
     }

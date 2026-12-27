@@ -13,6 +13,7 @@ use App\Models\Course\CourseRosterEntry;
 use App\Models\Course\QuizAttempt;
 use App\Models\Course\QuizQuestion;
 use App\Models\User;
+use App\Services\Course\CourseResults;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -145,6 +146,23 @@ class CourseResultsTest extends TestCase
     /**
      * @return array<string, string>
      */
+    public function test_a_part_counts_its_type_written_as_one_or_many(): void
+    {
+        $part = ['kind' => 'activities', 'name' => 'Labs', 'activity_type' => 'Labs'];
+        $this->actingAs($this->course->instructor)->post(route('instructor.courses.results.store', $this->course), $part)->assertSessionHasNoErrors();
+        $labs = $this->course->assessments()->sole();
+        $this->assertSame([$labs->id => 1], app(CourseResults::class)->itemCounts($this->course, $this->course->assessments()->get()));
+
+        // The same type can't be counted twice; assignments with marks are reported as not counted.
+        $this->post(route('instructor.courses.results.store', $this->course), [...$part, 'name' => 'Lab work', 'activity_type' => 'Lab'])
+            ->assertSessionHasErrorsIn('assessment', ['activity_type']);
+        $this->get(route('instructor.courses.results', $this->course))->assertOk()->assertSee('data-uncounted', false)->assertSee('no part counts the type “Assignment”')->assertDontSee('no part counts the type “Lab”');
+
+        app(CourseResults::class)->showToStudents($this->course);
+        $lab = $this->course->activities()->where('activity_type', 'Lab')->sole();
+        $this->actingAs($this->fatima)->get(route('classroom.marks', $this->course))->assertOk()->assertSee('data-my-mark="'.$lab->title.'"', false)->assertSee('15 / 20');
+    }
+
     private function sessionalWeights(): array
     {
         return $this->course->assessments()->where('kind', 'activities')->pluck('weight', 'name')->map(fn ($weight): string => number_format((float) $weight, 2))->all();

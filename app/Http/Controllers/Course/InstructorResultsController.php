@@ -41,6 +41,7 @@ class InstructorResultsController extends Controller
             'hiddenMarks' => $this->results->hiddenMarks($course),
             'studentsSeeMarks' => $this->results->studentsSeeMarks($course),
             'itemCounts' => $this->results->itemCounts($course, $sheet['assessments']),
+            'uncounted' => $sheet['assessments']->isEmpty() ? collect() : $this->results->uncountedActivities($course, $sheet['assessments']),
             'hasRoster' => $course->rosterEntries()->exists(),
             'percentages' => CourseResults::sessionalPercentages($sheet['assessments']),
             'suggested' => $this->results->suggestedWeights($course),

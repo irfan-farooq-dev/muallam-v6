@@ -7,15 +7,20 @@ use App\Models\Course\Course;
 use App\Models\Course\CourseActivity;
 use App\Models\Course\CourseAssessment;
 use App\Services\Course\ActivityMarks;
+use App\Services\Course\MarksExport;
 use App\Services\Course\MarksImport;
+use App\Support\CsvFile;
+use App\Support\XlsxFile;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Str;
 use Illuminate\View\View;
 
 /**
  * University classes: entering an activity's marks for the whole roster on one screen, and importing many
- * activities' and exams' marks from the instructor's sheet (CSV, by roll number), with a preview first. Works for students who never signed up too.
+ * activities' and exams' marks from the instructor's sheet (CSV or Excel, by roll number), with a preview first, and downloading them in the same layout. Works for students who never signed up too.
  */
 class InstructorActivityMarksController extends Controller
 {
@@ -58,7 +63,26 @@ class InstructorActivityMarksController extends Controller
     }
 
     /**
-     * Reads a marks sheet (CSV) and shows what it would save.
+     * Every activity's and exam's marks in the layout the import reads.
+     */
+    public function export(Course $course, string $format, MarksExport $export): Response
+    {
+        Gate::authorize('manage', $course);
+        abort_if($course->isSelfPaced(), 404);
+        abort_if($format === 'xlsx' && ! XlsxFile::isSupported(), 404);
+
+        $rows = $export->rows($course);
+        $name = Str::slug(implode(' ', array_filter([$course->code, $course->title, $course->class_section, 'marks sheet']))).'.'.$format;
+
+        return response($format === 'xlsx' ? XlsxFile::make($rows, 'Marks') : CsvFile::make($rows), 200, [
+            'Content-Type' => $format === 'xlsx' ? 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' : 'text/csv; charset=UTF-8',
+            'Content-Disposition' => 'attachment; filename="'.$name.'"',
+            'Cache-Control' => 'private, no-store',
+        ]);
+    }
+
+    /**
+     * Reads a marks sheet (CSV or .xlsx) and shows what it would save.
      */
     public function readImport(Request $request, Course $course): RedirectResponse
     {
@@ -66,10 +90,10 @@ class InstructorActivityMarksController extends Controller
         abort_if($course->isSelfPaced(), 404);
 
         $request->validateWithBag('marksImport', [
-            'file' => ['required', 'file', 'mimes:csv,txt', 'max:2048'],
+            'file' => ['required', 'file', 'extensions:csv,txt,xlsx', 'max:5120'],
             'create_missing' => ['boolean'],
             'empty_is_absent' => ['boolean'],
-        ], ['file.mimes' => 'Upload a CSV file (in Excel: File > Save As > CSV).']);
+        ], ['file.extensions' => 'Upload an Excel (.xlsx) or CSV file. In Excel: File > Save As.', 'file.max' => 'The file can be at most 5 MB.']);
 
         $sheet = $this->import->read($course, $request->file('file')->getRealPath(), $request->boolean('create_missing'), $request->boolean('empty_is_absent'));
 

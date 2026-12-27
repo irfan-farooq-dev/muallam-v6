@@ -13,13 +13,15 @@ use App\Models\Course\CourseExamMark;
 use App\Models\Course\CourseRosterEntry;
 use App\Models\User;
 use App\Support\CsvFile;
+use App\Support\XlsxFile;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use RuntimeException;
 
 /**
- * Importing marks from the instructor's own sheet (CSV): Roll No. and one column per quiz, lab, assignment or exam.
+ * Importing marks from the instructor's own sheet (CSV or Excel): Roll No. and one column per quiz, lab, assignment or exam.
  * Read first for a preview, then saved.
  *
  * Headings: "Quiz 1 (T.M: 10) - Date: 17-09-2026" (also "Quiz 1 (10)" or just "Quiz 1" for an activity that
@@ -37,6 +39,11 @@ class MarksImport
     public const ROWS_MAX = 1000;
 
     private const NEW_STUDENT = 'new:';
+
+    /**
+     * Words ("SSI Visit", "Ill, came 2 days later"), but not a mistyped number ("l5", "7 marks").
+     */
+    private const WORDS = '/^\p{L}[\p{L}\s.\/\'&-]*$|^\p{L}{2}/u';
 
     private const EXAMS = ['mid' => 'Midterm', 'final' => 'Final'];
 
@@ -60,9 +67,20 @@ class MarksImport
             'changes' => [], 'empty' => [], 'words' => [], 'noMarks' => [],
             'dropped' => [], 'unknown' => [], 'missing' => [], 'unclear' => [], 'skipped' => [], 'errors' => [],
         ];
-        $rows = CsvFile::read($path);
         $isRollHeading = fn (string $cell): bool => (bool) preg_match('/\broll\b|\breg(istration)?\b/i', $cell);
-        $headingRow = collect($rows)->take(20)->search(fn (array $row): bool => collect($row)->contains($isRollHeading));
+        $findHeadingRow = fn (array $rows): int|false => collect($rows)->take(20)->search(fn (array $row): bool => collect($row)->contains($isRollHeading));
+
+        try {
+            $tabs = XlsxFile::isXlsx($path) ? XlsxFile::sheets($path) : [CsvFile::read($path)];
+        } catch (RuntimeException $exception) {
+            $sheet['errors'][] = $exception->getMessage();
+
+            return $sheet;
+        }
+
+        // An Excel file's first tab with a roll number column.
+        $rows = collect($tabs)->first(fn (array $rows): bool => $findHeadingRow($rows) !== false) ?? $tabs[0] ?? [];
+        $headingRow = $findHeadingRow($rows);
 
         if ($headingRow === false) {
             $sheet['errors'][] = $rows === [] ? 'The file is empty.' : 'Could not find the heading row with "Roll No."';
@@ -209,6 +227,15 @@ class MarksImport
             $seen[self::key($title)] = true;
             $existing = $activities->get(self::key($title));
 
+            // An exam by the name it has in the marks scheme ("Sessional test CLO 1").
+            [$namedExam, $clo] = $existing === null ? $this->namedExam($title, $assessments) : [null, ''];
+
+            if ($namedExam !== null) {
+                $this->examColumn('', $clo, $total, $date, $heading, $index, collect([$namedExam]), $sheet, $examColumns);
+
+                continue;
+            }
+
             if ($existing === null && preg_match('/^(mid|final)[\s-]*(?:term)?\s*(?:exam(?:ination)?|paper)?\s*[-:]?\s*(CLO[\s-]*\d+|Q(?:uestion)?[\s.-]*\d+)?$/i', $title, $match)) {
                 $this->examColumn(mb_strtolower($match[1]), $match[2] ?? '', $total, $date, $heading, $index, $assessments, $sheet, $examColumns);
 
@@ -243,6 +270,23 @@ class MarksImport
 
     /**
      * @param  Collection<int, CourseAssessment>  $assessments
+     * @return array{0: CourseAssessment|null, 1: string} the exam and "CLO 1", or an empty string
+     */
+    private function namedExam(string $title, Collection $assessments): array
+    {
+        foreach ($assessments->filter->isExam() as $exam) {
+            if (preg_match('/^'.preg_quote(self::key($exam->name), '/').'\s*(CLO[\s-]*\d+)?$/iu', self::key($title), $match)) {
+                return [$exam, $match[1] ?? ''];
+            }
+        }
+
+        return [null, ''];
+    }
+
+    /**
+     * `$exam` is "mid" or "final", or empty when `$assessments` holds just the exam.
+     *
+     * @param  Collection<int, CourseAssessment>  $assessments
      * @param  array<string, mixed>  $sheet
      * @param  array<string, array<string, mixed>>  $examColumns
      */
@@ -262,6 +306,7 @@ class MarksImport
             return;
         }
 
+        $name = $assessment->name ?? self::EXAMS[$exam];
         $clo = $part === '' ? null : 'CLO '.preg_replace('/\D+/', '', $part);
 
         if ($total === null && ($clo !== null || $assessment === null)) {
@@ -270,7 +315,9 @@ class MarksImport
             return;
         }
 
-        $examColumns[$exam] ??= ['assessment' => $assessment, 'name' => $assessment->name ?? self::EXAMS[$exam], 'columns' => []];
+        // "Mid" and "Midterm" columns are the same exam.
+        $exam = $assessment === null ? $exam : 'id:'.$assessment->id;
+        $examColumns[$exam] ??= ['assessment' => $assessment, 'name' => $name, 'columns' => []];
         $examColumns[$exam]['date'] ??= $date;
         $examColumns[$exam]['columns'][$index] = ['name' => $clo, 'out_of' => $total ?? (float) $assessment->out_of];
     }
@@ -480,8 +527,7 @@ class MarksImport
             return ['marks' => round((float) $text, 2), 'absent' => false, 'note' => null];
         }
 
-        // Words ("SSI Visit", "Ill, came 2 days later"), but not a mistyped number ("l5", "7 marks").
-        if (preg_match('/^\p{L}[\p{L}\s.\/\'&-]*$|^\p{L}{2}/u', $text)) {
+        if (preg_match(self::WORDS, $text)) {
             $note = self::absenceNote($text);
 
             if ($note !== null) {
@@ -555,8 +601,17 @@ class MarksImport
 
         // The sheet's date is when it was held; work handed in online keeps the due time it was set with.
         if ($column['date'] !== null && ! $activity->requires_submission && $activity->submission_link === null) {
-            $activity->course_class_session_id = CourseClassSession::query()->whereBelongsTo($course)->find($column['class_id'])?->id;
-            $activity->due_at = CarbonImmutable::parse($column['date'])->isToday() ? now()->subMinute() : CarbonImmutable::parse($column['date'])->setTime(12, 0);
+            $date = CarbonImmutable::parse($column['date']);
+            // Assignments are done at home: their date is not a class.
+            $classId = $activity->isTakeHome() ? null : CourseClassSession::query()->whereBelongsTo($course)->find($column['class_id'])?->id;
+
+            // The date it already has (e.g. from a downloaded sheet) keeps its class and due time.
+            if (! $activity->wasRecentlyCreated && ($activity->classSession->held_on ?? $activity->due_at)?->isSameDay($date)) {
+                $activity->course_class_session_id ??= $classId;
+            } else {
+                $activity->course_class_session_id = $classId;
+                $activity->due_at = $date->isToday() ? now()->subMinute() : $date->setTime(12, 0);
+            }
         }
 
         $activity->save();
@@ -637,6 +692,14 @@ class MarksImport
         }
 
         return $note === '' ? null : mb_substr($note, 0, 255);
+    }
+
+    /**
+     * Whether an absence's comment, alone in a cell, is read back as the same comment.
+     */
+    public static function readsAsComment(string $note): bool
+    {
+        return preg_match(self::WORDS, $note) === 1 && self::absenceNote($note) === $note;
     }
 
     private static function isEmptyCell(string $text): bool

@@ -3,7 +3,7 @@
 namespace App\Support;
 
 /**
- * Reads a spreadsheet saved as CSV (Excel's "Save as CSV"): comma, semicolon (some regions) or tab separated,
+ * Reads and writes spreadsheets saved as CSV (Excel's "Save as CSV"): comma, semicolon (some regions) or tab separated,
  * with or without a byte-order mark. Cells are trimmed; empty lines come back as empty rows.
  */
 class CsvFile
@@ -19,8 +19,11 @@ class CsvFile
             return [];
         }
 
+        // The byte-order mark goes first: before a quoted cell it would keep the quotes in the text.
+        $start = fread($handle, 3) === "\xEF\xBB\xBF" ? 3 : 0;
+        fseek($handle, $start);
         $firstLine = (string) fgets($handle);
-        rewind($handle);
+        fseek($handle, $start);
         $delimiter = match (true) {
             substr_count($firstLine, ';') > substr_count($firstLine, ',') => ';',
             str_contains($firstLine, "\t") && ! str_contains($firstLine, ',') => "\t",
@@ -35,11 +38,31 @@ class CsvFile
                 continue;
             }
 
-            $rows[] = array_map(fn ($cell): string => trim((string) preg_replace('/^\xEF\xBB\xBF/', '', (string) $cell)), $row);
+            $rows[] = array_map(fn ($cell): string => trim((string) $cell), $row);
         }
 
         fclose($handle);
 
         return $rows;
+    }
+
+    /**
+     * CSV that Excel opens with the right characters. Text that a spreadsheet would run as a formula is quoted.
+     *
+     * @param  list<list<string|int|float>>  $rows
+     */
+    public static function make(array $rows): string
+    {
+        $out = fopen('php://temp', 'w+b');
+        fwrite($out, "\xEF\xBB\xBF");
+
+        foreach ($rows as $row) {
+            fputcsv($out, array_map(fn (string|int|float $value): string|int|float => is_string($value) && preg_match('/^[=+\-@\t\r]/', $value) ? "'".$value : $value, $row), ',', '"', '');
+        }
+
+        $csv = (string) stream_get_contents($out, offset: 0);
+        fclose($out);
+
+        return $csv;
     }
 }

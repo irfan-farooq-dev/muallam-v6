@@ -13,11 +13,14 @@ use App\Models\Course\CourseExamMark;
 use App\Models\Course\CourseRosterEntry;
 use App\Models\User;
 use App\Services\Course\CourseResults;
+use App\Support\CsvFile;
+use App\Support\XlsxFile;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Carbon;
 use Illuminate\Testing\TestResponse;
 use Tests\TestCase;
+use ZipArchive;
 
 class MarksImportTest extends TestCase
 {
@@ -40,7 +43,7 @@ class MarksImportTest extends TestCase
 
         Carbon::setTestNow('2026-12-26 10:00');
 
-        $this->course = Course::factory()->enrolling()->create(['title' => 'Cloud Computing']);
+        $this->course = Course::factory()->enrolling()->create(['title' => 'Cloud Computing', 'code' => 'EI-339', 'class_section' => 'Morning']);
         $this->instructor = $this->course->instructor;
         $this->fatima = User::factory()->create(['email' => 'bitf23m001@pucit.edu.pk']);
         CourseEnrollment::factory()->for($this->course)->for($this->fatima)->approved()->create();
@@ -383,5 +386,104 @@ class MarksImportTest extends TestCase
         $this->actingAs($this->fatima)->get(route('instructor.courses.activities.import-marks', $this->course))->assertForbidden();
         $this->actingAs($this->fatima)->put(route('instructor.courses.activities.import-marks.save', $this->course))->assertForbidden();
         $this->preview()->assertRedirect(route('instructor.courses.activities.index', $this->course));
+    }
+
+    public function test_the_marks_are_downloaded_in_the_layout_of_the_import(): void
+    {
+        $this->upload($this->sampleLines());
+        $this->save();
+        $quiz = CourseActivity::where('title', 'Quiz 1')->sole();
+        $quiz->update(['due_at' => '2026-09-17 17:00']);
+        $this->mark('Quiz 2', 'BITF23M007')->forceFill(['absence_note' => '2 days ill'])->save();
+
+        $csv = $this->download('csv')->assertHeader('Content-Type', 'text/csv; charset=UTF-8')->getContent();
+        $xlsx = $this->download('xlsx')->getContent();
+        $this->actingAs($this->instructor)->get(route('instructor.courses.activities.index', $this->course))->assertSee('data-marks-export', false);
+        [$csvPath, $xlsxPath] = [$this->file($csv), $this->file($xlsx)];
+        $rows = CsvFile::read($csvPath);
+
+        $this->assertSame(['Roll No.', 'Name', 'Midterm CLO 1 (30)', 'Midterm CLO 2 (10)', 'Final (T.M: 120)', 'Quiz 1 (T.M: 10) - Date: 17-09-2026', 'Quiz 2 (T.M: 20) - Date: 29-09-2026', 'Lab 1 (T.M: 10) - Date: 24-09-2026'], $rows[0]);
+        $this->assertSame(['BITF23M003', 'SAAD ZUBAIR', '27.5', '8', '', 'Absent', '15', 'SSI Visit'], $rows[2]);
+        $this->assertSame('Absent (2 days ill)', $rows[3][6]);
+        $this->assertSame($rows[2], XlsxFile::sheets($xlsxPath)[0][2]);
+
+        // Uploaded again unchanged, nothing changes: marks, comments and the due time stay. (Ayesha has no marks; her
+        // empty cells would count as absent.)
+        foreach (['Marks.csv' => $csv, 'Marks.xlsx' => $xlsx] as $name => $content) {
+            $this->uploadFile($name, $content, emptyIsAbsent: false)->assertRedirect(route('instructor.courses.activities.import-marks', $this->course));
+            $this->save()->assertSessionHas('success', fn (string $message): bool => str_starts_with($message, 'No marks changed'));
+        }
+        $this->assertSame('2026-09-17 17:00', $quiz->fresh()->due_at->format('Y-m-d H:i'));
+
+        $this->actingAs($this->fatima)->get(route('instructor.courses.activities.export-marks', [$this->course, 'csv']))->assertForbidden();
+    }
+
+    public function test_an_exam_with_another_name_comes_back_to_the_same_exam(): void
+    {
+        $exam = $this->course->assessments()->make()->forceFill(['kind' => AssessmentKind::Exam, 'name' => 'Viva exam', 'weight' => 10, 'out_of' => 20]);
+        $exam->save();
+        CourseExamMark::factory()->for($exam, 'assessment')->for($this->rows['BITF23M001'], 'rosterEntry')->create(['obtained' => 15]);
+
+        $this->uploadFile('Marks.csv', str_replace('FATIMA MUSHARAF",15', 'FATIMA MUSHARAF",16', (string) $this->download('csv')->getContent()));
+        $this->save();
+
+        $this->assertSame(16.0, (float) $exam->examMarks()->where('course_roster_entry_id', $this->rows['BITF23M001']->id)->sole()->obtained);
+        $this->assertSame(0, $this->course->activities()->count());
+    }
+
+    public function test_an_excel_file_is_read_like_a_csv(): void
+    {
+        // As Excel saves it: shared text, a notes tab first, a formula, a number with rounding noise and an error.
+        $path = (string) tempnam(sys_get_temp_dir(), 'xlsx');
+        $zip = new ZipArchive;
+        $zip->open($path, ZipArchive::CREATE | ZipArchive::OVERWRITE);
+        $main = 'xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"';
+        $zip->addFromString('xl/workbook.xml', "<workbook {$main} xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\"><sheets><sheet name=\"Notes\" sheetId=\"1\" r:id=\"rId1\"/><sheet name=\"Marks\" sheetId=\"2\" r:id=\"rId2\"/></sheets></workbook>");
+        $zip->addFromString('xl/_rels/workbook.xml.rels', '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Target="/xl/worksheets/sheet2.xml"/></Relationships>');
+        $zip->addFromString('xl/sharedStrings.xml', "<sst {$main}><si><t>Roll No.</t></si><si><r><t>Quiz 1 </t></r><r><t>(T.M: 20)</t></r></si><si><t>BITF23M001</t></si><si><t>BITF23M003</t></si><si><t>BITF23M007</t></si><si><t>SSI Visit</t></si><si><t>BITF23M011</t></si></sst>");
+        $zip->addFromString('xl/worksheets/sheet1.xml', "<worksheet {$main}><sheetData><row r=\"1\"><c r=\"A1\"><v>1</v></c></row></sheetData></worksheet>");
+        $zip->addFromString('xl/worksheets/sheet2.xml', "<worksheet {$main}><sheetData><row r=\"2\"><c r=\"A2\" t=\"s\"><v>0</v></c><c r=\"C2\" t=\"s\"><v>1</v></c></row>"
+            .'<row r="3"><c r="A3" t="s"><v>2</v></c><c r="C3"><f>7+7.75</f><v>14.750000000000002</v></c></row><row r="4"><c r="A4" t="s"><v>3</v></c><c r="C4" t="s"><v>5</v></c></row>'
+            .'<row r="5"><c r="A5" t="s"><v>4</v></c><c r="C5" t="e"><v>#N/A</v></c></row><row r="6"><c r="A6" t="s"><v>6</v></c><c r="C6"><f>A1</f></c></row></sheetData></worksheet>');
+        $zip->close();
+
+        $this->uploadFile('Marks.xlsx', (string) file_get_contents($path))->assertRedirect(route('instructor.courses.activities.import-marks', $this->course));
+        $this->preview()->assertSee('“#N/A” is not a mark', false)->assertSee('“=formula” is not a mark', false);
+        $this->save();
+
+        $this->assertSame(14.75, (float) $this->mark('Quiz 1', 'BITF23M001')->obtained_marks);
+        $this->assertSame('SSI Visit', $this->mark('Quiz 1', 'BITF23M003')->absence_note);
+        $this->assertNull($this->mark('Quiz 1', 'BITF23M007'));
+        $this->assertNull($this->mark('Quiz 1', 'BITF23M011'));
+        unlink($path);
+    }
+
+    public function test_files_that_are_not_a_sheet_are_refused(): void
+    {
+        $this->uploadFile('Marks.xls', 'old')->assertSessionHasErrorsIn('marksImport', ['file' => 'Upload an Excel (.xlsx) or CSV file. In Excel: File > Save As.']);
+        $this->uploadFile('Marks.xlsx', "PK\x03\x04 broken")->assertSessionHasErrorsIn('marksImport', ['file']);
+        $this->uploadFile('Marks.xlsx', "\xD0\xCF\x11\xE0 with a password")->assertSessionHasErrorsIn('marksImport', ['file']);
+    }
+
+    private function download(string $format): TestResponse
+    {
+        return $this->actingAs($this->instructor)->get(route('instructor.courses.activities.export-marks', [$this->course, $format]))
+            ->assertOk()->assertDownload('ei-339-cloud-computing-morning-marks-sheet.'.$format);
+    }
+
+    private function uploadFile(string $name, string $content, bool $emptyIsAbsent = true): TestResponse
+    {
+        return $this->actingAs($this->instructor)->post(route('instructor.courses.activities.import-marks.read', $this->course), [
+            'create_missing' => '1', 'empty_is_absent' => $emptyIsAbsent ? '1' : '0', 'file' => UploadedFile::fake()->createWithContent($name, $content),
+        ]);
+    }
+
+    private function file(string $content): string
+    {
+        $path = (string) tempnam(sys_get_temp_dir(), 'marks');
+        file_put_contents($path, $content);
+        $this->beforeApplicationDestroyed(fn (): bool => @unlink($path));
+
+        return $path;
     }
 }

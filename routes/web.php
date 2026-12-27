@@ -357,6 +357,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
             Route::post('courses/{course}/activities/import-marks', 'readImport')->name('courses.activities.import-marks.read');
             Route::get('courses/{course}/activities/import-marks', 'showImport')->name('courses.activities.import-marks');
             Route::put('courses/{course}/activities/import-marks/save', 'saveImport')->name('courses.activities.import-marks.save');
+            Route::get('courses/{course}/activities/export-marks/{format}', 'export')->whereIn('format', ['csv', 'xlsx'])->name('courses.activities.export-marks');
             Route::get('courses/{course}/activities/{activity}/marks', 'edit')->name('courses.activities.marks');
             Route::put('courses/{course}/activities/{activity}/marks', 'update')->name('courses.activities.marks.update');
         });
