@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Course;
 
+use App\Enums\Course\ClassSessionStatus;
 use App\Http\Controllers\Controller;
 use App\Models\Course\Course;
 use App\Models\Course\CourseActivity;
@@ -117,17 +118,21 @@ class InstructorActivityMarksController extends Controller
             return redirect()->route('instructor.courses.activities.index', $course);
         }
 
-        return view('courses.instructor.activities.import', ['course' => $course, 'sheet' => $sheet]);
+        return view('courses.instructor.activities.import', [
+            'course' => $course,
+            'sheet' => $sheet,
+            'classes' => $course->classSessions()->where('status', ClassSessionStatus::Scheduled)->whereDate('held_on', '<=', today()->toDateString())->get()->reverse()->values(),
+        ]);
     }
 
     public function saveImport(Request $request, Course $course): RedirectResponse
     {
         Gate::authorize('update', $course);
-        $validated = $request->validate(['add_students' => ['array'], 'add_students.*' => ['string']]);
+        $validated = $request->validate(['add_students' => ['array'], 'add_students.*' => ['string'], 'classes' => ['array'], 'classes.*' => ['nullable', 'integer']]);
         $sheet = $request->session()->pull(self::importKey($course));
         abort_if($sheet === null, 410, 'The import expired; upload the file again.');
 
-        $result = $this->import->save($course, $sheet, $request->user(), $validated['add_students'] ?? []);
+        $result = $this->import->save($course, $sheet, $request->user(), $validated['add_students'] ?? [], $validated['classes'] ?? []);
 
         return redirect()->route('instructor.courses.activities.index', $course)->with('success',
             trans_choice('{0} No marks changed|{1} 1 mark saved|[2,*] :count marks saved', $result['marks'])

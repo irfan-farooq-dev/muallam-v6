@@ -107,6 +107,17 @@
                                 @if ($column['date'])
                                     <span class="text-nowrap">{{ \Carbon\CarbonImmutable::parse($column['date'])->format('D j M Y') }}</span>
                                     <div class="text-secondary">{{ $column['class'] ? 'Class '.$column['class'] : 'No class on the schedule that day' }}</div>
+                                    @if (array_key_exists('suggested_class_id', $column) && $classes->isNotEmpty())
+                                        <label class="d-block mt-1">
+                                            <span class="d-block text-secondary">Held in class on</span>
+                                            <select name="classes[{{ $loop->index }}]" form="save-import" class="form-select form-select-sm" style="min-width: 11rem" data-choose-class>
+                                                <option value="">No class (not on attendance)</option>
+                                                @foreach ($classes as $class)
+                                                    <option value="{{ $class->id }}" @selected($class->id === $column['suggested_class_id'])>{{ $class->held_on->format('D j M Y') }}</option>
+                                                @endforeach
+                                            </select>
+                                        </label>
+                                    @endif
                                 @else
                                     <span class="text-secondary">–</span>
                                 @endif
@@ -151,7 +162,7 @@
         </div>
     @endif
 
-    <form method="POST" action="{{ route('instructor.courses.activities.import-marks.save', $course) }}">
+    <form method="POST" action="{{ route('instructor.courses.activities.import-marks.save', $course) }}" id="save-import">
         @csrf
         @method('PUT')
         @if ($newStudents !== [])

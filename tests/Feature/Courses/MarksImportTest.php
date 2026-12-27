@@ -465,6 +465,40 @@ class MarksImportTest extends TestCase
         $this->uploadFile('Marks.xlsx', "\xD0\xCF\x11\xE0 with a password")->assertSessionHasErrorsIn('marksImport', ['file']);
     }
 
+    public function test_a_lab_handed_in_the_day_after_goes_to_the_class_chosen(): void
+    {
+        $class = CourseClassSession::factory()->for($this->course)->create(['held_on' => '2026-10-15']);
+        $other = CourseClassSession::factory()->for($this->course)->create(['held_on' => '2026-10-13']);
+        $foreign = CourseClassSession::factory()->create(['held_on' => '2026-10-15']);
+        $headings = 'Roll No.,Lab 1 (T.M: 10) - Date: 16-10-2026,Assignment 1 (T.M: 10) - Date: 16-10-2026';
+        $save = fn (array $classes): TestResponse => $this->actingAs($this->instructor)->put(route('instructor.courses.activities.import-marks.save', $this->course), ['classes' => $classes]);
+
+        // The class of the day before is suggested; assignments have no class.
+        $this->upload(['BITF23M001,9,8'], $headings);
+        $page = $this->preview()->assertOk()->assertSee('No class on the schedule that day')->assertSee('value="'.$class->id.'" selected', false)->getContent();
+        $this->assertSame(1, substr_count($page, 'data-choose-class'));
+        $save([0 => (string) $class->id])->assertSessionHasNoErrors();
+        $lab = CourseActivity::where('title', 'Lab 1')->sole();
+        $this->assertSame([$class->id, '2026-10-16'], [$lab->course_class_session_id, $lab->due_at->toDateString()]);
+        $this->assertNull(CourseActivity::where('title', 'Assignment 1')->sole()->course_class_session_id);
+
+        // Uploading the sheet again keeps the class, also without a choice; another one can be chosen, but not another course's.
+        $lab->update(['course_class_session_id' => $other->id]);
+        $this->upload(['BITF23M001,9,8'], $headings);
+        $this->preview()->assertSee('value="'.$other->id.'" selected', false);
+        $save([]);
+        $this->assertSame($other->id, $lab->fresh()->course_class_session_id);
+
+        $lab->update(['submission_link' => 'https://forms.gle/abc']);
+        $this->upload(['BITF23M001,9,8'], $headings);
+        $save([0 => (string) $class->id]);
+        $this->assertSame($class->id, $lab->fresh()->course_class_session_id);
+
+        $this->upload(['BITF23M001,9,8'], $headings);
+        $save([0 => (string) $foreign->id]);
+        $this->assertNull($lab->fresh()->course_class_session_id);
+    }
+
     private function download(string $format): TestResponse
     {
         return $this->actingAs($this->instructor)->get(route('instructor.courses.activities.export-marks', [$this->course, $format]))

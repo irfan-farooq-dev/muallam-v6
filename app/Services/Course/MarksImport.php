@@ -121,11 +121,18 @@ class MarksImport
      *
      * @param  array<string, mixed>  $sheet  from read()
      * @param  list<string>  $addRollNumbers  the sheet's new students to put on the roster; the others are skipped
+     * @param  array<int|string, int|string|null>  $classIds  column number => the class chosen for a date without one
      * @return array{marks: int, created: list<string>, hidden: bool, added: int}
      */
-    public function save(Course $course, array $sheet, User $grader, array $addRollNumbers = []): array
+    public function save(Course $course, array $sheet, User $grader, array $addRollNumbers = [], array $classIds = []): array
     {
         $result = ['marks' => 0, 'created' => [], 'hidden' => false, 'added' => 0];
+
+        foreach ($sheet['activities'] as $index => $column) {
+            if (array_key_exists('suggested_class_id', $column) && array_key_exists($index, $classIds)) {
+                $sheet['activities'][$index] = ['class_id' => $classIds[$index] === null ? null : (int) $classIds[$index], 'class_chosen' => true] + $column;
+            }
+        }
 
         DB::transaction(function () use ($course, $sheet, $grader, $addRollNumbers, &$result): void {
             $newStudents = array_intersect_key($sheet['newStudents'] ?? [], array_flip($addRollNumbers));
@@ -389,6 +396,8 @@ class MarksImport
             'date' => $column['date'],
             'class_id' => $class?->id,
             'class' => $class?->timeLabel(),
+            // No class that day (a lab handed in the day after): the instructor chooses one on the check page.
+            ...$this->classChoice($course, $column, $class),
             'cells' => [], 'new' => 0, 'changed' => 0, 'absent' => 0,
         ];
 
@@ -413,6 +422,31 @@ class MarksImport
         }
 
         $sheet['activities'][] = $read;
+    }
+
+    /**
+     * The class to suggest for a date without one: the one the activity already has, or the last class in the two days
+     * before. Nothing for assignments and projects, which are done at home.
+     *
+     * @param  array{activity: CourseActivity|null, title: string, date: string|null}  $column
+     * @return array{suggested_class_id?: int|null}
+     */
+    private function classChoice(Course $course, array $column, ?CourseClassSession $class): array
+    {
+        $activity = $column['activity'] ?? new CourseActivity(['activity_type' => $column['title']]);
+
+        if ($column['date'] === null || $class !== null || $activity->isTakeHome()) {
+            return [];
+        }
+
+        $date = CarbonImmutable::parse($column['date']);
+
+        return ['suggested_class_id' => $activity->course_class_session_id ?? $course->classSessions()
+            ->where('status', ClassSessionStatus::Scheduled)
+            ->whereDate('held_on', '<', $date->toDateString())
+            ->whereDate('held_on', '>=', $date->subDays(2)->toDateString())
+            ->reorder()->orderByDesc('held_on')->orderByDesc('starts_at')
+            ->value('id')];
     }
 
     /**
@@ -599,19 +633,27 @@ class MarksImport
 
         $activity->total_marks = $column['total'];
 
+        $classId = $activity->isTakeHome() ? null : CourseClassSession::query()->whereBelongsTo($course)->find($column['class_id'])?->id;
+        $isClassChosen = $column['class_chosen'] ?? false;
+
         // The sheet's date is when it was held; work handed in online keeps the due time it was set with.
         if ($column['date'] !== null && ! $activity->requires_submission && $activity->submission_link === null) {
             $date = CarbonImmutable::parse($column['date']);
-            // Assignments are done at home: their date is not a class.
-            $classId = $activity->isTakeHome() ? null : CourseClassSession::query()->whereBelongsTo($course)->find($column['class_id'])?->id;
 
-            // The date it already has (e.g. from a downloaded sheet) keeps its class and due time.
-            if (! $activity->wasRecentlyCreated && ($activity->classSession->held_on ?? $activity->due_at)?->isSameDay($date)) {
+            $isDueThatDay = ! $activity->wasRecentlyCreated && (bool) $activity->due_at?->isSameDay($date);
+            $isHeldThatDay = ! $activity->wasRecentlyCreated && (bool) $activity->classSession?->held_on->isSameDay($date);
+
+            // A date it already has (e.g. from a downloaded sheet) keeps its class and due time.
+            if ($isDueThatDay || $isHeldThatDay) {
                 $activity->course_class_session_id ??= $classId;
             } else {
                 $activity->course_class_session_id = $classId;
                 $activity->due_at = $date->isToday() ? now()->subMinute() : $date->setTime(12, 0);
             }
+        }
+
+        if ($isClassChosen) {
+            $activity->course_class_session_id = $classId;
         }
 
         $activity->save();
