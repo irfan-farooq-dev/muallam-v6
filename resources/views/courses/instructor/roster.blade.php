@@ -67,7 +67,7 @@
                                        @class(['form-control', 'is-invalid' => $errors->getBag('settings')->has('join_email_domain')]) placeholder="e.g. pucit.edu.pk">
                             </div>
                             <div class="field-error">{{ $errors->getBag('settings')->first('join_email_domain') }}</div>
-                            <div class="option-help">Only members with an email at this domain (or its subdomains) can join.</div>
+                            <div class="option-help">Only members with an email at this domain (or its subdomains) can join. They are shown this course on their dashboard and after they verify their email{{ $course->isInviteOnly() ? ', with the join code filled in' : '' }}.</div>
                             <div class="form-check form-switch mt-3">
                                 <input class="form-check-input" type="checkbox" role="switch" id="roster_only" name="roster_only" value="1" @checked(old('roster_only', $course->roster_only))>
                                 <label class="form-check-label" for="roster_only">Only students on the roster can join</label>

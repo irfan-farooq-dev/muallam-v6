@@ -45,6 +45,10 @@
                     @if ($course->summary)
                         <p class="lead text-secondary">{{ $course->summary }}</p>
                     @endif
+                    {{-- On phones the enrol box comes after the syllabus and reviews. --}}
+                    @if (auth()->user()?->can('enroll', $course) || (auth()->guest() && $course->acceptsEnrollments()))
+                        <a href="#enrol" class="btn btn-accent w-100 mb-3 d-lg-none" data-jump-to-enrol><i class="bi bi-mortarboard me-1"></i>{{ $course->is_free ? 'Enrol for free' : 'Enrol' }}</a>
+                    @endif
                     @if ($course->rating_count > 0)
                         <a href="#reviews" class="d-inline-block mb-2 text-reset text-decoration-none"><x-star-rating :value="$course->rating_average" :count="$course->rating_count" /></a>
                     @endif

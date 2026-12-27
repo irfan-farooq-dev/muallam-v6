@@ -55,7 +55,7 @@ class JoinReturnTest extends TestCase
     {
         $this->get($this->joinUrl)->assertOk();
         $user = $this->register();
-        $this->get(route('verification.notice'))->assertSee('takes you back to the course');
+        $this->get(route('verification.notice'))->assertSee('takes you to your course');
 
         $this->get($this->verificationLink($user))->assertRedirect($this->joinUrl)
             ->assertSessionHas('success', 'Thanks! Your email address is now verified. One more step: join the course.');

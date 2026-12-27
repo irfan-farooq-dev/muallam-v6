@@ -211,7 +211,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
     });
     Route::get('courses/{course}/classroom/schedule', ClassScheduleController::class)->name('classroom.schedule');
     Route::get('courses/{course}/classroom/attendance', StudentAttendanceController::class)->name('classroom.attendance');
-    Route::get('courses/{course}/classroom/marks', StudentMarksController::class)->name('classroom.marks');
+    Route::get('courses/{course}/classroom/marks', [StudentMarksController::class, 'show'])->name('classroom.marks');
+    Route::get('courses/{course}/classroom/marks/pdf', [StudentMarksController::class, 'pdf'])->middleware('throttle:30,1')->name('classroom.marks.pdf');
     Route::get('courses/{course}/classroom/{lecture?}', [ClassroomController::class, 'show'])->scopeBindings()->name('classroom.show');
 
     // Instructor studio: a member's own courses (member area > Teaching).

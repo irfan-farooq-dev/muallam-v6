@@ -16,6 +16,7 @@ use App\Services\Course\CourseAttendance;
 use App\Services\Course\CourseCompletion;
 use App\Services\Course\CourseProgress;
 use App\Services\Course\QuizAttempts;
+use App\Services\Course\SuggestedCourses;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\View\View;
@@ -31,7 +32,7 @@ class ClassroomController extends Controller
 
     private const NEXT_CLASSES_SHOWN = 2;
 
-    public function index(Request $request, CourseProgress $progress): View
+    public function index(Request $request, CourseProgress $progress, SuggestedCourses $suggestions): View
     {
         $enrollments = $request->user()->courseEnrollments()
             ->with(['course.instructor:id,name,slug,avatar', 'course.category:id,name,slug', 'certificate'])
@@ -50,6 +51,7 @@ class ClassroomController extends Controller
                 : in_array($enrollment->course->status, [CourseStatus::Enrolling, CourseStatus::InProgress], true)))->values();
 
         return view('courses.learning', [
+            'suggestedCourses' => $suggestions->for($request->user()),
             'current' => $current,
             'progress' => $progress->forEnrollments($current->concat($finished)),
             'pending' => $enrollments->where('status', EnrollmentStatus::Pending)->values(),

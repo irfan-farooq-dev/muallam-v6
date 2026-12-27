@@ -15,23 +15,24 @@ use Illuminate\Support\Facades\Notification;
 
 /**
  * One student's marks sheet: every part of the marks scheme with its marks, the total and their attendance, as a
- * page for the instructor, a PDF, and an email to the student. It holds all marks, also those hidden on the site.
+ * page for the instructor, a PDF, and an email to the student. It holds all marks, also those hidden on the site,
+ * except in the PDF students download themselves.
  */
 class StudentMarksSheet
 {
     public function __construct(private CourseResults $results, private CourseAttendance $attendance, private MarksSheetPdf $pdf) {}
 
     /**
-     * `result` is null while the course has no marks scheme.
+     * `result` is null while the course has no marks scheme. `$forStudent` leaves out marks not shown to students yet.
      *
      * @return array{course: Course, entry: CourseRosterEntry, result: array<string, mixed>|null, attendance: array<string, mixed>}
      */
-    public function for(Course $course, CourseRosterEntry $entry): array
+    public function for(Course $course, CourseRosterEntry $entry, bool $forStudent = false): array
     {
         return [
             'course' => $course,
             'entry' => $entry,
-            'result' => $this->results->forEntry($course, $entry),
+            'result' => $this->results->forEntry($course, $entry, $forStudent),
             'attendance' => $this->attendance->forEntry($course, $entry)['row'],
         ];
     }
@@ -47,9 +48,9 @@ class StudentMarksSheet
         return $user?->hasVerifiedEmail() ? $user->email : ($entry->email ?? $user?->email);
     }
 
-    public function pdf(Course $course, CourseRosterEntry $entry): string
+    public function pdf(Course $course, CourseRosterEntry $entry, bool $forStudent = false): string
     {
-        return $this->pdf->render($this->for($course, $entry));
+        return $this->pdf->render($this->for($course, $entry, $forStudent));
     }
 
     public function fileName(Course $course, CourseRosterEntry $entry): string

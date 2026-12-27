@@ -7,10 +7,12 @@ use App\Jobs\EmailMarksSheet;
 use App\Models\Course\ActivitySubmission;
 use App\Models\Course\Course;
 use App\Models\Course\CourseActivity;
+use App\Models\Course\CourseEnrollment;
 use App\Models\Course\CourseRosterEntry;
 use App\Models\User;
 use App\Notifications\StudentMarksSheetNotification;
 use App\Services\Course\CourseResults;
+use App\Services\Pdf\MarksSheetPdf;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Notifications\AnonymousNotifiable;
 use Illuminate\Support\Facades\Notification;
@@ -55,6 +57,37 @@ class StudentMarksSheetTest extends TestCase
 
         $pdf = $this->actingAs($this->course->instructor)->get($this->url('.pdf'))->assertOk()->assertHeader('Content-Type', 'application/pdf');
         $this->assertStringStartsWith('%PDF-', $pdf->getContent());
+    }
+
+    public function test_students_download_their_own_sheet_without_hidden_marks(): void
+    {
+        $student = User::factory()->create();
+        CourseEnrollment::factory()->for($this->course)->for($student)->approved()->create();
+        $this->entry->forceFill(['user_id' => $student->id])->save();
+        $page = route('classroom.marks', $this->course);
+        $pdf = route('classroom.marks.pdf', $this->course);
+
+        // Nothing is shown yet.
+        $this->actingAs($student)->get($page)->assertOk()->assertDontSee($pdf);
+        $this->actingAs($student)->get($pdf)->assertRedirect($page);
+
+        app(CourseResults::class)->showToStudents($this->course->fresh());
+        CourseActivity::where('title', 'Quiz 2')->sole()->forceFill(['marks_hidden' => true])->save();
+
+        $rendered = [];
+        $this->mock(MarksSheetPdf::class)->shouldReceive('render')->once()->andReturnUsing(function (array $sheet) use (&$rendered): string {
+            $rendered = $sheet;
+
+            return '%PDF-';
+        });
+        $this->actingAs($student)->get($page)->assertSee($pdf);
+        $this->actingAs($student)->get($pdf)->assertOk()->assertDownload('bsef22m045-'.str($this->course->code)->slug().'-marks.pdf')->assertHeader('Content-Type', 'application/pdf');
+
+        $this->assertSame($this->entry->id, $rendered['entry']->id);
+        $titles = collect($rendered['result']['row']['parts'])->flatMap(fn (array $part): array => array_column($part['items'], 'title'))->all();
+        $this->assertSame(['Quiz 1'], $titles);
+
+        $this->actingAs(User::factory()->create())->get($pdf)->assertForbidden();
     }
 
     public function test_the_sheet_is_emailed_to_the_student_with_the_pdf(): void

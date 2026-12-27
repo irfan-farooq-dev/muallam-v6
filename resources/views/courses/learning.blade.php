@@ -7,6 +7,8 @@
 @endsection
 
 @section('member_content')
+    @include('courses.partials.suggested-courses')
+
     @if ($upcoming->isNotEmpty())
         <div class="card mb-4" data-upcoming>
             <div class="card-header"><h3 class="card-title mb-0"><i class="bi bi-calendar-event me-1"></i>Upcoming classes</h3></div>

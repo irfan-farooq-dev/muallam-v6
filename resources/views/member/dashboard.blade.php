@@ -11,6 +11,8 @@
 @section('member_content')
     <p class="text-secondary mb-4">Hi {{ auth()->user()->name }}, here's how your writing is doing.</p>
 
+    @include('courses.partials.suggested-courses')
+
     @if ($teaching)
         @php
             $doneSteps = collect($teaching['steps'])->where('done', true)->count();

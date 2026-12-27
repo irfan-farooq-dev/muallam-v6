@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Auth;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Auth\RegisterRequest;
 use App\Models\User;
+use App\Services\Course\SuggestedCourses;
 use App\Services\Notifier;
 use App\Services\UserSlugGenerator;
 use App\Support\JoinReturn;
@@ -26,7 +27,7 @@ class RegisterController extends Controller
         return view('auth.register');
     }
 
-    public function store(RegisterRequest $request, UserSlugGenerator $slugs, Notifier $notifier): RedirectResponse
+    public function store(RegisterRequest $request, UserSlugGenerator $slugs, Notifier $notifier, SuggestedCourses $suggestions): RedirectResponse
     {
         $user = $this->createUser($request->validated(), $slugs);
 
@@ -36,8 +37,8 @@ class RegisterController extends Controller
         Auth::login($user);
         $request->session()->regenerate();
 
-        // Someone who came to join a course has to verify first; the verification link then opens the course.
-        return redirect()->route(JoinReturn::path() !== null ? 'verification.notice' : 'dashboard')
+        // Someone who came to join a course, or whose email matches one, has to verify first; the link then opens the course.
+        return redirect()->route(JoinReturn::path() !== null || $suggestions->for($user)->isNotEmpty() ? 'verification.notice' : 'dashboard')
             ->with('success', "Welcome to Muallam, {$user->name}! We've sent a verification link to {$user->email}.");
     }
 

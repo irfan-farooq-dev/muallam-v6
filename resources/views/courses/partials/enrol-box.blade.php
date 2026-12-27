@@ -9,7 +9,7 @@
     $joinCode = old('join_code', (string) request()->query('code', ''));
 @endphp
 
-<div data-enrol-box>
+<div id="enrol" style="scroll-margin-top: 6rem" data-enrol-box>
     @if ($canManage)
         <a href="{{ route('classroom.show', $course) }}" class="btn btn-accent w-100"><i class="bi bi-door-open me-1"></i>Open the classroom</a>
         <a href="{{ route('instructor.courses.students', $course) }}" class="btn btn-outline-secondary w-100 mt-2"><i class="bi bi-people me-1"></i>Students</a>

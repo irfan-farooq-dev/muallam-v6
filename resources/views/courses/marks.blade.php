@@ -62,6 +62,7 @@
                                         </li>
                                     @endif
                                 </ul>
+                                <a href="{{ route('classroom.marks.pdf', $course) }}" class="btn btn-outline-accent w-100 mt-3" data-marks-pdf><i class="bi bi-file-earmark-pdf me-1"></i>Download as PDF</a>
                             </div>
                         </div>
                     </div>
