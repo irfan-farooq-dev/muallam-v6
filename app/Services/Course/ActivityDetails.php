@@ -42,7 +42,8 @@ class ActivityDetails
     private function result(Course $course, CourseActivity $activity, ?CourseRosterEntry $entry): array
     {
         $result = $entry !== null && $course->results_visible && ! $activity->marks_hidden ? $this->results->forEntry($course, $entry, true) : null;
-        $part = $result === null ? null : $result['assessments']->first(fn ($part): bool => in_array(CourseActivity::typeKey($activity->activity_type), $part->activityTypes(), true));
+        $countedTypes = $result === null ? [] : CourseResults::countedTypes($result['assessments']);
+        $part = $result === null ? null : $result['assessments']->first(fn ($part): bool => in_array(CourseActivity::typeKey($activity->activity_type), $countedTypes[$part->id] ?? [], true));
 
         if ($part === null) {
             return ['part' => null, 'best' => null, 'counted' => null];

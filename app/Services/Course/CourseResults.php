@@ -179,6 +179,27 @@ class CourseResults
     }
 
     /**
+     * The activity types each part counts. A type counts in one part only, so nothing counts twice: when several parts
+     * name it ("Assignment" and "Lab, Assignments"), the one with the fewest types gets it, then the first.
+     *
+     * @param  Collection<int, CourseAssessment>  $assessments
+     * @return array<int, list<string>> part id => CourseActivity::typeKey() of each type
+     */
+    public static function countedTypes(Collection $assessments): array
+    {
+        $taken = [];
+
+        return $assessments->where('kind', AssessmentKind::Activities)
+            ->sortBy(fn (CourseAssessment $part): int => count($part->activityTypes()))
+            ->mapWithKeys(function (CourseAssessment $part) use (&$taken): array {
+                $types = array_values(array_diff($part->activityTypes(), $taken));
+                $taken = [...$taken, ...$types];
+
+                return [$part->id => $types];
+            })->all();
+    }
+
+    /**
      * How many published activities (or online quizzes) each sessional part has.
      *
      * @param  Collection<int, CourseAssessment>  $assessments
@@ -189,9 +210,10 @@ class CourseResults
         $activityTypes = $course->activities()->where('is_published', true)->pluck('activity_type')
             ->map(CourseActivity::typeKey(...))->countBy();
         $quizCount = $course->quizzes()->where('is_published', true)->count();
+        $countedTypes = self::countedTypes($assessments);
 
         return $assessments->filter->isSessional()->mapWithKeys(fn (CourseAssessment $part): array => [
-            $part->id => $part->kind === AssessmentKind::OnlineQuizzes ? $quizCount : (int) $activityTypes->only($part->activityTypes())->sum(),
+            $part->id => $part->kind === AssessmentKind::OnlineQuizzes ? $quizCount : (int) $activityTypes->only($countedTypes[$part->id])->sum(),
         ])->all();
     }
 
@@ -470,7 +492,8 @@ class CourseResults
      */
     private function rows(Course $course, Collection $assessments, Collection $entries, bool $forStudent = false): array
     {
-        $types = $assessments->where('kind', AssessmentKind::Activities)->flatMap(fn (CourseAssessment $part): array => $part->activityTypes())->all();
+        $countedTypes = self::countedTypes($assessments);
+        $types = array_merge(...array_values($countedTypes));
         $activities = $course->activities()
             ->where('is_published', true)
             ->when($forStudent, fn ($query) => $query->where('marks_hidden', false))
@@ -494,14 +517,14 @@ class CourseResults
             ->get()
             ->keyBy(fn (CourseExamMark $mark): string => $mark->course_assessment_id.':'.$mark->course_roster_entry_id);
 
-        return $entries->map(function (CourseRosterEntry $entry) use ($assessments, $activities, $submissions, $quizzes, $quizScores, $examMarks): array {
+        return $entries->map(function (CourseRosterEntry $entry) use ($assessments, $countedTypes, $activities, $submissions, $quizzes, $quizScores, $examMarks): array {
             $parts = [];
 
             foreach ($assessments as $part) {
                 $parts[$part->id] = match ($part->kind) {
                     AssessmentKind::Exam => $this->examPart($part, $examMarks->get($part->id.':'.$entry->id)),
                     AssessmentKind::OnlineQuizzes => $this->quizPart($part, $quizzes, $quizScores, $entry->user_id),
-                    AssessmentKind::Activities => $this->activityPart($part, $activities->only($part->activityTypes())->flatten(1)->sortBy('sort_order')->values(), $submissions, $entry->id),
+                    AssessmentKind::Activities => $this->activityPart($part, $activities->only($countedTypes[$part->id])->flatten(1)->sortBy('sort_order')->values(), $submissions, $entry->id),
                 };
             }
 

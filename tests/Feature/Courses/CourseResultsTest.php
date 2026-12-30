@@ -168,6 +168,30 @@ class CourseResultsTest extends TestCase
         return $this->course->assessments()->where('kind', 'activities')->pluck('weight', 'name')->map(fn ($weight): string => number_format((float) $weight, 2))->all();
     }
 
+    public function test_an_activity_counts_in_one_part_when_two_parts_name_its_type(): void
+    {
+        $course = Course::factory()->enrolling()->create(['results_visible' => true]);
+        $entry = CourseRosterEntry::factory()->for($course)->create(['user_id' => $this->fatima->id]);
+        CourseEnrollment::factory()->for($course)->for($this->fatima)->approved()->create();
+        // Listed first, but the part for assignments alone is the one that gets them.
+        $labs = CourseAssessment::factory()->for($course)->create(['name' => 'Labs', 'weight' => 6.25, 'activity_type' => 'Lab, Assignments', 'sort_order' => 1]);
+        $assignments = CourseAssessment::factory()->for($course)->create(['name' => 'Assignments', 'weight' => 3.75, 'activity_type' => 'Assignment', 'sort_order' => 2]);
+
+        foreach (['Lab 1' => [7, 10], 'Lab 2' => [10, 10], 'Lab 3' => [8, 10], 'Lab 4' => [0, 10], 'Assignment 1' => [97.5, 100]] as $title => [$marks, $total]) {
+            $activity = CourseActivity::factory()->for($course)->create(['title' => $title, 'activity_type' => str($title)->before(' ')->toString(), 'total_marks' => $total, 'due_at' => now()->subWeek()]);
+            ActivitySubmission::factory()->for($activity, 'activity')->for($this->fatima)->graded($marks)->create();
+        }
+
+        $results = app(CourseResults::class);
+        $row = $results->forEntry($course, $entry)['row'];
+
+        $this->assertSame(['Lab 1', 'Lab 2', 'Lab 3', 'Lab 4'], array_column($row['parts'][$labs->id]['items'], 'title'));
+        $this->assertSame(['Assignment 1'], array_column($row['parts'][$assignments->id]['items'], 'title'));
+        $this->assertSame([3.91, 3.66, 7.57], [$row['parts'][$labs->id]['score'], $row['parts'][$assignments->id]['score'], $row['sessional']]);
+        $this->assertSame([$labs->id => 4, $assignments->id => 1], $results->itemCounts($course, $course->assessments()->orderBy('sort_order')->get()));
+        $this->actingAs($this->fatima)->get(route('classroom.activities.show', [$course, $activity]))->assertOk()->assertSeeInOrder(['Counts in', 'Assignments']);
+    }
+
     public function test_an_exam_paper_is_scaled_and_its_date_can_be_added_later(): void
     {
         $exam = ['kind' => 'exam', 'name' => 'Final', 'weight' => 40, 'out_of' => 120];

@@ -255,12 +255,13 @@ class InstructorActivityController extends Controller
         }
 
         $percentages = CourseResults::sessionalPercentages($assessments);
+        $countedTypes = CourseResults::countedTypes($assessments);
 
         return $assessments->where('kind', AssessmentKind::Activities)->map(fn (CourseAssessment $part): array => [
             'id' => (string) $part->id,
             'name' => $part->name,
             // Typed in the form as one or many: "lab", "labs".
-            'types' => collect($part->activityTypes())->flatMap(fn (string $type): array => [$type, Str::plural($type)])->unique()->values()->all(),
+            'types' => collect($countedTypes[$part->id])->flatMap(fn (string $type): array => [$type, Str::plural($type)])->unique()->values()->all(),
             'share' => CourseAssessment::number($percentages[$part->id]).'% of the sessional, '.CourseAssessment::number((float) $part->weight).' marks',
         ])->values()->all();
     }
