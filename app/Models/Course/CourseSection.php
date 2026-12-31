@@ -2,6 +2,7 @@
 
 namespace App\Models\Course;
 
+use App\Enums\Course\MaterialKind;
 use App\Models\Course\Concerns\MarksCourseContentUpdated;
 use Database\Factories\Course\CourseSectionFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -9,6 +10,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Collection;
 
 /**
  * A week, module or chapter of a course.
@@ -59,6 +61,19 @@ class CourseSection extends Model
     public function activities(): HasMany
     {
         return $this->hasMany(CourseActivity::class)->orderBy('sort_order')->orderBy('id');
+    }
+
+    /**
+     * The uploaded files of all lectures, in lecture order (links left out).
+     *
+     * @return Collection<int, LectureMaterial>
+     */
+    public function files(): Collection
+    {
+        return $this->lectures->flatMap->materials
+            ->filter(fn (LectureMaterial $material): bool => $material->kind === MaterialKind::File && $material->file_path !== null)
+            ->values()
+            ->toBase();
     }
 
     protected function contentCourseId(): ?int

@@ -13,8 +13,11 @@ use App\Services\Pdf\PdfStamper;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use RuntimeException;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
 use Symfony\Component\HttpFoundation\HeaderUtils;
 use Symfony\Component\HttpFoundation\StreamedResponse;
+use ZipArchive;
 
 /**
  * Course files on the private "local" disk (storage/app/private): lecture materials, activity attachments,
@@ -123,6 +126,77 @@ class CourseFiles
         }
 
         return $inline ? $disk->response($path, $name, $headers) : $disk->download($path, $name, $headers);
+    }
+
+    /**
+     * Sends private files as one zip, under their original names. Files that are gone are left out (404 when none is
+     * left). PDFs carry the watermark, as in download().
+     *
+     * @param  iterable<array{file_path: string, original_name: string|null}>  $files
+     */
+    public function downloadZip(iterable $files, string $name): BinaryFileResponse
+    {
+        $disk = Storage::disk(self::DISK);
+        $files = collect($files)->filter(fn (array $file): bool => $disk->exists($file['file_path']));
+        abort_if($files->isEmpty(), 404);
+
+        $path = (string) tempnam(sys_get_temp_dir(), 'zip');
+        $zip = new ZipArchive;
+        $used = [];
+
+        try {
+            if ($zip->open($path, ZipArchive::OVERWRITE) !== true) {
+                throw new RuntimeException('The zip file could not be made.');
+            }
+
+            foreach ($files as $file) {
+                $entry = $this->unusedName($this->safeName($file['original_name'] ?? basename($file['file_path'])), $used);
+                $isPdf = Str::lower(pathinfo($file['file_path'], PATHINFO_EXTENSION)) === 'pdf';
+
+                if ($isPdf && ! $this->stamper->isStamped($content = (string) $disk->get($file['file_path']))) {
+                    $zip->addFromString($entry, $this->stamper->stampContent($content));
+                } else {
+                    $zip->addFile($disk->path($file['file_path']), $entry);
+                }
+
+                // PDFs and Office files are compressed already.
+                $zip->setCompressionName($entry, ZipArchive::CM_STORE);
+            }
+
+            if (! $zip->close()) {
+                throw new RuntimeException('The zip file could not be made.');
+            }
+        } catch (\Throwable $exception) {
+            @unlink($path);
+
+            throw $exception;
+        }
+
+        $name = $this->safeName($name);
+
+        return response()
+            ->download($path, $name, ['Content-Type' => 'application/zip', 'Cache-Control' => 'private, no-store', 'X-Content-Type-Options' => 'nosniff'])
+            ->deleteFileAfterSend();
+    }
+
+    /**
+     * "slides.pdf", then "slides (2).pdf" for the next file with that name.
+     *
+     * @param  array<string, true>  $used
+     */
+    private function unusedName(string $name, array &$used): string
+    {
+        $extension = pathinfo($name, PATHINFO_EXTENSION);
+        $base = $extension === '' ? $name : mb_substr($name, 0, -mb_strlen($extension) - 1);
+        $unused = $name;
+
+        for ($copy = 2; isset($used[Str::lower($unused)]); $copy++) {
+            $unused = "{$base} ({$copy})".($extension === '' ? '' : ".{$extension}");
+        }
+
+        $used[Str::lower($unused)] = true;
+
+        return $unused;
     }
 
     private function extension(UploadedFile $file): string

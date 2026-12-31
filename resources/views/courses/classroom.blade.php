@@ -45,8 +45,17 @@
                         @endif
                         @forelse ($course->sections as $section)
                             <div class="classroom-section">
-                                @if ($course->sections->count() > 1)
-                                    <div class="classroom-section-title">{{ $section->title }}</div>
+                                @php($sectionFiles = $section->files())
+                                @if ($course->sections->count() > 1 || $sectionFiles->count() > 1)
+                                    <div class="classroom-section-title d-flex align-items-baseline gap-2">
+                                        <span class="me-auto">{{ $course->sections->count() > 1 ? $section->title : 'Lessons' }}</span>
+                                        @if ($sectionFiles->count() > 1)
+                                            <a href="{{ route('classroom.sections.files', [$course, $section]) }}" class="small fw-normal text-nowrap" data-section-files
+                                               title="Download all {{ $sectionFiles->count() }} files in one zip ({{ \App\Support\FileSize::readable((int) $sectionFiles->sum('file_size')) }})">
+                                                <i class="bi bi-file-earmark-zip me-1" aria-hidden="true"></i>All files<span class="visually-hidden"> of {{ $section->title }} (zip)</span>
+                                            </a>
+                                        @endif
+                                    </div>
                                 @endif
                                 <ol class="list-unstyled mb-0">
                                     @foreach ($section->lectures as $item)

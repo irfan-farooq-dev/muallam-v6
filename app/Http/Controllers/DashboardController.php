@@ -2,8 +2,10 @@
 
 namespace App\Http\Controllers;
 
+use App\Enums\Course\CourseStatus;
 use App\Enums\Course\EnrollmentStatus;
 use App\Enums\PostStatus;
+use App\Models\Course\Course;
 use App\Models\Course\CourseEnrollment;
 use App\Models\Post;
 use App\Models\User;
@@ -19,6 +21,8 @@ class DashboardController extends Controller
 {
     private const RECENT_POSTS = 5;
 
+    private const TAUGHT_COURSES = 5;
+
     public function __invoke(Request $request, TeachingChecklist $checklist, SuggestedCourses $suggestions, ClassroomPages $pages): View
     {
         /** @var User $user */
@@ -26,6 +30,7 @@ class DashboardController extends Controller
 
         return view('member.dashboard', [
             'suggestedCourses' => $suggestions->for($user),
+            'taughtCourses' => $this->taughtCourses($user),
             'courses' => $this->courses($user, $pages),
             'teaching' => $checklist->for($user),
             'stats' => $this->postStats($user),
@@ -40,6 +45,29 @@ class DashboardController extends Controller
                 ->take(self::RECENT_POSTS)
                 ->get(),
         ]);
+    }
+
+    /**
+     * The courses they teach: running and open ones first, then drafts, then completed ones; the latest changed first.
+     *
+     * @return Collection<int, Course>
+     */
+    private function taughtCourses(User $user): Collection
+    {
+        return $user->taughtCourses()
+            ->whereNotIn('status', [CourseStatus::Cancelled, CourseStatus::Archived])
+            ->withCount(['enrollments as students_count' => fn (Builder $query) => $query->where('status', EnrollmentStatus::Approved)])
+            ->latest('updated_at')
+            ->latest('id')
+            ->get()
+            ->sortBy(fn (Course $course): int => match ($course->status) {
+                CourseStatus::Enrolling, CourseStatus::InProgress => 0,
+                CourseStatus::Completed => 2,
+                default => 1,
+            })
+            ->take(self::TAUGHT_COURSES)
+            ->values()
+            ->toBase();
     }
 
     /**

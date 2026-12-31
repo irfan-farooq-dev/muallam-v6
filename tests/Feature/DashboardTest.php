@@ -141,4 +141,28 @@ class DashboardTest extends TestCase
             ->assertSeeInOrder(['Web Engineering', 'Cloud Computing', 'Old course', 'Finished'])->assertDontSee('Archived course');
         $this->actingAs($user)->get(route('classroom.show', $finished))->assertOk();
     }
+
+    public function test_instructors_open_the_courses_they_teach(): void
+    {
+        $instructor = User::factory()->create();
+        $teach = fn (string $title, CourseStatus $status) => Course::factory()->for($instructor, 'instructor')->create(['title' => $title, 'status' => $status]);
+
+        $this->actingAs($instructor)->get(route('dashboard'))->assertDontSee('data-taught-courses', false);
+
+        $teach('Taught before', CourseStatus::Completed);
+        $cloud = $teach('Cloud Computing', CourseStatus::InProgress);
+        $teach('Next term draft', CourseStatus::Draft);
+        $teach('Called off course', CourseStatus::Cancelled);
+        $teach('Archived course', CourseStatus::Archived);
+        Course::factory()->enrolling()->create(['title' => 'Course of someone else']);
+        CourseEnrollment::factory()->for($cloud)->approved()->count(2)->create();
+        CourseEnrollment::factory()->for($cloud)->create();
+
+        $this->actingAs($instructor)->get(route('dashboard'))->assertOk()
+            ->assertSeeInOrder(['Courses you teach', 'Cloud Computing', '2 students', 'Next term draft', 'No students yet', 'Taught before'])
+            ->assertSee('href="'.route('instructor.courses.syllabus', $cloud).'"', false)
+            ->assertSee(route('instructor.courses.attendance', $cloud))
+            ->assertDontSee('Called off course')->assertDontSee('Archived course')->assertDontSee('Course of someone else')
+            ->assertDontSee('data-enrolled-courses', false);
+    }
 }

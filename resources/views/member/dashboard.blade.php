@@ -9,9 +9,44 @@
 @endsection
 
 @section('member_content')
-    <p class="text-secondary mb-4">Hi {{ auth()->user()->name }}, {{ $courses->isEmpty() ? "here's how your writing is doing." : 'welcome back.' }}</p>
+    <p class="text-secondary mb-4">Hi {{ auth()->user()->name }}, {{ $courses->isEmpty() && $taughtCourses->isEmpty() ? "here's how your writing is doing." : 'welcome back.' }}</p>
 
     @include('courses.partials.suggested-courses')
+
+    @if ($taughtCourses->isNotEmpty())
+        <div class="card mb-4" data-taught-courses>
+            <div class="card-header d-flex align-items-center justify-content-between gap-2">
+                <h3 class="card-title mb-0"><i class="bi bi-easel me-1"></i>{{ $taughtCourses->count() === 1 ? 'Course you teach' : 'Courses you teach' }}</h3>
+                <a href="{{ route('instructor.courses.index') }}" class="small">My courses</a>
+            </div>
+            <div class="list-group list-group-flush">
+                @foreach ($taughtCourses as $course)
+                    @php
+                        $links = array_filter([
+                            ['Activities', 'bi-clipboard-check', route('instructor.courses.activities.index', $course)],
+                            $course->isSelfPaced() ? null : ['Attendance', 'bi-person-check', route('instructor.courses.attendance', $course)],
+                            $course->isSelfPaced() ? null : ['Results', 'bi-award', route('instructor.courses.results', $course)],
+                            ['Students', 'bi-people', route('instructor.courses.students', $course)],
+                            ['Classroom', 'bi-door-open', route('classroom.show', $course)],
+                        ]);
+                    @endphp
+                    <div class="list-group-item px-4 py-3 d-flex flex-wrap align-items-center gap-3" data-taught-course="{{ $course->slug }}">
+                        <div style="flex: 1 1 16rem; min-width: 0">
+                            <a href="{{ route('instructor.courses.syllabus', $course) }}" class="fw-semibold">{{ $course->title }}</a>
+                            <x-course-status-badge :course="$course" class="ms-1" />
+                            <div class="small text-secondary">{{ trans_choice('{0} No students yet|{1} 1 student|[2,*] :count students', $course->students_count) }}@if ($course->classDetailsLabel()) &middot; {{ $course->classDetailsLabel() }}@endif</div>
+                            <div class="d-flex flex-wrap column-gap-3 row-gap-1 mt-2 small">
+                                @foreach ($links as [$label, $icon, $url])
+                                    <a href="{{ $url }}"><i class="bi {{ $icon }} me-1"></i>{{ $label }}</a>
+                                @endforeach
+                            </div>
+                        </div>
+                        <a href="{{ route('instructor.courses.syllabus', $course) }}" class="btn btn-sm btn-accent"><i class="bi bi-pencil-square me-1"></i>Manage course</a>
+                    </div>
+                @endforeach
+            </div>
+        </div>
+    @endif
 
     @if ($courses->isNotEmpty())
         <div class="card mb-4" data-enrolled-courses>

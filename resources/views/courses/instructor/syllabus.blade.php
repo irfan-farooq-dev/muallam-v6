@@ -76,6 +76,14 @@
                         <div class="small text-secondary">{{ $section->description }}</div>
                     @endif
                 </div>
+                @php($sectionFiles = $section->files())
+                @if ($sectionFiles->count() > 1)
+                    <a href="{{ route('classroom.sections.files', [$course, $section]) }}" class="btn btn-sm btn-outline-accent" data-section-files
+                       title="Download all files of this section in one zip">
+                        <i class="bi bi-file-earmark-zip me-1"></i>Download {{ $sectionFiles->count() }} files
+                        <span class="fw-normal">({{ \App\Support\FileSize::readable((int) $sectionFiles->sum('file_size')) }})</span>
+                    </a>
+                @endif
                 @if ($canEdit && ! $singleSection)
                     @foreach (['up' => 'bi-chevron-up', 'down' => 'bi-chevron-down'] as $direction => $icon)
                         <form method="POST" action="{{ route('instructor.courses.sections.move', [$course, $section]) }}" class="d-inline">
