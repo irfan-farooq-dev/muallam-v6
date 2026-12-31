@@ -5,6 +5,11 @@ use Illuminate\Http\Request;
 
 define('LARAVEL_START', microtime(true));
 
+// Show "Updating" while a newly uploaded release is being installed...
+if (file_exists($updating = __DIR__.'/../bootstrap/updating.php')) {
+    require $updating;
+}
+
 // Determine if the application is in maintenance mode...
 if (file_exists($maintenance = __DIR__.'/../storage/framework/maintenance.php')) {
     require $maintenance;

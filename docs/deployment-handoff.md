@@ -37,7 +37,8 @@ Muallam v5 is a blog built in `~/Projects/PHP/muallam-v5`. It runs on Laravel 13
    - Takes **committed** code via `git archive` and runs `composer install --no-dev` into it.
    - Drops dev files (tests, docs, `.ai`, `.claude`, `CLAUDE.md` and so on).
    - Moves `public/` to `public_html/` and rewrites `index.php` to load `../muallam/...`.
-   - Writes a `RELEASE` file (`<sha>-<UTC time>`) and zips everything into `../muallam-deploy/`.
+   - Writes a `RELEASE` file (`<sha>-<UTC time>`) and zips everything into `../muallam-deploy/`. The zip starts with `INCOMING_RELEASE` and ends with `RELEASE`, so the deploy only starts once everything is extracted.
+   - Visitors see an "Updating, back in a minute" page (503, `bootstrap/updating.php`, loaded first by `index.php`) from the first extracted file until `site:deploy` finishes, for at most 10 minutes.
    - Options: `--ref`, `--app-folder=muallam`, `--output`.
 2. **The user** uploads the zip to the home folder and extracts it, which creates or overwrites `muallam/` and `public_html/`.
 3. **One cron job**, every minute:

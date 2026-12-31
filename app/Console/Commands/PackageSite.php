@@ -75,12 +75,19 @@ class PackageSite extends Command
             File::moveDirectory("{$app}/public", $publicHtml);
             $this->pointIndexAtAppFolder("{$publicHtml}/index.php", $appFolder);
         }
+        File::put("{$app}/INCOMING_RELEASE", $release.PHP_EOL);
         File::put("{$app}/RELEASE", $release.PHP_EOL);
 
         File::ensureDirectoryExists($output);
         $zip = "{$output}/{$appFolder}-{$release}.zip";
         $this->line('Zipping...');
-        $this->runProcess(['zip', '-rqy', $zip, $appFolder, ...($keepPublic ? [] : ['public_html'])], $work, 300);
+        // Files are extracted in this order: INCOMING_RELEASE first turns the "Updating" page on (bootstrap/updating.php),
+        // RELEASE last lets site:deploy start only when everything is there.
+        $first = "{$appFolder}/INCOMING_RELEASE";
+        $last = "{$appFolder}/RELEASE";
+        $this->runProcess(['zip', '-q', $zip, $first], $work);
+        $this->runProcess(['zip', '-rqy', $zip, $appFolder, ...($keepPublic ? [] : ['public_html']), '-x', $first, $last], $work, 300);
+        $this->runProcess(['zip', '-q', $zip, $last], $work);
         File::deleteDirectory($work);
 
         $this->info("Package ready: {$zip}");
@@ -99,7 +106,7 @@ class PackageSite extends Command
         $contents = File::get($index);
         $updated = str_replace("__DIR__.'/../", "__DIR__.'/../{$appFolder}/", $contents);
 
-        if (substr_count($updated, "/../{$appFolder}/") !== 3) {
+        if (substr_count($updated, "/../{$appFolder}/") !== 4) {
             throw new RuntimeException('public/index.php has changed; update PackageSite::pointIndexAtAppFolder().');
         }
 
