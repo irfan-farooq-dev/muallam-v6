@@ -8,6 +8,7 @@ use App\Http\Controllers\Admin\CourseCategoryController as AdminCourseCategoryCo
 use App\Http\Controllers\Admin\CourseChangeRequestController as AdminCourseChangeRequestController;
 use App\Http\Controllers\Admin\CourseController as AdminCourseController;
 use App\Http\Controllers\Admin\DashboardController as AdminDashboardController;
+use App\Http\Controllers\Admin\FeedbackController as AdminFeedbackController;
 use App\Http\Controllers\Admin\PaymentController as AdminPaymentController;
 use App\Http\Controllers\Admin\PostController as AdminPostController;
 use App\Http\Controllers\Admin\PostViewController as AdminPostViewController;
@@ -27,6 +28,7 @@ use App\Http\Controllers\Course\ClassroomController;
 use App\Http\Controllers\Course\ClassScheduleController;
 use App\Http\Controllers\Course\CourseCatalogController;
 use App\Http\Controllers\Course\CourseCheckoutController;
+use App\Http\Controllers\Course\CourseFeedbackController;
 use App\Http\Controllers\Course\CourseQuestionController;
 use App\Http\Controllers\Course\CourseReviewController;
 use App\Http\Controllers\Course\EnrollmentController;
@@ -36,6 +38,7 @@ use App\Http\Controllers\Course\InstructorAttendanceController;
 use App\Http\Controllers\Course\InstructorCourseChangeController;
 use App\Http\Controllers\Course\InstructorCourseController;
 use App\Http\Controllers\Course\InstructorCourseUpdateController;
+use App\Http\Controllers\Course\InstructorFeedbackController;
 use App\Http\Controllers\Course\InstructorMarksSheetController;
 use App\Http\Controllers\Course\InstructorPromoCodeController;
 use App\Http\Controllers\Course\InstructorQuizController;
@@ -104,6 +107,15 @@ Route::get('courses/{course}/promo', [CourseCheckoutController::class, 'quote'])
 Route::get('certificates', [CertificateController::class, 'lookup'])->middleware('throttle:30,1')->name('certificates.lookup');
 Route::get('certificates/{code}', [CertificateController::class, 'show'])->middleware('throttle:60,1')->name('certificates.show');
 Route::get('certificates/{code}/pdf', [CertificateController::class, 'download'])->middleware('throttle:30,1')->name('certificates.download');
+
+// Course feedback for students without an account: the class link emails each a personal link (checked in the
+// controller). The limits are per address, and a whole class may share one (campus Wi-Fi).
+Route::controller(CourseFeedbackController::class)->where(['token' => '[A-Za-z0-9]{32}'])->group(function () {
+    Route::get('feedback/{token}', 'showLink')->middleware('throttle:120,1')->name('feedback.show');
+    Route::post('feedback/{token}', 'emailLink')->middleware('throttle:30,1')->name('feedback.email');
+    Route::get('feedback/{token}/form', 'showPersonal')->middleware('throttle:120,1')->name('feedback.personal');
+    Route::post('feedback/{token}/form', 'storePersonal')->middleware('throttle:60,1')->name('feedback.personal.store');
+});
 
 // Stripe's calls about card payments (signature checked in the controller; no CSRF token).
 Route::post('stripe/webhook', StripeWebhookController::class)->name('stripe.webhook');
@@ -213,6 +225,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
     });
     Route::get('courses/{course}/classroom/sections/{section}/files', SectionDownloadController::class)
         ->scopeBindings()->middleware('throttle:20,1')->name('classroom.sections.files');
+    Route::get('courses/{course}/classroom/feedback', [CourseFeedbackController::class, 'show'])->name('classroom.feedback');
+    Route::post('courses/{course}/classroom/feedback', [CourseFeedbackController::class, 'store'])->middleware('throttle:20,1')->name('classroom.feedback.store');
     Route::get('courses/{course}/classroom/schedule', ClassScheduleController::class)->name('classroom.schedule');
     Route::get('courses/{course}/classroom/attendance', StudentAttendanceController::class)->name('classroom.attendance');
     Route::get('courses/{course}/classroom/marks', [StudentMarksController::class, 'show'])->name('classroom.marks');
@@ -243,6 +257,12 @@ Route::middleware(['auth', 'verified'])->group(function () {
             Route::post('courses/{course}/lectures/{lecture}/move', 'moveLecture')->name('courses.lectures.move');
             Route::post('courses/{course}/lectures/{lecture}/materials', 'storeMaterial')->name('courses.materials.store');
             Route::delete('courses/{course}/lectures/{lecture}/materials/{material}', 'destroyMaterial')->name('courses.materials.destroy');
+        });
+        Route::controller(InstructorFeedbackController::class)->group(function () {
+            Route::get('courses/{course}/feedback', 'show')->name('courses.feedback');
+            Route::post('courses/{course}/feedback/open', 'open')->middleware('throttle:10,1')->name('courses.feedback.open');
+            Route::post('courses/{course}/feedback/close', 'close')->name('courses.feedback.close');
+            Route::put('courses/{course}/feedback/settings', 'updateSettings')->name('courses.feedback.settings');
         });
         Route::scopeBindings()->controller(InstructorMarksSheetController::class)->group(function () {
             Route::get('courses/{course}/results/students/{rosterEntry}', 'show')->name('courses.results.student');
@@ -429,6 +449,7 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'verified', 'admin']
     Route::resource('categories', AdminCategoryController::class)->except(['show']);
     Route::get('courses', [AdminCourseController::class, 'index'])->name('courses.index');
     Route::get('courses/{course}', [AdminCourseController::class, 'show'])->name('courses.show');
+    Route::get('courses/{course}/feedback', AdminFeedbackController::class)->name('courses.feedback');
     Route::post('courses/{course}/approve', [AdminCourseController::class, 'approve'])->name('courses.approve');
     Route::post('courses/{course}/send-back', [AdminCourseController::class, 'sendBack'])->name('courses.send-back');
     Route::post('courses/{course}/feature', [AdminCourseController::class, 'feature'])->name('courses.feature');

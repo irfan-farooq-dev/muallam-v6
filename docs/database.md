@@ -314,6 +314,10 @@ Seeded (`CourseCategorySeeder`, run by `site:deploy`, creates only missing ones,
 | join_email_domain | varchar(100), null | university classes: only members whose email is at this domain (or a subdomain) can join |
 | roster_only | boolean, default false | only members whose email is on the course roster (and not dropped) can join |
 | results_visible | boolean, default false | roster students see their marks (Results tab) |
+| feedback_open | boolean, default false | students can answer the feedback form |
+| feedback_token | varchar(40), null, unique | the class's feedback link for students without an account |
+| feedback_email_domain | varchar(100), null | emails that may use that link; with neither limit set the link is off |
+| feedback_roster_only | boolean, default false | only students on the roster may use that link |
 | rating_average | decimal(3,2), null | average of visible reviews; null = none |
 | rating_count | int unsigned, default 0 | visible reviews |
 | status | varchar(20), default `draft` | `CourseStatus`: draft, pending_review, enrolling, in_progress, completed, cancelled, archived |
@@ -596,6 +600,24 @@ Indexes: `(status, created_at)`, `(course_id, status)`.
 
 Unique `(course_id, user_id)`; index `(course_id, is_hidden, created_at)`. Approved students review once they've started (self-paced: a lesson done or finished; instructor-led: classes started).
 
+### course_feedback
+
+Answers to the feedback form (questions: `App\Services\Course\FeedbackQuestions`). Instructors only see the answers; who sent them shows only on Admin > Courses > Feedback, and not to an admin who teaches the course.
+
+| Column | Type | Notes |
+|---|---|---|
+| id | uuid PK | fully random (version 4), so the instructor's results don't follow the order of answering |
+| course_id | FK courses, cascade on delete | |
+| respondent_key | varchar(255) | `roster:{id}`, `user:{id}` or `email:{address}`; one answer per student |
+| user_id | FK users, null, null on delete | the student's account |
+| course_roster_entry_id | FK course_roster_entries, null, null on delete | |
+| email | varchar(255), null | the confirmed address, when sent through the email link |
+| is_from_link | boolean, default false | sent through the email link |
+| answers | json | question key => 1–5, option or text; skipped questions are left out |
+| created_at | timestamp | |
+
+Unique `(course_id, respondent_key)`.
+
 ### course_questions
 
 The course's Q&A in the classroom; everyone in the course reads and replies.
@@ -858,6 +880,7 @@ courses 1─* course_promo_codes
 courses 1─* course_updates *─1 users (author)
 courses 1─* course_change_requests *─1 users (instructor, reviewer)
 courses 1─* course_reviews *─1 users (student)
+courses 1─* course_feedback *─1 users (student, optional)
 courses 1─* course_questions 1─* course_question_replies *─1 users
 course_questions *─1 course_lectures (optional)
 users 1─* academic_terms (owner)

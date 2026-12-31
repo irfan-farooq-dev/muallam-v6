@@ -83,6 +83,8 @@ class Course extends Model
             'semester_number' => 'integer',
             'roster_only' => 'boolean',
             'results_visible' => 'boolean',
+            'feedback_open' => 'boolean',
+            'feedback_roster_only' => 'boolean',
             'rating_average' => 'decimal:2',
             'rating_count' => 'integer',
             'approved_at' => 'datetime',
@@ -298,6 +300,16 @@ class Course extends Model
     public function reviews(): HasMany
     {
         return $this->hasMany(CourseReview::class);
+    }
+
+    /**
+     * Answers to the feedback form.
+     *
+     * @return HasMany<CourseFeedback, $this>
+     */
+    public function feedback(): HasMany
+    {
+        return $this->hasMany(CourseFeedback::class);
     }
 
     /**

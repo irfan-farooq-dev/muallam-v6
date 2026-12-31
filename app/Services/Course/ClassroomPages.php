@@ -7,10 +7,12 @@ use App\Models\User;
 
 /**
  * The classroom's pages a member can open, for the buttons at the top of each of them: Lessons, Schedule,
- * Attendance, Marks and Q&A.
+ * Attendance, Marks, Q&A and Feedback (while it is open and they haven't answered).
  */
 class ClassroomPages
 {
+    public function __construct(private readonly FeedbackCollector $feedback) {}
+
     /**
      * @return list<array{key: string, label: string, icon: string, url: string}>
      */
@@ -27,6 +29,8 @@ class ClassroomPages
             $this->showsMarks($course, $user)
                 ? ['key' => 'marks', 'label' => 'Marks', 'icon' => 'bi-award', 'url' => route('classroom.marks', $course)] : null,
             ['key' => 'questions', 'label' => 'Q&A', 'icon' => 'bi-chat-square-text', 'url' => route('classroom.questions.index', $course)],
+            $this->feedback->isWaitingFor($course, $user)
+                ? ['key' => 'feedback', 'label' => 'Give feedback', 'icon' => 'bi-chat-heart', 'url' => route('classroom.feedback', $course)] : null,
         ]));
     }
 

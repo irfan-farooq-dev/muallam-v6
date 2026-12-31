@@ -13,6 +13,7 @@ use App\Services\Course\ClassScheduler;
 use App\Services\Course\CourseAttendance;
 use App\Services\Course\CourseCompletion;
 use App\Services\Course\CourseProgress;
+use App\Services\Course\FeedbackCollector;
 use App\Services\Course\QuizAttempts;
 use App\Services\Course\SuggestedCourses;
 use Illuminate\Http\Request;
@@ -71,7 +72,7 @@ class ClassroomController extends Controller
     /**
      * The classroom: the syllabus on the side and one lecture open (the next scheduled one, else the first).
      */
-    public function show(Request $request, Course $course, CourseProgress $progress, QuizAttempts $quizAttempts, CourseCompletion $completion, ClassScheduler $scheduler, CourseAttendance $attendance, ClassroomPages $pages, ?CourseLecture $lecture = null): View
+    public function show(Request $request, Course $course, CourseProgress $progress, QuizAttempts $quizAttempts, CourseCompletion $completion, ClassScheduler $scheduler, CourseAttendance $attendance, ClassroomPages $pages, FeedbackCollector $feedback, ?CourseLecture $lecture = null): View
     {
         Gate::authorize('accessClassroom', $course);
 
@@ -128,6 +129,7 @@ class ClassroomController extends Controller
                 ->keyBy('course_activity_id')
                 ->map(fn (ActivitySubmission $submission): ?ActivitySubmission => $submission->forStudent($activities->find($submission->course_activity_id)))
                 ->filter(),
+            'asksForFeedback' => $feedback->isWaitingFor($course, $request->user()),
             'showsMarks' => $tracksProgress && $pages->showsMarks($course, $request->user()),
         ]);
     }

@@ -45,6 +45,7 @@ enum NotificationKind: string
     case ReviewReplied = 'review_replied';
     case QuestionAsked = 'question_asked';
     case QuestionAnswered = 'question_answered';
+    case FeedbackRequested = 'feedback_requested';
 
     /**
      * Bootstrap Icons name (public site); the admin panel maps it to Boxicons.
@@ -86,6 +87,7 @@ enum NotificationKind: string
             self::ReviewReplied => 'bi-reply',
             self::QuestionAsked => 'bi-question-circle',
             self::QuestionAnswered => 'bi-chat-left-text',
+            self::FeedbackRequested => 'bi-chat-heart',
         };
     }
 
@@ -126,6 +128,7 @@ enum NotificationKind: string
             self::ReviewReplied => 'bx-reply',
             self::QuestionAsked => 'bx-help-circle',
             self::QuestionAnswered => 'bx-message-detail',
+            self::FeedbackRequested => 'bx-comment-detail',
         };
     }
 }

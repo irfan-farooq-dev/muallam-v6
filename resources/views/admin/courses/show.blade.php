@@ -88,6 +88,9 @@
                     @endif
                     <div class="mt-3 d-flex flex-wrap gap-2">
                         <a href="{{ route('courses.show', $course) }}" class="btn btn-sm btn-outline-secondary" target="_blank"><i class="bx bx-show me-1"></i>Course page</a>
+                        @unless ($course->isTaughtBy(auth()->user()))
+                            <a href="{{ route('admin.courses.feedback', $course) }}" class="btn btn-sm btn-outline-secondary"><i class="bx bx-comment-detail me-1"></i>Feedback</a>
+                        @endunless
                         @can('update', $course)
                             <a href="{{ route('instructor.courses.edit', $course) }}" class="btn btn-sm btn-outline-primary"><i class="bx bx-edit-alt me-1"></i>Edit</a>
                         @endcan

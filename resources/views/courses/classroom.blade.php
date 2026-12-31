@@ -26,6 +26,13 @@
                 </div>
             </div>
 
+            @if ($asksForFeedback)
+                <div class="alert alert-info d-flex flex-wrap align-items-center gap-2" data-feedback-request>
+                    <span class="me-auto"><i class="bi bi-chat-heart me-1"></i><strong>How was this course?</strong> Your instructor sees the answers without names.</span>
+                    <a href="{{ route('classroom.feedback', $course) }}" class="btn btn-sm btn-accent">Give feedback</a>
+                </div>
+            @endif
+
             <div class="row g-4">
                 {{-- Syllabus: every lecture, the open one highlighted. --}}
                 <aside class="col-lg-4 col-xxl-3">

@@ -33,7 +33,7 @@
                     <x-breadcrumbs class="mb-2" :items="[['Privacy policy']]" />
                     <article class="legal-page">
                         <h2 class="h3 mb-1">Privacy policy</h2>
-                        <p class="text-secondary small">Last updated: 15 November 2026</p>
+                        <p class="text-secondary small">Last updated: 1 January 2027</p>
 
                         <p>This policy explains what personal information {{ config('app.name') }} collects when you read, write or get in touch, why we need it, and the choices you have. We keep it to what the site needs to work.</p>
 
@@ -53,6 +53,7 @@
                         <p><strong>When you create an account:</strong> your full name, email address and password. Passwords are stored only as a secure one-way hash; we can never see them.</p>
                         <p><strong>When you fill in your profile (optional):</strong> phone number, gender, a short bio, a profile photo and your profile address (for example <code>/users/your-name</code>).</p>
                         <p><strong>When you use the site:</strong> the posts, images, comments and likes you add. If you share a restricted post, we store the email addresses you invite so they can be sent an access link.</p>
+                        <p><strong>When you give feedback on a course:</strong> your answers and who sent them: your account or, if you answered without one, your email address. The instructor sees the answers without names; only the site's admins can look up who sent them, for example to deal with abuse.</p>
                         <p><strong>When you contact us:</strong> your name, email address, the subject and your message, plus the IP address it was sent from (to block abuse).</p>
                         <p><strong>Automatically:</strong> your IP address and browser details are used briefly to keep the site secure, for example to slow down repeated failed sign-ins. We count how many times a post is read, once per visit.
                             @if ($isLoggingViews)
@@ -101,6 +102,7 @@
                                 <li>The view log (post, country, the site the reader came from, time): deleted automatically after 12 months.</li>
                             @endif
                             <li>Images uploaded in the editor but never saved in a post: deleted after 24 hours.</li>
+                            <li>Course feedback: for as long as the course exists. If your account is deleted, the answers stay without it.</li>
                             <li>Contact messages: kept while we deal with them, then deleted.</li>
                         </ul>
                         <p>When an account is deleted, its posts, comments, likes, images and notifications are deleted with it.</p>

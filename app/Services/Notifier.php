@@ -385,13 +385,14 @@ class Notifier
      * Tells a course's students (approved, and for cancellations also those still waiting) about a change.
      *
      * @param  list<EnrollmentStatus>  $statuses
+     * @param  string|null  $route  The page it opens; the classroom by default.
      */
-    public function courseChanged(Course $course, NotificationKind $kind, string $message, ?string $excerpt = null, array $statuses = [EnrollmentStatus::Approved]): void
+    public function courseChanged(Course $course, NotificationKind $kind, string $message, ?string $excerpt = null, array $statuses = [EnrollmentStatus::Approved], ?string $route = null): void
     {
         $students = User::query()
             ->whereIn('id', $course->enrollments()->whereIn('status', $statuses)->select('user_id'))
             ->get();
-        $url = $kind === NotificationKind::CourseCancelled ? $this->path('courses.show', $course) : $this->path('classroom.show', $course);
+        $url = $this->path($route ?? ($kind === NotificationKind::CourseCancelled ? 'courses.show' : 'classroom.show'), $course);
 
         foreach ($students as $student) {
             $student->notify(new SiteNotification($kind, $message, $excerpt, $url, ['course_id' => $course->getKey()]));

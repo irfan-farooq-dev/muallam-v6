@@ -54,6 +54,11 @@
         </li>
     @endif
     <li class="nav-item">
+        <a href="{{ route('instructor.courses.feedback', $course) }}" @class(['nav-link', 'active' => request()->routeIs('instructor.courses.feedback')])>
+            <i class="bi bi-chat-heart me-1"></i>Feedback
+        </a>
+    </li>
+    <li class="nav-item">
         <a href="{{ route('instructor.courses.updates.index', $course) }}" @class(['nav-link', 'active' => request()->routeIs('instructor.courses.updates.*')])>
             <i class="bi bi-megaphone me-1"></i>Updates
         </a>
