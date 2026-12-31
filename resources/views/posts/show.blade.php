@@ -93,7 +93,7 @@
 
                     {{-- Only live public posts: private, restricted, draft and scheduled ones must not be spread around. --}}
                     @if ($isPublic)
-                        <x-share-buttons class="mt-3" :url="route('posts.show', $post)" :title="$post->title" />
+                        <x-share-buttons class="mt-3" :url="route('posts.show', $post)" :title="$post->title" :track-url="route('posts.shared', $post)" />
                     @endif
 
                     <div class="author-box d-flex gap-3 align-items-start mt-4 p-4">

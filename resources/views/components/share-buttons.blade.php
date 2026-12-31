@@ -1,9 +1,10 @@
 {{--
     "Share this post" row: brand buttons that open each network's own share page, plus copy-link and, on phones,
     the device's share sheet. Link previews come from the page's Open Graph tags.
-    Usage: <x-share-buttons :url="route('posts.show', $post)" :title="$post->title" />
+    With track-url, each button used is noted there (Admin > Views).
+    Usage: <x-share-buttons :url="route('posts.show', $post)" :title="$post->title" :track-url="route('posts.shared', $post)" />
 --}}
-@props(['url', 'title'])
+@props(['url', 'title', 'trackUrl' => null])
 
 @php
     $encodedUrl = rawurlencode($url);
@@ -25,12 +26,13 @@
 @endphp
 
 <div {{ $attributes->class(['share-buttons d-flex flex-wrap align-items-center gap-2']) }}
-     x-data="shareButtons(@js($url))">
+     x-data="shareButtons(@js($url), @js($trackUrl))">
     <span class="share-label me-1">Share</span>
 
     @foreach ($networks as $network)
         <a href="{{ $network['href'] }}" class="share-button {{ $network['class'] }}"
            @if ($network['name'] !== 'Email') target="_blank" rel="noopener noreferrer" @endif
+           @click="shared(@js(strtolower($network['name'])))"
            title="Share on {{ $network['name'] }}" aria-label="Share on {{ $network['name'] }}">
             <i class="bi {{ $network['icon'] }}" aria-hidden="true"></i>
         </a>
@@ -46,7 +48,7 @@
     {{-- Phones and some browsers have a built-in share sheet (Messenger, Instagram, SMS, ...). --}}
     <button type="button" class="share-button share-native" x-show="canShare" x-cloak
             title="More ways to share" aria-label="More ways to share"
-            @click="navigator.share({ title: @js($title), url: @js($url) }).catch(() => {})">
+            @click="navigator.share({ title: @js($title), url: @js($url) }).then(() => shared('device')).catch(() => {})">
         <i class="bi bi-share-fill" aria-hidden="true"></i>
     </button>
 </div>
@@ -55,9 +57,23 @@
     @push('scripts')
         <script>
             document.addEventListener('alpine:init', () => {
-                Alpine.data('shareButtons', (url) => ({
+                Alpine.data('shareButtons', (url, trackUrl) => ({
                     copied: false,
                     canShare: typeof navigator.share === 'function',
+
+                    shared(channel) {
+                        if (!trackUrl) {
+                            return;
+                        }
+
+                        // Sent in the background; keepalive lets it finish when the button opens another page.
+                        fetch(trackUrl, {
+                            method: 'POST',
+                            keepalive: true,
+                            headers: { 'X-CSRF-TOKEN': document.querySelector('meta[name=csrf-token]').content, 'Content-Type': 'application/json', Accept: 'application/json' },
+                            body: JSON.stringify({ channel }),
+                        }).catch(() => {});
+                    },
 
                     async copy() {
                         try {
@@ -80,6 +96,7 @@
                         }
 
                         this.copied = true;
+                        this.shared('copy');
                         setTimeout(() => (this.copied = false), 2000);
                     },
                 }));

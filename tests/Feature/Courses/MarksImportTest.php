@@ -520,4 +520,26 @@ class MarksImportTest extends TestCase
 
         return $path;
     }
+
+    public function test_new_and_changed_activities_are_highlighted(): void
+    {
+        $headings = 'Roll No.,Name,Quiz 1 (10),Quiz 2 (10)';
+        $this->upload(['BITF23M001,FATIMA,8,7'], $headings);
+        $this->preview()->assertSee('data-import-column="Quiz 1" class="row-added"', false);
+        $this->save();
+        $index = fn (): TestResponse => $this->actingAs($this->instructor)->get(route('instructor.courses.activities.index', $this->course))->assertOk();
+        $this->assertSame(2, substr_count($index()->getContent(), '<tr class="row-added">'));
+        // Only right after the import.
+        $index()->assertDontSee('row-added', false);
+
+        $this->upload(['BITF23M001,FATIMA,9,7,6'], $headings.',Lab 1 (10)');
+        $this->preview()
+            ->assertSee('data-import-column="Quiz 1" class="row-changed"', false)
+            ->assertSee('data-import-column="Quiz 2" class=""', false)
+            ->assertSee('data-import-column="Lab 1" class="row-added"', false)
+            ->assertSeeInOrder(['row-changed">BITF23M001, Quiz 1: 8 → 9'], false);
+        $this->save();
+        $html = $index()->assertSee('New from the sheet')->assertSee('Changed by the sheet')->getContent();
+        $this->assertSame([1, 1], [substr_count($html, '<tr class="row-added">'), substr_count($html, '<tr class="row-changed">')]);
+    }
 }

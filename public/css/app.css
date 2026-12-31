@@ -634,6 +634,25 @@ a:hover {
     color: #fff;
 }
 
+/* Marks import: green for what the sheet adds, yellow for what it changes. */
+.row-added { --row-tint: rgba(25, 135, 84, 0.14); --bs-table-bg: var(--row-tint); }
+.row-changed { --row-tint: rgba(255, 193, 7, 0.22); --bs-table-bg: var(--row-tint); }
+
+.list-group-item.row-changed {
+    background-color: var(--row-tint) !important;
+}
+
+.cell-added,
+.cell-changed {
+    font-weight: 700;
+}
+
+.table > tbody > tr > .cell-added { color: #146c43; }
+.table > tbody > tr > .cell-changed { color: #8a5a00; }
+
+.badge-added { background-color: #198754; color: #fff; }
+.badge-changed { background-color: #ffc107; color: #332701; }
+
 /* Tables and lists in a card line up with its heading instead of touching the sides. */
 .member-area .card,
 .classroom .card {

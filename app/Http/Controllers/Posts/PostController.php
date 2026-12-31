@@ -11,6 +11,7 @@ use App\Services\PostLikes;
 use App\Services\PostSharing;
 use App\Services\ShareLinks;
 use App\Services\ViewAs;
+use App\Support\VisitSource;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -79,11 +80,14 @@ class PostController extends Controller
         ]);
     }
 
+    /**
+     * Search engines and scrapers. Every real browser says which languages its user reads; many scrapers don't.
+     */
     private function isBot(Request $request): bool
     {
         $agent = (string) $request->userAgent();
 
-        return $agent === '' || preg_match((string) config('muallam.bot_user_agents'), $agent) === 1;
+        return $agent === '' || (string) $request->headers->get('Accept-Language') === '' || preg_match((string) config('muallam.bot_user_agents'), $agent) === 1;
     }
 
     /**
@@ -107,7 +111,7 @@ class PostController extends Controller
         $post->views_count++;
 
         if (Setting::enabled(Setting::LOG_VIEW_COUNTRIES) && ! $this->isBot($request)) {
-            dispatch(new LogPostView($post->getKey(), $request->user()?->getKey(), $request->ip(), now()))->afterResponse();
+            dispatch(new LogPostView($post->getKey(), $request->user()?->getKey(), $request->ip(), now(), VisitSource::of($request)))->afterResponse();
         }
 
         $request->session()->put('viewed_posts', [...$viewed, $post->getKey()]);

@@ -11,7 +11,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 /**
  * One counted view of a post, logged while "Log the country of views" is on (Admin > Views).
  */
-#[Fillable(['post_id', 'user_id', 'country_code', 'viewed_at'])]
+#[Fillable(['post_id', 'user_id', 'country_code', 'source', 'viewed_at'])]
 class PostView extends Model
 {
     /** @use HasFactory<PostViewFactory> */

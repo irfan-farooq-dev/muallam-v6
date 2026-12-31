@@ -2,9 +2,11 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Enums\Course\EnrollmentStatus;
 use App\Enums\UserRole;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\UpdateUserRequest;
+use App\Models\Course\Course;
 use App\Models\User;
 use App\Services\UserDeletion;
 use App\Services\UserSessions;
@@ -17,13 +19,29 @@ class UserController extends Controller
 {
     private const PER_PAGE = 20;
 
+    /**
+     * A class is shown on one page.
+     */
+    private const PER_PAGE_OF_COURSE = 100;
+
+    /**
+     * @var array<string, string>
+     */
+    public const SORTS = ['newest' => 'Newest first', 'name' => 'Name', 'email' => 'Email'];
+
     public function index(Request $request): View
     {
         $search = trim((string) $request->query('search'));
         $filters = $request->only(['role', 'status', 'verified']);
+        $sort = array_key_exists((string) $request->query('sort'), self::SORTS) ? (string) $request->query('sort') : 'newest';
+        $isEnrolled = fn ($query) => $query->where('status', EnrollmentStatus::Approved);
+        $courses = Course::query()->whereHas('enrollments', $isEnrolled)->withCount(['enrollments as students_count' => $isEnrolled])->orderBy('title')->get(['id', 'title', 'code', 'class_section']);
+        $course = $courses->firstWhere('id', $request->integer('course'));
 
         $users = User::query()
             ->withCount('posts')
+            ->with(['courseEnrollments' => fn ($query) => $isEnrolled($query)->with('course:id,title,code,class_section')])
+            ->when($course, fn (Builder $query) => $query->whereHas('courseEnrollments', fn (Builder $enrollment) => $isEnrolled($enrollment)->where('course_id', $course->getKey())))
             ->when($search !== '', function (Builder $query) use ($search): void {
                 $like = '%'.addcslashes($search, '%_\\').'%';
                 $query->where(fn (Builder $match) => $match->where('name', 'like', $like)->orWhere('email', 'like', $like)->orWhere('slug', 'like', $like));
@@ -34,15 +52,20 @@ class UserController extends Controller
             ->when(($filters['status'] ?? null) === 'online', fn (Builder $query) => $query->online())
             ->when(($filters['verified'] ?? null) === 'yes', fn (Builder $query) => $query->whereNotNull('email_verified_at'))
             ->when(($filters['verified'] ?? null) === 'no', fn (Builder $query) => $query->whereNull('email_verified_at'))
+            ->when($sort !== 'newest', fn (Builder $query) => $query->orderBy($sort))
             ->latest()
             ->latest('id')
-            ->paginate(self::PER_PAGE)
+            ->paginate($course ? self::PER_PAGE_OF_COURSE : self::PER_PAGE)
             ->withQueryString();
 
         return view('admin.users.index', [
             'users' => $users,
             'search' => $search,
             'filters' => $filters,
+            'courses' => $courses,
+            'course' => $course,
+            'sort' => $sort,
+            'sorts' => self::SORTS,
             'roles' => UserRole::cases(),
             'onlineCount' => User::query()->online()->count(),
         ]);

@@ -41,7 +41,7 @@ class PostController extends Controller
 
         $posts = Post::query()
             ->with(['user:id,name,slug,avatar', 'category:id,name,slug'])
-            ->withCount(['adminEdits as pending_admin_edits_count' => fn (Builder $query) => $query->whereNull('resolved_at')])
+            ->withCount(['shareClicks', 'adminEdits as pending_admin_edits_count' => fn (Builder $query) => $query->whereNull('resolved_at')])
             ->when($search !== '', fn (Builder $query) => $query->where('title', 'like', '%'.addcslashes($search, '%_\\').'%'))
             ->when($author !== '', function (Builder $query) use ($author): void {
                 $like = '%'.addcslashes($author, '%_\\').'%';

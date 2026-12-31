@@ -31,17 +31,30 @@ class InstructorStudentsController extends Controller
 {
     public function __construct(private Notifier $notifier, private CourseProgress $progress, private CourseCompletion $completion) {}
 
-    public function index(Course $course): View
+    /**
+     * How the enrolled students can be listed (`?sort=`). University emails start with the roll number.
+     *
+     * @var array<string, string>
+     */
+    public const SORTS = ['name' => 'Name', 'email' => 'Email', 'newest' => 'Newest first'];
+
+    public function index(Request $request, Course $course): View
     {
         Gate::authorize('manage', $course);
 
         $enrollments = $course->enrollments()->with(['user:id,name,slug,email,avatar', 'certificate'])->latest()->get();
-        $approved = $enrollments->where('status', EnrollmentStatus::Approved)->sortBy(fn (CourseEnrollment $enrollment) => $enrollment->user->name)->values();
+        $sort = array_key_exists((string) $request->query('sort'), self::SORTS) ? (string) $request->query('sort') : 'name';
+        $approved = $enrollments->where('status', EnrollmentStatus::Approved);
+        $approved = ($sort === 'newest'
+            ? $approved->sortByDesc('approved_at')
+            : $approved->sortBy(fn (CourseEnrollment $enrollment): string => mb_strtolower($enrollment->user->{$sort}), SORT_NATURAL))->values();
 
         return view('courses.instructor.students', [
             'course' => $course,
             'pending' => $enrollments->where('status', EnrollmentStatus::Pending)->values(),
             'approved' => $approved,
+            'sort' => $sort,
+            'sorts' => self::SORTS,
             'progress' => $this->progress->forEnrollments($approved),
             'requirements' => $this->completion->requirementsFor($course, $approved),
             'others' => $enrollments->whereNotIn('status', [EnrollmentStatus::Pending, EnrollmentStatus::Approved])->values(),

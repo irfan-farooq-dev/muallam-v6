@@ -12,7 +12,7 @@
 
 <div {{ $attributes->class(['dropdown notification-bell', 'notification-bell-admin' => $isAdmin]) }}
      x-data="notificationBell(@js(route('notifications.feed')), {{ $unread }})"
-     x-init="$el.addEventListener('show.bs.dropdown', () => refresh())">
+     x-init="$el.addEventListener('show.bs.dropdown', () => refresh()); $el.addEventListener('shown.bs.dropdown', () => $refs.list.scrollTop = 0)">
     <button type="button" @class(['btn btn-link notification-bell-toggle position-relative', 'nav-link' => $isAdmin])
             data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false"
             :aria-label="unread ? `Notifications, ${unread} unread` : 'Notifications'" aria-label="Notifications">
@@ -29,7 +29,7 @@
             </form>
         </div>
 
-        <div class="notification-menu-list">
+        <div class="notification-menu-list" x-ref="list">
             <div class="text-center text-secondary small py-4" x-show="!loaded">Loading…</div>
             <div class="text-center text-secondary small py-4" x-show="loaded && items.length === 0" x-cloak>No notifications yet.</div>
             <template x-for="item in items" :key="item.id">

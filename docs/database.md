@@ -225,7 +225,7 @@ Rules: nobody is notified of their own actions. Likes and admin edits on the sam
 
 ## post_views
 
-The view log behind Admin > Views. One row per counted post view (same rule as `posts.views_count`: once per visitor session, never the author), written only while the `log_view_countries` setting is on. Bots are skipped. The country comes from a free IP lookup (config `muallam.country_lookup_url`, cached 30 days per hashed IP) after the page is sent; the IP itself is never stored.
+The view log behind Admin > Views. One row per counted post view (same rule as `posts.views_count`: once per visitor session, never the author), written only while the `log_view_countries` setting is on. Bots are skipped (by browser name, or when the browser names no language). The country comes from a free IP lookup (config `muallam.country_lookup_url`, cached 30 days per hashed IP) after the page is sent; the IP itself is never stored.
 
 | Column | Type | Notes |
 |---|---|---|
@@ -233,9 +233,21 @@ The view log behind Admin > Views. One row per counted post view (same rule as `
 | post_id | FK posts, cascade on delete | |
 | user_id | FK users, null, null on delete | the reader, when signed in |
 | country_code | char(2), null | ISO code, e.g. `PK`; null = unknown or local address |
+| source | varchar(100), null | the site the reader came from (`App\Support\VisitSource`): Facebook, Google, or its address; null = not known or this site |
 | viewed_at | timestamp | indexed; also (`post_id`, `viewed_at`) |
 
 `views:prune` (daily) deletes rows older than 365 days.
+
+## post_share_clicks
+
+Uses of the share buttons under public posts, shown on Admin > Views and Admin > Posts. Counted once per button and visitor session; who used it isn't stored. (Invitations to restricted posts are `post_shares`, links with a code `post_share_links`.)
+
+| Column | Type | Notes |
+|---|---|---|
+| id | bigint PK | |
+| post_id | FK posts, cascade on delete | |
+| channel | varchar(20) | `PostShareClick::CHANNELS`: facebook, whatsapp, linkedin, x, telegram, email, copy, device |
+| shared_at | timestamp | indexed |
 
 ## settings
 
@@ -836,6 +848,7 @@ posts 1─* post_share_links
 posts 1─* post_images *─1 users (uploader)
 posts 1─* post_admin_edits *─1 users (editor)
 posts 1─* post_views *─1 users (reader, optional)
+posts 1─* post_share_clicks
 users 1─* courses (instructor) *─1 course_categories
 courses 1─* course_sections 1─* course_lectures 1─* lecture_materials
 course_lectures *─1 posts (optional)

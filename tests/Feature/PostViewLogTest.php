@@ -8,7 +8,9 @@ use App\Models\PostView;
 use App\Models\Setting;
 use App\Models\User;
 use App\Services\CountryLookup;
+use App\Support\VisitSource;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
 
@@ -128,7 +130,7 @@ class PostViewLogTest extends TestCase
             ->assertOk()
             ->assertSee('your IP address is sent to a lookup service (country.is)')
             ->assertSee("readers' IP addresses are sent to the lookup service country.is", false)
-            ->assertSee('The view log (post, country, time): deleted automatically after 12 months.');
+            ->assertSee('The view log (post, country, the site the reader came from, time): deleted automatically after 12 months.');
 
         Setting::put(Setting::LOG_VIEW_COUNTRIES, false);
 
@@ -136,7 +138,7 @@ class PostViewLogTest extends TestCase
             ->assertOk()
             ->assertSee('We do not record who read it or where from.')
             ->assertDontSee('country.is')
-            ->assertDontSee('The view log (post, country, time)');
+            ->assertDontSee('The view log (post, country');
     }
 
     public function test_privacy_policy_keeps_the_retention_line_while_earlier_logged_views_remain(): void
@@ -147,7 +149,7 @@ class PostViewLogTest extends TestCase
         $this->get(route('privacy'))
             ->assertDontSee('country.is')
             ->assertSee("Reads saved earlier with the reader's country are kept", false)
-            ->assertSee('The view log (post, country, time): deleted automatically after 12 months.');
+            ->assertSee('The view log (post, country, the site the reader came from, time): deleted automatically after 12 months.');
     }
 
     public function test_logged_views_older_than_a_year_are_pruned(): void
@@ -159,5 +161,56 @@ class PostViewLogTest extends TestCase
 
         $this->assertModelMissing($old);
         $this->assertModelExists($recent);
+    }
+
+    public function test_the_site_a_reader_came_from_is_logged(): void
+    {
+        foreach ([
+            ['https://l.facebook.com/l.php?u=x', '', 'Facebook'],
+            [null, '?fbclid=abc', 'Facebook'],
+            ['android-app://com.linkedin.android/', '', 'LinkedIn'],
+            ['https://www.google.com.pk/', '', 'Google'],
+            ['https://www.some-blog.example/page', '', 'some-blog.example'],
+            [route('home'), '', null],
+            [null, '', null],
+        ] as [$referer, $query, $expected]) {
+            $request = Request::create(route('home').$query, server: $referer === null ? [] : ['HTTP_REFERER' => $referer]);
+
+            $this->assertSame($expected, VisitSource::of($request), $referer.$query);
+        }
+
+        $this->fakeCountryService();
+        $this->withHeader('Referer', 'https://t.co/abc');
+        $this->viewFrom(Post::factory()->published()->create(), '8.8.8.8');
+
+        $this->assertSame('X', PostView::sole()->source);
+    }
+
+    public function test_visitors_whose_browser_names_no_language_are_not_logged(): void
+    {
+        $this->fakeCountryService();
+        $this->withHeader('Accept-Language', '');
+        $this->viewFrom(Post::factory()->published()->create(), '8.8.8.8');
+
+        $this->assertDatabaseCount('post_views', 0);
+    }
+
+    public function test_admin_can_look_at_one_countrys_latest_views(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $read = Post::factory()->published()->create(['title' => 'Read in Singapore']);
+        $other = Post::factory()->published()->create(['title' => 'Read in Pakistan']);
+        PostView::factory()->for($read)->count(2)->create(['country_code' => 'SG', 'viewed_at' => now()->subHour(), 'source' => 'Google']);
+        PostView::factory()->for($read)->create(['country_code' => 'SG', 'viewed_at' => now()->subDays(3)]);
+        PostView::factory()->for($other)->create(['country_code' => 'PK', 'viewed_at' => now()->subDays(2)]);
+        PostView::factory()->for($other)->create(['country_code' => null, 'viewed_at' => now()->subDays(2)]);
+
+        $this->actingAs($admin)->get(route('admin.views.index', ['country' => 'SG']))->assertOk()
+            ->assertSee('Showing views from <strong>Singapore</strong> only.', false)
+            ->assertSee('2 in the last 24 hours')
+            ->assertSeeInOrder(['Top countries', 'Singapore', 'Pakistan', 'Came from', 'Google', 'Latest views', 'Read in Singapore', 'Guest'])
+            ->assertDontSee('Read in Pakistan');
+        $this->actingAs($admin)->get(route('admin.views.index', ['country' => 'unknown']))->assertOk()
+            ->assertSee('Read in Pakistan')->assertDontSee('Read in Singapore');
     }
 }

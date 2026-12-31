@@ -52,4 +52,30 @@ class ShareButtonsTest extends TestCase
                 ->assertDontSee('share-buttons', false);
         }
     }
+
+    public function test_using_a_share_button_is_counted_once_per_visit_and_shown_to_admins(): void
+    {
+        $post = Post::factory()->published()->create(['title' => 'Shared post']);
+        $this->get(route('posts.show', $post))->assertSee('posts\/'.$post->slug.'\/shared', false);
+
+        foreach (['whatsapp', 'whatsapp', 'copy'] as $channel) {
+            $this->postJson(route('posts.shared', $post), ['channel' => $channel])->assertNoContent();
+        }
+
+        $this->postJson(route('posts.shared', $post), ['channel' => 'pigeon'])->assertJsonValidationErrors('channel');
+        $this->assertSame(['whatsapp', 'copy'], $post->shareClicks()->orderBy('id')->pluck('channel')->all());
+
+        $admin = User::factory()->admin()->create();
+        $this->actingAs($admin)->get(route('admin.views.index'))->assertOk()
+            ->assertSee('WhatsApp: 1')->assertSee('Link copied: 1')->assertSeeInOrder(['data-shares', 'Shared post', '<strong>2</strong>'], false);
+        $this->actingAs($admin)->get(route('admin.posts.index'))->assertOk()->assertSee('<i class="bx bx-share-alt"></i> 2', false);
+    }
+
+    public function test_shares_of_posts_that_are_not_public_are_not_counted(): void
+    {
+        $post = Post::factory()->private()->create();
+
+        $this->postJson(route('posts.shared', $post), ['channel' => 'copy'])->assertNotFound();
+        $this->assertDatabaseCount('post_share_clicks', 0);
+    }
 }

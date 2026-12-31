@@ -114,6 +114,16 @@ class Post extends Model
     }
 
     /**
+     * Uses of the share buttons while the post is public.
+     *
+     * @return HasMany<PostShareClick, $this>
+     */
+    public function shareClicks(): HasMany
+    {
+        return $this->hasMany(PostShareClick::class);
+    }
+
+    /**
      * Links (with a code) that open this private or restricted post, e.g. sent on WhatsApp.
      *
      * @return HasMany<PostShareLink, $this>

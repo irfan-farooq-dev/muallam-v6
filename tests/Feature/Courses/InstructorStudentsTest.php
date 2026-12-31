@@ -148,4 +148,19 @@ class InstructorStudentsTest extends TestCase
 
         $this->assertSame("“Databases course” now starts on {$newDate->format('j M Y')}", $approved->user->notifications()->sole()->data['message']);
     }
+
+    public function test_enrolled_students_can_be_sorted_by_email_or_newest(): void
+    {
+        foreach ([['Ali', 'bitf23m020', 3], ['Maha', 'bitf23m003', 1], ['Zara', 'BITF23M001', 2]] as [$name, $email, $daysAgo]) {
+            CourseEnrollment::factory()->for($this->course)->for(User::factory()->create(['name' => $name.' Student', 'email' => $email.'@pucit.edu.pk']))
+                ->approved()->create(['approved_at' => now()->subDays($daysAgo)]);
+        }
+
+        $list = fn (array $query) => $this->actingAs($this->course->instructor)->get(route('instructor.courses.students', [$this->course, ...$query]))->assertOk();
+
+        $list([])->assertSeeInOrder(['Ali Student', 'Maha Student', 'Zara Student']);
+        $list(['sort' => 'email'])->assertSeeInOrder(['Zara Student', 'Maha Student', 'Ali Student']);
+        $list(['sort' => 'newest'])->assertSeeInOrder(['Maha Student', 'Zara Student', 'Ali Student']);
+        $list(['sort' => 'password'])->assertSeeInOrder(['Ali Student', 'Maha Student', 'Zara Student']);
+    }
 }

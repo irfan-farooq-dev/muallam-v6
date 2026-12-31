@@ -86,7 +86,12 @@
     </div>
 
     <div class="card mb-4">
-        <div class="card-header"><h3 class="card-title mb-0">What will be saved</h3></div>
+        <div class="card-header"><h3 class="card-title mb-0">What will be saved</h3>
+            <div class="small mt-2 d-flex flex-wrap gap-2" data-import-legend>
+                <span class="badge badge-added">New: not on the site yet</span>
+                <span class="badge badge-changed">Changed: replaces marks or a total already saved</span>
+            </div>
+        </div>
         <div class="table-responsive">
             <table class="table table-sm align-middle mb-0 small">
                 <thead>
@@ -101,8 +106,8 @@
                 </thead>
                 <tbody>
                     @foreach ($sheet['activities'] as $column)
-                        <tr data-import-column="{{ $column['title'] }}">
-                            <td><span class="fw-semibold">{{ $column['title'] }}</span>@if ($column['id'] === null) <span class="badge bg-label-info">New activity</span>@endif</td>
+                        <tr data-import-column="{{ $column['title'] }}" @class(['row-added' => $column['id'] === null, 'row-changed' => $column['id'] !== null && ($column['changed'] > 0 || $column['old_total'] !== null)])>
+                            <td><span class="fw-semibold">{{ $column['title'] }}</span>@if ($column['id'] === null) <span class="badge badge-added">New activity</span>@endif</td>
                             <td>
                                 @if ($column['date'])
                                     <span class="text-nowrap">{{ \Carbon\CarbonImmutable::parse($column['date'])->format('D j M Y') }}</span>
@@ -123,13 +128,13 @@
                                 @endif
                             </td>
                             <td class="text-end">{{ $number($column['total']) }}@if ($column['old_total'] !== null)<div class="text-warning">was {{ $number($column['old_total']) }}</div>@endif</td>
-                            <td class="text-end">{{ $column['new'] }}</td>
-                            <td class="text-end">{{ $column['changed'] }}</td>
+                            <td @class(['text-end', 'cell-added' => $column['new'] > 0])>{{ $column['new'] }}</td>
+                            <td @class(['text-end', 'cell-changed' => $column['changed'] > 0])>{{ $column['changed'] }}</td>
                             <td class="text-end">{{ $column['absent'] }}</td>
                         </tr>
                     @endforeach
                     @foreach ($sheet['exams'] as $exam)
-                        <tr data-import-column="{{ $exam['name'] }}">
+                        <tr data-import-column="{{ $exam['name'] }}" @class(['row-changed' => $exam['changed'] > 0 || $exam['old_total'] !== null, 'row-added' => $exam['changed'] === 0 && $exam['old_total'] === null && $exam['new'] > 0 && $exam['new'] === count($exam['cells'])])>
                             <td>
                                 <span class="fw-semibold">{{ $exam['name'] }}</span> <span class="badge bg-label-primary">Exam</span>
                                 @if ($exam['breakdown'] !== [])
@@ -138,8 +143,8 @@
                             </td>
                             <td class="text-secondary">{{ empty($exam['date']) ? '–' : \Carbon\CarbonImmutable::parse($exam['date'])->format('D j M Y') }}</td>
                             <td class="text-end">{{ $number($exam['total']) }}@if ($exam['old_total'] !== null)<div class="text-warning">was {{ $number($exam['old_total']) }}</div>@endif</td>
-                            <td class="text-end">{{ $exam['new'] }}</td>
-                            <td class="text-end">{{ $exam['changed'] }}</td>
+                            <td @class(['text-end', 'cell-added' => $exam['new'] > 0])>{{ $exam['new'] }}</td>
+                            <td @class(['text-end', 'cell-changed' => $exam['changed'] > 0])>{{ $exam['changed'] }}</td>
                             <td class="text-end">{{ $exam['absent'] }}</td>
                         </tr>
                     @endforeach
@@ -153,7 +158,7 @@
             <div class="card-header"><h3 class="card-title mb-0">Marks that will change</h3></div>
             <ul class="list-group list-group-flush small">
                 @foreach (array_slice($sheet['changes'], 0, $changesShown) as $change)
-                    <li class="list-group-item py-1">{{ $change }}</li>
+                    <li class="list-group-item py-1 row-changed">{{ $change }}</li>
                 @endforeach
                 @if (count($sheet['changes']) > $changesShown)
                     <li class="list-group-item py-1 text-secondary">and {{ count($sheet['changes']) - $changesShown }} more</li>

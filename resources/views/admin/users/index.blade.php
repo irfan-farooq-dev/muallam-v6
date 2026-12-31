@@ -42,9 +42,26 @@
                         <option value="no" @selected(($filters['verified'] ?? '') === 'no')>Not verified</option>
                     </select>
                 </div>
+                <div class="col-md-4">
+                    <label for="course" class="form-label small">Students of course</label>
+                    <select id="course" name="course" class="form-select">
+                        <option value="">Any</option>
+                        @foreach ($courses as $option)
+                            <option value="{{ $option->id }}" @selected($course?->is($option))>{{ collect([$option->code, $option->title, $option->class_section])->filter()->implode(' · ') }} ({{ $option->students_count }})</option>
+                        @endforeach
+                    </select>
+                </div>
+                <div class="col-6 col-md-2">
+                    <label for="sort" class="form-label small">Sort by</label>
+                    <select id="sort" name="sort" class="form-select">
+                        @foreach ($sorts as $key => $label)
+                            <option value="{{ $key }}" @selected($sort === $key)>{{ $label }}</option>
+                        @endforeach
+                    </select>
+                </div>
                 <div class="col-6 col-md-2 d-flex gap-2">
                     <button type="submit" class="btn btn-primary flex-grow-1">Filter</button>
-                    @if ($search !== '' || array_filter($filters))
+                    @if ($search !== '' || array_filter($filters) || $course || $sort !== 'newest')
                         <a href="{{ route('admin.users.index') }}" class="btn btn-outline-secondary" title="Clear filters"><i class="bx bx-x"></i></a>
                     @endif
                 </div>
@@ -76,6 +93,13 @@
                                             <span class="badge bg-label-secondary ms-1">You</span>
                                         @endif
                                         <div class="small text-muted">{{ $user->email }}</div>
+                                        @if ($user->courseEnrollments->isNotEmpty())
+                                            <div class="small d-flex flex-wrap gap-1 mt-1" data-user-courses>
+                                                @foreach ($user->courseEnrollments as $enrollment)
+                                                    <a href="{{ route('admin.users.index', ['course' => $enrollment->course_id, 'sort' => 'email']) }}" class="badge bg-label-info" title="Show everyone in {{ $enrollment->course->title }}">{{ $enrollment->course->code ?: \Illuminate\Support\Str::limit($enrollment->course->title, 30) }}</a>
+                                                @endforeach
+                                            </div>
+                                        @endif
                                     </div>
                                 </div>
                             </td>

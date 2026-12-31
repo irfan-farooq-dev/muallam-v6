@@ -474,6 +474,12 @@
     border-color: #444564;
 }
 
+/* Marks import: added and changed rows. */
+[data-bs-theme="dark"] .row-added { --row-tint: rgba(25, 135, 84, 0.3); }
+[data-bs-theme="dark"] .row-changed { --row-tint: rgba(255, 193, 7, 0.2); }
+[data-bs-theme="dark"] .table > tbody > tr > .cell-added { color: #75d6a5; }
+[data-bs-theme="dark"] .table > tbody > tr > .cell-changed { color: #ffd55c; }
+
 /* Dropped students: a dark red row with readable text. */
 [data-bs-theme="dark"] .row-dropped {
     --dropped-color: #f0a0a0;

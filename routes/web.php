@@ -65,6 +65,7 @@ use App\Http\Controllers\Posts\PostEditorController;
 use App\Http\Controllers\Posts\PostImageUploadController;
 use App\Http\Controllers\Posts\PostLikeController;
 use App\Http\Controllers\Posts\PostPreviewController;
+use App\Http\Controllers\Posts\PostShareClickController;
 use App\Http\Controllers\Posts\PostShareController;
 use App\Http\Controllers\Posts\PostShareLinkController;
 use App\Http\Controllers\Posts\ShareLinkAccessController;
@@ -466,6 +467,7 @@ Route::post('posts/{post}/access', [PostAccessController::class, 'unlock'])->mid
 
 // Registered last so fixed addresses such as /posts/create are matched first.
 Route::get('posts/{post}', [PostController::class, 'show'])->name('posts.show');
+Route::post('posts/{post}/shared', PostShareClickController::class)->middleware('throttle:30,1')->name('posts.shared');
 
 /*
  * Addresses from the old muallam.com, sent permanently to their new home.

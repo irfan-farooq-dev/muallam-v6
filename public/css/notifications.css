@@ -48,6 +48,36 @@
     overflow-y: auto;
 }
 
+/*
+ * Admin navbar below desktop width: Sneat keeps menus there in the flow of the bar, which centred this one over it, so
+ * its first notifications ended above the top of the page. Hang it below the bar instead; on phones across its full width.
+ */
+@media (max-width: 1199.98px) {
+    .notification-bell-admin .notification-menu {
+        position: absolute;
+        top: 100%;
+    }
+}
+
+@media (max-width: 767.98px) {
+    .notification-bell-admin {
+        position: static;
+    }
+
+    .notification-bell-admin .notification-menu {
+        left: 0;
+        right: 0;
+        width: auto;
+        max-width: none;
+    }
+}
+
+@media (max-height: 560px) {
+    .notification-menu-list {
+        max-height: max(140px, calc(100vh - 13rem));
+    }
+}
+
 .notification-menu-footer {
     display: block;
     padding: 0.6rem 1rem;

@@ -181,7 +181,20 @@
     </div>
 
     <div class="card mb-4">
-        <div class="card-header"><h3 class="card-title mb-0">Enrolled students <span class="badge bg-label-success ms-1">{{ $approved->count() }}</span></h3></div>
+        <div class="card-header d-flex flex-wrap align-items-center justify-content-between gap-2" id="enrolled">
+            <h3 class="card-title mb-0">Enrolled students <span class="badge bg-label-success ms-1">{{ $approved->count() }}</span></h3>
+            @if ($approved->count() > 1)
+                <div class="d-flex align-items-center gap-2 small" data-sort-students>
+                    <span class="text-secondary">Sort by</span>
+                    <div class="btn-group btn-group-sm">
+                        @foreach ($sorts as $key => $label)
+                            <a href="{{ route('instructor.courses.students', [$course, 'sort' => $key]) }}#enrolled" @class(['btn', 'btn-accent' => $sort === $key, 'btn-outline-accent' => $sort !== $key])
+                               @if ($sort === $key) aria-current="true" @endif>{{ $label }}</a>
+                        @endforeach
+                    </div>
+                </div>
+            @endif
+        </div>
         @if ($approved->isEmpty())
             <div class="card-body text-secondary small">Nobody is enrolled yet. Share the course page: {{ route('courses.show', $course) }}</div>
         @else

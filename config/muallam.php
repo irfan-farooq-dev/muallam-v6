@@ -57,7 +57,7 @@ return [
     /*
     | Visitors whose browser name matches this are search engines and other bots: their views are not logged.
     */
-    'bot_user_agents' => '/bot|crawl|spider|slurp|facebookexternalhit|whatsapp|telegram|preview|curl|wget|python|headless|monitor/i',
+    'bot_user_agents' => '/bot|crawl|spider|slurp|facebookexternalhit|whatsapp|telegram|preview|curl|wget|python|headless|monitor|externalagent|chatgpt|perplexity|scrap|axios|go-http|okhttp|httpclient|java\/|node-fetch|undici|phantomjs|selenium|playwright|lighthouse/i',
 
     'reserved_slugs' => [
         'admin', 'administrator', 'api', 'auth', 'bio', 'blog', 'blogs', 'categories',

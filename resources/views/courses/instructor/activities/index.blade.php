@@ -104,7 +104,11 @@
                     </thead>
                     <tbody>
                         @foreach ($activities as $activity)
-                            <tr>
+                            @php
+                                $isJustAdded = in_array($activity->id, session('importedActivities.new', []), true);
+                                $isJustChanged = in_array($activity->id, session('importedActivities.changed', []), true);
+                            @endphp
+                            <tr @class(['row-added' => $isJustAdded, 'row-changed' => $isJustChanged])>
                                 @if ($canEdit)
                                     <td class="text-nowrap">
                                         @foreach (['up' => 'bi-chevron-up', 'down' => 'bi-chevron-down'] as $direction => $icon)
@@ -123,6 +127,11 @@
                                     @unless ($activity->is_published)
                                         <span class="badge bg-label-secondary me-1">Hidden</span>
                                     @endunless
+                                    @if ($isJustAdded)
+                                        <span class="badge badge-added me-1">New from the sheet</span>
+                                    @elseif ($isJustChanged)
+                                        <span class="badge badge-changed me-1">Changed by the sheet</span>
+                                    @endif
                                     @if ($activity->marks_hidden)
                                         <span class="badge bg-label-warning me-1">Marks not shown</span>
                                     @endif

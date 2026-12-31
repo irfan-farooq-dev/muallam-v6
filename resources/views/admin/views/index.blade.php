@@ -8,7 +8,7 @@
             <div>
                 <h5 class="mb-1">Log the country of views</h5>
                 <p class="text-muted small mb-0">
-                    Each counted post view is saved with the visitor's country (the IP address is only used for the lookup, never stored).
+                    Each counted post view is saved with the visitor's country and the site they came from (the IP address is only used for the lookup, never stored).
                     Turn it off if the site gets busy; the view counts on posts keep working either way.
                 </p>
             </div>
@@ -27,7 +27,14 @@
     @if ($post)
         <div class="alert alert-info d-flex flex-wrap align-items-center justify-content-between gap-2">
             <span>Showing views of <strong>{{ $post->title }}</strong> only.</span>
-            <a href="{{ route('admin.views.index') }}" class="btn btn-sm btn-outline-primary">All posts</a>
+            <a href="{{ route('admin.views.index', array_filter(['country' => $country])) }}" class="btn btn-sm btn-outline-primary">All posts</a>
+        </div>
+    @endif
+
+    @if ($country)
+        <div class="alert alert-info d-flex flex-wrap align-items-center justify-content-between gap-2" data-country-filter>
+            <span>Showing views from <strong>{{ $countryName }}</strong> only.</span>
+            <a href="{{ route('admin.views.index', array_filter(['post' => $post?->slug])) }}" class="btn btn-sm btn-outline-primary">All countries</a>
         </div>
     @endif
 
@@ -46,12 +53,15 @@
 
         <div class="col-lg-4">
             <div class="card h-100">
-                <div class="card-header"><h5 class="mb-0">Top countries</h5></div>
+                <div class="card-header d-flex justify-content-between align-items-center"><h5 class="mb-0">Top countries</h5><small class="text-muted">click one for its views</small></div>
                 <ul class="list-group list-group-flush">
-                    @forelse ($countries as $country)
+                    @forelse ($countries as $row)
                         <li class="list-group-item d-flex justify-content-between align-items-center">
-                            <span>{{ $country['name'] }} @if ($country['code'])<small class="text-muted">{{ $country['code'] }}</small>@endif</span>
-                            <span class="fw-semibold">{{ number_format($country['total']) }}</span>
+                            <span>
+                                <a href="{{ route('admin.views.index', array_filter(['post' => $post?->slug, 'country' => $row['key']])) }}">{{ $row['name'] }}</a> @if ($row['code'])<small class="text-muted">{{ $row['code'] }}</small>@endif
+                                @if ($row['last_day'] > 0)<small class="d-block text-muted">{{ number_format($row['last_day']) }} in the last 24 hours</small>@endif
+                            </span>
+                            <span class="fw-semibold">{{ number_format($row['total']) }}</span>
                         </li>
                     @empty
                         <li class="list-group-item text-muted">No views logged in this period yet.</li>
@@ -61,8 +71,53 @@
         </div>
     </div>
 
+    <div class="row g-4 mb-4">
+        <div class="col-lg-8">
+            <div class="card h-100" id="shares" data-shares>
+                <div class="card-header d-flex justify-content-between align-items-center">
+                    <h5 class="mb-0">Shares</h5>
+                    <small class="text-muted">Last {{ \App\Http\Controllers\Admin\PostViewController::DAYS }} days &middot; {{ number_format($shares->sum()) }} in total</small>
+                </div>
+                <div class="card-body">
+                    @if ($shares->isEmpty())
+                        <p class="text-muted mb-2">No share button has been used in this period yet.</p>
+                    @else
+                        <div class="d-flex flex-wrap gap-2 mb-3">
+                            @foreach ($shares as $channel => $count)
+                                <span class="badge bg-label-primary">{{ \App\Models\PostShareClick::CHANNELS[$channel] ?? $channel }}: {{ number_format($count) }}</span>
+                            @endforeach
+                        </div>
+                    @endif
+                    @foreach ($sharedPosts as $row)
+                        <div class="d-flex justify-content-between gap-3 py-1 small">
+                            <a href="{{ route('admin.views.index', ['post' => $row->post->slug]) }}#shares">{{ $row->post->title }}</a>
+                            <span class="text-nowrap"><strong>{{ number_format($row->getAttribute('total')) }}</strong> <span class="text-muted">last <x-local-time :at="$row->shared_at" relative /></span></span>
+                        </div>
+                    @endforeach
+                    <p class="small text-muted mb-0 mt-2">
+                        Counts the share buttons under public posts, once per button and visit. It shows that someone opened Facebook, WhatsApp and so on to share,
+                        not whether they sent it. A link copied from the address bar can't be counted; those show up only as visits, under “Came from”.
+                    </p>
+                </div>
+            </div>
+        </div>
+        <div class="col-lg-4">
+            <div class="card h-100" data-sources>
+                <div class="card-header"><h5 class="mb-0">Came from</h5></div>
+                <ul class="list-group list-group-flush">
+                    @forelse ($sources as $source => $count)
+                        <li class="list-group-item d-flex justify-content-between"><span class="text-break">{{ $source }}</span><span class="fw-semibold">{{ number_format($count) }}</span></li>
+                    @empty
+                        <li class="list-group-item text-muted">No visits from other sites logged yet.</li>
+                    @endforelse
+                    <li class="list-group-item small text-muted">Links opened from WhatsApp or an email usually don't say where they came from.</li>
+                </ul>
+            </div>
+        </div>
+    </div>
+
     @unless ($post)
-        <div class="card">
+        <div class="card mb-4">
             <div class="card-header"><h5 class="mb-0">Most viewed posts</h5></div>
             <div class="table-responsive">
                 <table class="table table-hover align-middle mb-0">
@@ -88,6 +143,31 @@
             </div>
         </div>
     @endunless
+
+    <div class="card" data-latest-views>
+        <div class="card-header">
+            <h5 class="mb-0">Latest views</h5>
+            <small class="text-muted">Many guest views a few seconds or minutes apart, across unrelated posts and from one country, are usually a scraper and not readers.</small>
+        </div>
+        <div class="table-responsive">
+            <table class="table table-sm align-middle mb-0">
+                <thead><tr><th>Time</th><th>Post</th><th>Country</th><th>Came from</th><th>Reader</th></tr></thead>
+                <tbody>
+                    @forelse ($latest as $view)
+                        <tr>
+                            <td class="text-nowrap small"><x-local-time :at="$view->viewed_at" /></td>
+                            <td>{{ $view->post->title }}</td>
+                            <td class="text-nowrap">{{ \App\Services\CountryLookup::countryName($view->country_code) }}</td>
+                            <td>{{ $view->source ?? '–' }}</td>
+                            <td>{{ $view->user?->name ?? 'Guest' }}</td>
+                        </tr>
+                    @empty
+                        <tr><td colspan="5" class="text-muted">No views logged in this period yet.</td></tr>
+                    @endforelse
+                </tbody>
+            </table>
+        </div>
+    </div>
 @endsection
 
 @push('scripts')

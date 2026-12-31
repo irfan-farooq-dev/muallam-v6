@@ -126,7 +126,7 @@ class MarksImport
      */
     public function save(Course $course, array $sheet, User $grader, array $addRollNumbers = [], array $classIds = []): array
     {
-        $result = ['marks' => 0, 'created' => [], 'hidden' => false, 'added' => 0];
+        $result = ['marks' => 0, 'created' => [], 'hidden' => false, 'added' => 0, 'new_ids' => [], 'changed_ids' => []];
 
         foreach ($sheet['activities'] as $index => $column) {
             if (array_key_exists('suggested_class_id', $column) && array_key_exists($index, $classIds)) {
@@ -143,6 +143,12 @@ class MarksImport
             foreach ($sheet['activities'] as $column) {
                 $activity = $this->saveActivity($course, $column, $result);
                 $existing = $this->marks->forEntries($activity, $entries);
+
+                if ($activity->wasRecentlyCreated) {
+                    $result['new_ids'][] = $activity->id;
+                } elseif ($column['changed'] > 0 || $column['old_total'] !== null) {
+                    $result['changed_ids'][] = $activity->id;
+                }
 
                 if ($activity->wasRecentlyCreated || collect($existing)->every(fn (ActivitySubmission $submission): bool => $submission->graded_at === null)) {
                     $activity->forceFill(['marks_hidden' => true])->save();

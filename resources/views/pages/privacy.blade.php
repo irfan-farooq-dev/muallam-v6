@@ -56,13 +56,14 @@
                         <p><strong>When you contact us:</strong> your name, email address, the subject and your message, plus the IP address it was sent from (to block abuse).</p>
                         <p><strong>Automatically:</strong> your IP address and browser details are used briefly to keep the site secure, for example to slow down repeated failed sign-ins. We count how many times a post is read, once per visit.
                             @if ($isLoggingViews)
-                                Each counted read is also saved with the reader's country (and, if you are signed in, your account) so we can see where our readers are. To find the country, your IP address is sent to a lookup service (country.is); the address itself is never stored.
+                                Each counted read is also saved with the reader's country, the site they came from (such as Facebook or Google) and, if you are signed in, your account, so we can see where our readers are. To find the country, your IP address is sent to a lookup service (country.is); the address itself is never stored.
                             @else
                                 We do not record who read it or where from.
                                 @if ($hasViewLog)
                                     Reads saved earlier with the reader's country are kept as described under "How long we keep it".
                                 @endif
                             @endif
+                            When a share button on a post is used, we count which button it was, not who used it.
                             While you are signed in, we note when you were last active (updated about once a minute).</p>
 
                         <h3 id="use">3. How we use it</h3>
@@ -97,7 +98,7 @@
                             <li>Posts, comments and likes: until you or an admin delete them, or your account is deleted.</li>
                             <li>Read notifications: deleted automatically after 90 days.</li>
                             @if ($hasViewLog)
-                                <li>The view log (post, country, time): deleted automatically after 12 months.</li>
+                                <li>The view log (post, country, the site the reader came from, time): deleted automatically after 12 months.</li>
                             @endif
                             <li>Images uploaded in the editor but never saved in a post: deleted after 24 hours.</li>
                             <li>Contact messages: kept while we deal with them, then deleted.</li>

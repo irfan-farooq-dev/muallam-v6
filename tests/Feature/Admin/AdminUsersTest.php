@@ -4,6 +4,8 @@ namespace Tests\Feature\Admin;
 
 use App\Enums\UserRole;
 use App\Models\Comment;
+use App\Models\Course\Course;
+use App\Models\Course\CourseEnrollment;
 use App\Models\Like;
 use App\Models\Post;
 use App\Models\PostImage;
@@ -214,5 +216,24 @@ class AdminUsersTest extends TestCase
     public function test_sidebar_links_to_users(): void
     {
         $this->actingAs($this->admin)->get(route('admin.dashboard'))->assertSee(route('admin.users.index'));
+    }
+
+    public function test_students_of_one_course_are_listed_together_sorted_by_email(): void
+    {
+        $course = Course::factory()->enrolling()->create(['title' => 'Cloud Computing', 'code' => 'EI-339']);
+        $students = collect(['Zara' => 'bitf23m001', 'Ali' => 'bitf23m020', 'Maha' => 'bitf23m003'])
+            ->map(fn (string $email, string $name): User => User::factory()->create(['name' => $name.' Student', 'email' => $email.'@pucit.edu.pk']));
+        $students->each(fn (User $student) => CourseEnrollment::factory()->for($course)->for($student)->approved()->create());
+        $waiting = User::factory()->create(['name' => 'Waiting Person']);
+        CourseEnrollment::factory()->for($course)->for($waiting)->create();
+
+        $this->actingAs($this->admin)->get(route('admin.users.index', ['course' => $course->id, 'sort' => 'email']))->assertOk()
+            ->assertSee('Cloud Computing')->assertSee('(3)')
+            ->assertSeeInOrder(['bitf23m001@', 'bitf23m003@', 'bitf23m020@'])
+            ->assertDontSee('Waiting Person')->assertSee('3 users');
+        $this->actingAs($this->admin)->get(route('admin.users.index', ['sort' => 'name']))->assertOk()
+            ->assertSeeInOrder(['Ali Student', 'Maha Student', 'Waiting Person', 'Zara Student'])->assertSee('data-user-courses', false);
+        $this->actingAs($this->admin)->get(route('admin.courses.show', $course))->assertOk()
+            ->assertSee(route('admin.users.index', ['course' => $course->id, 'sort' => 'email']));
     }
 }

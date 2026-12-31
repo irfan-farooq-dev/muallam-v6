@@ -47,7 +47,7 @@
                     <tr>
                         <th>Post</th>
                         <th>Status</th>
-                        <th class="text-end text-nowrap" title="Views / likes / comments">Stats</th>
+                        <th class="text-end text-nowrap" title="Views / likes / comments / shares">Stats</th>
                         <th>Updated</th>
                         <th class="text-end">Actions</th>
                     </tr>
@@ -69,6 +69,7 @@
                                 <a href="{{ route('admin.views.index', ['post' => $post->slug]) }}" title="Views (see countries)" class="text-reset"><i class="bx bx-show"></i> {{ number_format($post->views_count) }}</a>
                                 <span class="ms-2" title="Likes"><i class="bx bx-like"></i> {{ number_format($post->likes_count) }}</span>
                                 <a href="{{ route('admin.comments.index', ['post' => $post->id]) }}" class="ms-2 text-body" title="Manage comments on this post"><i class="bx bx-comment"></i> {{ number_format($post->comments_count) }}</a>
+                                <a href="{{ route('admin.views.index', ['post' => $post->slug]) }}#shares" class="ms-2 text-body" title="Share buttons used (see which)"><i class="bx bx-share-alt"></i> {{ number_format($post->share_clicks_count) }}</a>
                             </td>
                             <td class="text-nowrap small"><x-local-time :at="$post->updated_at" relative /></td>
                             <td class="text-end text-nowrap">
