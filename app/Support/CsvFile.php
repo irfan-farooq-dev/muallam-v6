@@ -47,14 +47,18 @@ class CsvFile
     }
 
     /**
-     * CSV that Excel opens with the right characters. Text that a spreadsheet would run as a formula is quoted.
+     * CSV that Excel opens with the right characters (the byte-order mark; some programs that read the file need it left
+     * out). Text that a spreadsheet would run as a formula is quoted.
      *
      * @param  list<list<string|int|float>>  $rows
      */
-    public static function make(array $rows): string
+    public static function make(array $rows, bool $withMark = true): string
     {
         $out = fopen('php://temp', 'w+b');
-        fwrite($out, "\xEF\xBB\xBF");
+
+        if ($withMark) {
+            fwrite($out, "\xEF\xBB\xBF");
+        }
 
         foreach ($rows as $row) {
             fputcsv($out, array_map(fn (string|int|float $value): string|int|float => is_string($value) && preg_match('/^[=+\-@\t\r]/', $value) ? "'".$value : $value, $row), ',', '"', '');

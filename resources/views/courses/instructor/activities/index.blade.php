@@ -34,7 +34,8 @@
             <div class="card-body py-3 d-flex flex-wrap align-items-center gap-2">
                 <div style="flex: 1 1 16rem">
                     <div class="fw-semibold"><i class="bi bi-download me-1"></i>Download the marks sheet</div>
-                    <div class="small text-secondary">Every activity and exam, one column each. An empty cell means no mark yet. You can edit the file and upload it again below.</div>
+                    <div class="small text-secondary">Every activity and exam, one column each. An empty cell means no mark yet. You can edit the file and upload it again below.
+                        For the university's CMS, use the <a href="{{ route('instructor.courses.results.cms', $course) }}">University CMS sheet</a>.</div>
                 </div>
                 @if (\App\Support\XlsxFile::isSupported())
                     <a href="{{ route('instructor.courses.activities.export-marks', [$course, 'xlsx']) }}" class="btn btn-sm btn-outline-accent"><i class="bi bi-file-earmark-excel me-1"></i>Excel (.xlsx)</a>

@@ -541,7 +541,7 @@ class CourseResults
     }
 
     /**
-     * @return array{score: float|null, detail: string, pending: int, items: list<array{title: string, obtained: float, total: float, absent: bool, note: string|null, counted: bool}>}
+     * @return array{score: float|null, obtained?: float, detail: string, pending: int, items: list<array{title: string, obtained: float, total: float, absent: bool, note: string|null, counted: bool}>}
      */
     private function examPart(CourseAssessment $exam, ?CourseExamMark $mark): array
     {
@@ -551,6 +551,7 @@ class CourseResults
 
         return [
             'score' => round(min(1, (float) $mark->obtained / (float) $exam->out_of) * (float) $exam->weight, 2),
+            'obtained' => (float) $mark->obtained,
             'detail' => $mark->is_absent ? 'absent'.($mark->absence_note === null ? '' : ': '.$mark->absence_note) : CourseAssessment::number((float) $mark->obtained).' / '.CourseAssessment::number((float) $exam->out_of),
             'pending' => 0,
             'items' => $mark->breakdown === null ? [] : array_map(
@@ -661,6 +662,18 @@ class CourseResults
     }
 
     /**
+     * The share of full marks (0 to 1) in the items that count: each counts equally, or by marks.
+     *
+     * @param  non-empty-array<int, array{obtained: float, total: float}>  $items
+     */
+    public static function fraction(CourseAssessment $category, array $items): float
+    {
+        return min(1, $category->weigh_by_marks
+            ? array_sum(array_column($items, 'obtained')) / array_sum(array_column($items, 'total'))
+            : array_sum(array_map(fn (array $item): float => $item['obtained'] / $item['total'], $items)) / count($items));
+    }
+
+    /**
      * A sessional category's score from its items: each counts equally (or by marks), the lowest N left out.
      *
      * @param  list<array{title: string, obtained: float, total: float, absent: bool, note: string|null, counted: bool}>  $items
@@ -684,12 +697,8 @@ class CourseResults
             }
         }
 
-        $fraction = $category->weigh_by_marks
-            ? array_sum(array_column($items, 'obtained')) / array_sum(array_column($items, 'total'))
-            : array_sum(array_map(fn (array $item): float => $item['obtained'] / $item['total'], $items)) / count($items);
-
         return [
-            'score' => round(min(1, $fraction) * (float) $category->weight, 2),
+            'score' => round(self::fraction($category, $items) * (float) $category->weight, 2),
             'detail' => trans_choice('{1} 1 item|[2,*] :count items', $counted).($counted > count($items) ? ', best '.count($items).' counted' : '').($note !== null ? ', '.$note : ''),
             'pending' => $pending,
             'items' => $all,

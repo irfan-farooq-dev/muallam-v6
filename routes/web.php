@@ -35,6 +35,7 @@ use App\Http\Controllers\Course\EnrollmentController;
 use App\Http\Controllers\Course\InstructorActivityController;
 use App\Http\Controllers\Course\InstructorActivityMarksController;
 use App\Http\Controllers\Course\InstructorAttendanceController;
+use App\Http\Controllers\Course\InstructorCmsSheetController;
 use App\Http\Controllers\Course\InstructorCourseChangeController;
 use App\Http\Controllers\Course\InstructorCourseController;
 use App\Http\Controllers\Course\InstructorCourseUpdateController;
@@ -286,6 +287,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::scopeBindings()->controller(InstructorResultsController::class)->group(function () {
             Route::get('courses/{course}/results', 'show')->name('courses.results');
             Route::get('courses/{course}/results/export', 'export')->name('courses.results.export');
+            Route::get('courses/{course}/results/cms', [InstructorCmsSheetController::class, 'show'])->name('courses.results.cms');
+            Route::get('courses/{course}/results/cms/{format}', [InstructorCmsSheetController::class, 'download'])->whereIn('format', ['csv', 'xlsx'])->name('courses.results.cms.download');
             Route::post('courses/{course}/results/university-scheme', 'universityScheme')->name('courses.results.university-scheme');
             Route::put('courses/{course}/results/sessional', 'shareSessional')->name('courses.results.sessional');
             Route::put('courses/{course}/results/visibility', 'visibility')->name('courses.results.visibility');

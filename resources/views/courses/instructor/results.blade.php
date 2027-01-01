@@ -279,6 +279,7 @@
         <div class="card-header d-flex flex-wrap align-items-center gap-2">
             <h3 class="card-title mb-0 me-auto">Result sheet</h3>
             @if ($sheet['rows'] !== [] && $assessments->isNotEmpty())
+                <a href="{{ route('instructor.courses.results.cms', $course) }}" class="btn btn-sm btn-accent"><i class="bi bi-table me-1"></i>University CMS sheet</a>
                 <a href="{{ route('instructor.courses.results.export', $course) }}" class="btn btn-sm btn-outline-accent"><i class="bi bi-download me-1"></i>Download CSV</a>
             @endif
         </div>
